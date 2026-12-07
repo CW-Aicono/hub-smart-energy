@@ -7,7 +7,6 @@
 -- wird nicht erkannt; leere Ausgabe heißt daher "nichts Erkennbares fehlt".
 -- =============================================================================
 WITH expected(kind, name, tbl, migration) AS (VALUES
-WITH expected(kind, name, tbl, migration) AS (VALUES
   ('table','partner_modules','','0001_partner_modules_and_mennekes.sql'),
   ('function','close_stale_support_sessions','','0002_support_sessions_no_timeout_and_audit_link.sql'),
   ('trigger','trg_sync_profile_block_to_auth','profiles','0003_real_account_block.sql'),
