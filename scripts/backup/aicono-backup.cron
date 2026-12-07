@@ -1,0 +1,9 @@
+# /etc/cron.d/aicono-backup  -  Zeiten in Server-Zeit (meist UTC; 03:17 UTC = 04:17 MEZ)
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Tägliches Datenbank-Backup auf die Storage Box
+17 3 * * * root /opt/hub-smart-energy/scripts/backup-db.sh daily >> /var/log/aicono-backup.log 2>&1
+
+# Restore-Test am 1. jedes Monats
+47 4 1 * * root /opt/hub-smart-energy/scripts/restore-test.sh >> /var/log/aicono-restore-test.log 2>&1

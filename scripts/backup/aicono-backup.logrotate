@@ -1,0 +1,8 @@
+# /etc/logrotate.d/aicono-backup
+/var/log/aicono-backup.log /var/log/aicono-restore-test.log {
+    weekly
+    rotate 8
+    compress
+    missingok
+    notifempty
+}
