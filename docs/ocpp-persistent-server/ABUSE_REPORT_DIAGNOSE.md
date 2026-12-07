@@ -6,7 +6,7 @@
 
 ## Worum geht es?
 
-Hetzner (bzw. deren Partner „Skhron") hat gemeldet: Vom OCPP-Server unter der IP `178.105.45.225` (= `ocpp.aicono.org`) gingen mehrere unerwünschte TCP-Verbindungen zu einer fremden Sensor-IP raus — auf typischen **SSH-Ports** (22, 222, 2022, 2222). Dein OCPP-Server hat keinen legitimen Grund, so etwas zu tun. Das deutet darauf hin, dass entweder ein **Angreifer** auf dem Server eingebrochen ist und ihn als Sprungbrett benutzt, oder ein **fremdes Programm/Container** dort läuft.
+Hetzner (bzw. deren Partner „Skhron") hat gemeldet: Vom OCPP-Server unter der IP `<OCPP-SERVER-IP>` (= `ocpp.aicono.org`) gingen mehrere unerwünschte TCP-Verbindungen zu einer fremden Sensor-IP raus — auf typischen **SSH-Ports** (22, 222, 2022, 2222). Dein OCPP-Server hat keinen legitimen Grund, so etwas zu tun. Das deutet darauf hin, dass entweder ein **Angreifer** auf dem Server eingebrochen ist und ihn als Sprungbrett benutzt, oder ein **fremdes Programm/Container** dort läuft.
 
 **Dieses Runbook macht nur eine Sache: prüfen.** Es verändert nichts am System (bis auf harmlose Lese-Befehle). Am Ende weißt du: sauber oder kompromittiert.
 
@@ -241,7 +241,7 @@ Sag mir Bescheid, wenn du den Neuaufbau brauchst — dazu gibt es dann einen eig
 
 > Hallo,
 >
-> vielen Dank für den Hinweis. Wir haben den betroffenen Server (`178.105.45.225`, unser OCPP-Backend `ocpp.aicono.org`) vollständig auditiert: aktive Verbindungen, laufende Prozesse, SSH-Login-Historie der letzten 14 Tage, Cronjobs, systemd-Timer, Docker-Container/Images sowie `authorized_keys` und System-Auth-Dateien. Wir konnten keinen unautorisierten Zugriff, keine fremden Prozesse und keine unbekannten Container feststellen. Der gemeldete Scan-Traffic wurde nicht durch von uns eingesetzte Software verursacht und lässt sich aktuell nicht reproduzieren. Wir haben zusätzlich präventiv die SSH-Härtung überprüft und werden das Monitoring erweitern. Bitte lassen Sie uns wissen, falls weitere Vorfälle auftreten.
+> vielen Dank für den Hinweis. Wir haben den betroffenen Server (`<OCPP-SERVER-IP>`, unser OCPP-Backend `ocpp.aicono.org`) vollständig auditiert: aktive Verbindungen, laufende Prozesse, SSH-Login-Historie der letzten 14 Tage, Cronjobs, systemd-Timer, Docker-Container/Images sowie `authorized_keys` und System-Auth-Dateien. Wir konnten keinen unautorisierten Zugriff, keine fremden Prozesse und keine unbekannten Container feststellen. Der gemeldete Scan-Traffic wurde nicht durch von uns eingesetzte Software verursacht und lässt sich aktuell nicht reproduzieren. Wir haben zusätzlich präventiv die SSH-Härtung überprüft und werden das Monitoring erweitern. Bitte lassen Sie uns wissen, falls weitere Vorfälle auftreten.
 >
 > Viele Grüße
 
@@ -249,7 +249,7 @@ Sag mir Bescheid, wenn du den Neuaufbau brauchst — dazu gibt es dann einen eig
 
 > Hello,
 >
-> Thank you for the notice. We have fully audited the affected server (`178.105.45.225`, our OCPP backend `ocpp.aicono.org`): active connections, running processes, SSH login history for the past 14 days, cron jobs, systemd timers, Docker containers/images as well as `authorized_keys` and system auth files. We could not identify any unauthorized access, foreign processes, or unknown containers. The reported scan traffic was not caused by any software deployed by us and is currently not reproducible. We have additionally reviewed the SSH hardening and will extend our monitoring. Please let us know if further incidents occur.
+> Thank you for the notice. We have fully audited the affected server (`<OCPP-SERVER-IP>`, our OCPP backend `ocpp.aicono.org`): active connections, running processes, SSH login history for the past 14 days, cron jobs, systemd timers, Docker containers/images as well as `authorized_keys` and system auth files. We could not identify any unauthorized access, foreign processes, or unknown containers. The reported scan traffic was not caused by any software deployed by us and is currently not reproducible. We have additionally reviewed the SSH hardening and will extend our monitoring. Please let us know if further incidents occur.
 >
 > Best regards
 
@@ -257,7 +257,7 @@ Sag mir Bescheid, wenn du den Neuaufbau brauchst — dazu gibt es dann einen eig
 
 > Hallo,
 >
-> vielen Dank für den Hinweis. Bei der Untersuchung des betroffenen Servers (`178.105.45.225`) haben wir Anzeichen für einen unautorisierten Zugriff festgestellt (Details: [hier kurz einfügen — z. B. „unbekannter SSH-Public-Key in /root/.ssh/authorized_keys" oder „unbekannter Docker-Container mit Scanner-Prozess"]). Wir haben den betroffenen Server außer Betrieb genommen und setzen die Umgebung auf einer neuen Instanz sauber neu auf, inklusive gehärteter SSH-Konfiguration (Key-only-Login, Firewall-Whitelisting). Weitere Scan-Aktivität von dieser IP ist nicht mehr zu erwarten.
+> vielen Dank für den Hinweis. Bei der Untersuchung des betroffenen Servers (`<OCPP-SERVER-IP>`) haben wir Anzeichen für einen unautorisierten Zugriff festgestellt (Details: [hier kurz einfügen — z. B. „unbekannter SSH-Public-Key in /root/.ssh/authorized_keys" oder „unbekannter Docker-Container mit Scanner-Prozess"]). Wir haben den betroffenen Server außer Betrieb genommen und setzen die Umgebung auf einer neuen Instanz sauber neu auf, inklusive gehärteter SSH-Konfiguration (Key-only-Login, Firewall-Whitelisting). Weitere Scan-Aktivität von dieser IP ist nicht mehr zu erwarten.
 >
 > Viele Grüße
 
@@ -265,7 +265,7 @@ Sag mir Bescheid, wenn du den Neuaufbau brauchst — dazu gibt es dann einen eig
 
 > Hello,
 >
-> Thank you for the notice. While investigating the affected server (`178.105.45.225`) we identified signs of unauthorized access (details: [insert short summary — e.g. "unknown SSH public key in /root/.ssh/authorized_keys" or "unknown Docker container running a scanner process"]). We have taken the affected server offline and are rebuilding the environment on a fresh instance with hardened SSH configuration (key-only login, firewall whitelisting). No further scan activity from this IP address is to be expected.
+> Thank you for the notice. While investigating the affected server (`<OCPP-SERVER-IP>`) we identified signs of unauthorized access (details: [insert short summary — e.g. "unknown SSH public key in /root/.ssh/authorized_keys" or "unknown Docker container running a scanner process"]). We have taken the affected server offline and are rebuilding the environment on a fresh instance with hardened SSH configuration (key-only login, firewall whitelisting). No further scan activity from this IP address is to be expected.
 >
 > Best regards
 

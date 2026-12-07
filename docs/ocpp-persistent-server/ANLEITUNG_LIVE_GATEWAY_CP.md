@@ -9,7 +9,7 @@ Diese Anleitung ergänzt das bestehende Setup. **Es wird nichts an deinem Test-G
 | `wss://ocpp.aicono.org` | **Test/Staging** (läuft bereits) | Lovable Cloud |
 | `wss://cp.aicono.org` | **Live/Produktiv** (neu, dieses Dokument) | Eigene Supabase auf `https://ems.aicono.org` |
 
-Beide Container laufen auf demselben Hetzner-Server (`OCPP-server`, IP `178.105.45.225`). Der bestehende Caddy-Reverse-Proxy wird so erweitert, dass er **beide** Domains gleichzeitig bedient.
+Beide Container laufen auf demselben Hetzner-Server (`OCPP-server`, IP `<OCPP-SERVER-IP>`). Der bestehende Caddy-Reverse-Proxy wird so erweitert, dass er **beide** Domains gleichzeitig bedient.
 
 > Plane ca. 30–45 Minuten ein. Schicke mir bei jedem Schritt den vollständigen Terminal-Output, wenn etwas unklar ist. **Niemals raten.**
 
@@ -19,8 +19,8 @@ Beide Container laufen auf demselben Hetzner-Server (`OCPP-server`, IP `178.105.
 
 Du brauchst Zugriff auf:
 
-1. **PuTTY-Verbindung zum OCPP-Server** (`root@178.105.45.225`) — der Server, auf dem heute schon `ocpp.aicono.org` läuft.
-2. **PuTTY-Verbindung zum EMS-Server** (`root@91.99.170.143`) — der Server, auf dem die eigene Supabase unter `https://ems.aicono.org` läuft.
+1. **PuTTY-Verbindung zum OCPP-Server** (`root@<OCPP-SERVER-IP>`) — der Server, auf dem heute schon `ocpp.aicono.org` läuft.
+2. **PuTTY-Verbindung zum EMS-Server** (`root@<LIVE-SERVER-IP>`) — der Server, auf dem die eigene Supabase unter `https://ems.aicono.org` läuft.
 3. **Cloudflare-Login** für die Domain `aicono.org`.
 
 ---
@@ -32,7 +32,7 @@ Du brauchst Zugriff auf:
 3. **„Add record“** klicken und exakt so ausfüllen:
    - **Type:** `A`
    - **Name:** `cp`  (Cloudflare ergänzt automatisch zu `cp.aicono.org`)
-   - **IPv4 address:** `178.105.45.225`
+   - **IPv4 address:** `<OCPP-SERVER-IP>`
    - **Proxy status:** **DNS only** (graue Wolke, **nicht** orange!) — wichtig, sonst funktioniert weder WebSocket noch das Let's-Encrypt-Zertifikat
    - **TTL:** `Auto`
 4. **„Save“** klicken.
@@ -43,7 +43,7 @@ Du brauchst Zugriff auf:
 nslookup cp.aicono.org
 ```
 
-Erwartete Antwort enthält: `Address: 178.105.45.225`.
+Erwartete Antwort enthält: `Address: <OCPP-SERVER-IP>`.
 Wenn stattdessen `104.x.x.x` oder `172.x.x.x` erscheint, steht die Wolke noch auf **Proxied (orange)** — auf **DNS only (grau)** umstellen und 1–2 Minuten warten.
 
 ---
@@ -54,7 +54,7 @@ Der neue Live-Container braucht zwei Schlüssel aus deiner eigenen Supabase-Inst
 
 ### 2.1 In PuTTY auf den EMS-Server einloggen
 
-Host: `91.99.170.143`, User: `root`.
+Host: `<LIVE-SERVER-IP>`, User: `root`.
 
 ### 2.2 Genau dieses Kommando 1:1 einfügen und Enter drücken
 
@@ -88,7 +88,7 @@ Sobald ich die Schlüssel habe, gebe ich dir die fertigen Befehle für **Schritt
 
 Nur zur Information, damit du weißt, was kommt — **bitte noch nicht ausführen**:
 
-1. Auf OCPP-Server einloggen (`178.105.45.225`)
+1. Auf OCPP-Server einloggen (`<OCPP-SERVER-IP>`)
 2. In den Projektordner wechseln: `cd /opt/aicono/aicono-ems/docs/ocpp-persistent-server`
 3. Neue Datei `.env.live` mit den Live-Werten anlegen (Inhalt liefere ich dir fertig)
 4. `docker-compose.yml` um den Service `ocpp-live` erweitern (kompletten neuen Dateiinhalt liefere ich dir)

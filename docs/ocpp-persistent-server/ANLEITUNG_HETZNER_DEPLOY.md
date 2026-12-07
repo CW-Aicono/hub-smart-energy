@@ -248,18 +248,18 @@ Diese Anleitung führt dich Schritt für Schritt durch die Einrichtung einer **z
 
 | Server | IP-Adresse | Was läuft dort |
 |---|---|---|
-| **OCPP-Gateway-Server** | **178.105.45.225** | Hier installieren wir die zweite Bridge |
-| **Energiemanagement-Server** | **91.99.170.143** | Hier läuft deine Live-Supabase (wird nur als Adresse eingetragen, nicht angefasst) |
+| **OCPP-Gateway-Server** | **<OCPP-SERVER-IP>** | Hier installieren wir die zweite Bridge |
+| **Energiemanagement-Server** | **<LIVE-SERVER-IP>** | Hier läuft deine Live-Supabase (wird nur als Adresse eingetragen, nicht angefasst) |
 
-> **Wichtig:** Alle Befehle in diesem Schritt führst du **ausschließlich** auf dem Server **178.105.45.225** aus. Den Server `91.99.170.143` fasst du in dieser Anleitung **nicht** an.
+> **Wichtig:** Alle Befehle in diesem Schritt führst du **ausschließlich** auf dem Server **<OCPP-SERVER-IP>** aus. Den Server `<LIVE-SERVER-IP>` fasst du in dieser Anleitung **nicht** an.
 
 ### Was am Ende läuft
 
 ```text
-Auf 178.105.45.225:
+Auf <OCPP-SERVER-IP>:
 
   Container "ocpp-server"           (existiert bereits, bleibt unverändert)
-    => wss://ocpp.aicono.org         => Live-Supabase (91.99.170.143)
+    => wss://ocpp.aicono.org         => Live-Supabase (<LIVE-SERVER-IP>)
 
   Container "ocpp-server-staging"   (NEU - das bauen wir hier)
     => wss://staging-ocpp.aicono.org => Lovable-Cloud
@@ -274,7 +274,7 @@ Auf 178.105.45.225:
   - `wss://ocpp.aicono.org/<id>` => Live-Bridge
   - `wss://staging-ocpp.aicono.org/<id>` => Staging-Bridge
 - Die **Bridge** entscheidet durch ihre `.env`-Datei (Eintrag `SUPABASE_URL`), in welche **Datenbank** sie schreibt:
-  - Live-Bridge `.env` => Live-Supabase auf 91.99.170.143
+  - Live-Bridge `.env` => Live-Supabase auf <LIVE-SERVER-IP>
   - Staging-Bridge `.env` => Lovable-Cloud
 
 ---
@@ -294,17 +294,17 @@ Falls noch nicht installiert:
 
 ---
 
-### Schritt 14.1 — In PuTTY auf 178.105.45.225 anmelden
+### Schritt 14.1 — In PuTTY auf <OCPP-SERVER-IP> anmelden
 
 1. PuTTY starten (Windows-Startmenue → "PuTTY").
 2. Im Hauptfenster ausfuellen:
-   - **Host Name (or IP address):** `178.105.45.225`
+   - **Host Name (or IP address):** `<OCPP-SERVER-IP>`
    - **Port:** `22`
    - **Connection type:** `SSH` (das ist die Voreinstellung)
 3. Unten **"Open"** klicken.
 4. Beim ersten Mal kommt das Fenster **"PuTTY Security Alert"** → **"Accept"** klicken.
 5. Im schwarzen Fenster steht **"login as:"** → tippe `root` und druecke Enter.
-6. **"root@178.105.45.225's password:"** erscheint → tippe dein Root-Passwort und druecke Enter.
+6. **"root@<OCPP-SERVER-IP>'s password:"** erscheint → tippe dein Root-Passwort und druecke Enter.
    - **Wichtig:** Waehrend du das Passwort tippst, **siehst du nichts** (keine Sterne, nichts). Das ist normal!
 
 **Erwartetes Ergebnis:** Es erscheint eine Zeile, die so aehnlich aussieht:
@@ -380,7 +380,7 @@ Wenn `Caddyfile` und `docker-compose.yml` dabei sind, ist es der richtige Ordner
 4. Felder genau so ausfuellen:
    - **Type:** `A`
    - **Name:** `staging-ocpp` (Cloudflare ergaenzt automatisch zu `staging-ocpp.aicono.org`)
-   - **IPv4 address:** `178.105.45.225`
+   - **IPv4 address:** `<OCPP-SERVER-IP>`
    - **Proxy status:** **DNS only** (graue Wolke) — **NICHT** die orange Wolke! Die orange Wolke wuerde WebSockets blockieren.
    - **TTL:** `Auto`
 5. **"Save"** klicken.
@@ -393,7 +393,7 @@ nslookup staging-ocpp.aicono.org
 **Erwartete Ausgabe** (irgendwo darin):
 ```
 Name:    staging-ocpp.aicono.org
-Address: 178.105.45.225
+Address: <OCPP-SERVER-IP>
 ```
 
 > **Falls stattdessen `104.x.x.x` oder `172.x.x.x` erscheint:** Die Wolke in Cloudflare steht noch auf orange. Zurueck zu Cloudflare, Eintrag bearbeiten, auf "DNS only" (grau) stellen, 1-2 Minuten warten, Befehl wiederholen.
@@ -646,7 +646,7 @@ neue Zeilen mit `BootNotification`, `Heartbeat` usw. (Abbrechen mit `Strg+C`.)
 
 | Wallbox-Typ | OCPP-URL in der Wallbox eintragen | Daten landen in |
 |---|---|---|
-| **Echte Live-Wallbox** | `wss://ocpp.aicono.org/<seriennr>` | Live-Supabase (91.99.170.143) |
+| **Echte Live-Wallbox** | `wss://ocpp.aicono.org/<seriennr>` | Live-Supabase (<LIVE-SERVER-IP>) |
 | **Simulator / Lovable-Test** | `wss://staging-ocpp.aicono.org/<seriennr>` | Lovable-Cloud |
 
 Wenn du eine Wallbox spaeter "umziehen" willst (z. B. von Staging auf Live), **aenderst du nur die URL in der Wallbox** — sonst nichts.

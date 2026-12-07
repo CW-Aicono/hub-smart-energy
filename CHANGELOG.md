@@ -1,5 +1,10 @@
 # Änderungsprotokoll (intern)
 
+## Unveröffentlicht – 07.12.2026
+- Öffentliches Repository aufgeräumt: `AME_Hub_Executive_Summary.pdf`, `ZIM-Foerderantrag-SwarmGrid_Laien.pdf` (Geschäftsinterna) und `docs/loxone-communicating-with-miniserver.pdf` (Urheberrecht Loxone; README verlinkt jetzt die Originalquelle bei Loxone) entfernt; Arbeitsreste `update_tables*.py` gelöscht.
+- Echte Server-IPs in der Dokumentation durch Platzhalter `<LIVE-SERVER-IP>` / `<OCPP-SERVER-IP>` ersetzt. Keine Code- oder DB-Änderung.
+- Hinweis: Die Dateien bleiben in der Git-Historie abrufbar, bis die Historie bereinigt wird.
+
 ## v1.45.6 – 07.12.2026
 - Live-Meldung Leon (MENNEKES Amedio `140632422MA.00427`, Stationslogs 02.–03.12.): 522× CALLERROR `InternalError – JSON object requested, multiple (or no) rows returned` auf immer dieselbe `StopTransaction` (Transaktion 1794990506 vom 18.11.), jeweils ~60 s später „unqueued message timeout“ und Trennung, danach Neuverbindung und erneuter Versuch – Dauerschleife.
 - OCPP-Server (`docs/ocpp-persistent-server/src/stopTransaction.ts`, `ocppHandler.ts`): `StopTransaction` wird immer mit `Accepted` bestätigt; scheitert das Speichern, Wiederholung im Hintergrund (2 s/10 s/30 s/120 s), unbekannte Session wird geloggt.
@@ -25,7 +30,7 @@
 
 ## Recherche Loxone Remote Connect – 24.11.2026 (keine Funktionsänderung)
 - Stellungnahme für Loxone: AICONO-Softwarezweck, Struktur-/Status-/Statistikzugriffe und Steuerbefehle anhand des Codes geprüft. Laut von Leon übermittelter offizieller Antwort sperrt Loxone seit Miniserver 17.3.11.10 Webinterface/Web-Befehle über Remote Connect; keine bloß vermutete Rechenzentrums-IP-Sperre als Ursache dargestellt.
-- Frühere Benutzer-Containerprüfung belegt 91.99.170.143 für beide WS-Worker; fünf unterschiedliche aktiv konfigurierte Miniserver in Staging gezählt. Separate Live-Gesamtzahl, aktuelle vollständige IPv4-/IPv6-Ausgangsadressen und direkte Cloud-Zugriffe bleiben extern zu bestätigen. Keine Datenbank-/Softwareänderung oder Veröffentlichung.
+- Frühere Benutzer-Containerprüfung belegt <LIVE-SERVER-IP> für beide WS-Worker; fünf unterschiedliche aktiv konfigurierte Miniserver in Staging gezählt. Separate Live-Gesamtzahl, aktuelle vollständige IPv4-/IPv6-Ausgangsadressen und direkte Cloud-Zugriffe bleiben extern zu bestätigen. Keine Datenbank-/Softwareänderung oder Veröffentlichung.
 
 ## v1.45.3 – 16.11.2026
 - Sicherheits-Härtung: neues `_shared/authz.ts` (Aufrufer-/Tenant-Prüfung serverseitig), über 30 Edge Functions prüfen Tenant/Rolle statt Client-Angaben (u. a. Support-Sitzung, Netzbetreiber-Abregelung, Lade-/Peak-Berichte, Sales, Wallbox-Vorlagen, Sentron/Schneider, Lexware, Ad-hoc-Zahlungen nur Admins, Gateway-Befehle/Loxone-Schreibaufträge/Ausführungslogs tenant-gebunden, ausstehende Gateways nur Admins, RFID-Wildcards, Fern-Stopp nur eigener Tenant).

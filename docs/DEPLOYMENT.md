@@ -1,6 +1,6 @@
 # Deployment
 
-Produktiv-Server: `ems.aicono.org` (`91.99.170.143`)
+Produktiv-Server: `ems.aicono.org` (`<LIVE-SERVER-IP>`)
 Pfad auf dem Server: `/opt/hub-smart-energy`
 
 ## Überblick
@@ -79,7 +79,7 @@ Deploy-SSH-Key, GHCR-Login auf dem Server und Migrations-Bootstrap zusammen.
 ## Manuelles Fallback-Deploy (nur wenn GitHub Actions down ist)
 
 ```bash
-ssh root@91.99.170.143
+ssh root@<LIVE-SERVER-IP>
 cd /opt/hub-smart-energy
 git fetch origin main && git reset --hard origin/main
 ./scripts/apply-migrations.sh

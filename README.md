@@ -180,7 +180,7 @@ supabase/
 docs/
 ├── DEVELOPER_DOCUMENTATION.md  # Ausführliche technische Referenz
 ├── gateway-worker/              # Gateway Worker Sourcecode + Docker
-└── loxone-communicating-with-miniserver.pdf
+└── (Loxone-Protokoll: siehe Link in der Dokumentationstabelle)
 ```
 
 ---
@@ -391,7 +391,7 @@ Details siehe `docs/DEVELOPER_DOCUMENTATION.md`, Abschnitt Self-Hosting.
 |---|---|
 | [`docs/DEVELOPER_DOCUMENTATION.md`](docs/DEVELOPER_DOCUMENTATION.md) | Ausführliche technische Referenz (1300+ Zeilen) |
 | [`docs/gateway-worker/`](docs/gateway-worker/) | Gateway Worker Sourcecode, Dockerfile, Setup |
-| [`docs/loxone-communicating-with-miniserver.pdf`](docs/loxone-communicating-with-miniserver.pdf) | Loxone Miniserver Kommunikationsprotokoll |
+| [Loxone: Communicating with the Miniserver](https://www.loxone.com/wp-content/uploads/datasheets/CommunicatingWithMiniserver.pdf) | Loxone Miniserver Kommunikationsprotokoll |
 
 ---
 

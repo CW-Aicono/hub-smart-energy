@@ -73,7 +73,7 @@ Den **Public Key** auf den Hetzner-Server in `root`s `authorized_keys`
 eintragen (am besten mit Kommando-Restriction):
 
 ```bash
-ssh root@91.99.170.143 'cat >> /root/.ssh/authorized_keys' < ~/.ssh/hub_deploy.pub
+ssh root@<LIVE-SERVER-IP> 'cat >> /root/.ssh/authorized_keys' < ~/.ssh/hub_deploy.pub
 ```
 
 Optional härter (schränkt den Key auf genau das Deploy-Skript ein):
@@ -96,7 +96,7 @@ Folgende Secrets anlegen:
 | Name | Wert |
 |---|---|
 | `SSH_PRIVATE_KEY` | Inhalt von `~/.ssh/hub_deploy` (inkl. `-----BEGIN`-Zeile) |
-| `SSH_HOST` | `91.99.170.143` |
+| `SSH_HOST` | `<LIVE-SERVER-IP>` |
 | `SSH_USER` | `root` |
 | `SSH_PORT` | `22` (optional, default) |
 | `VITE_SUPABASE_URL` | **Self-hosted** URL (z.B. `https://ems.aicono.org`) — *nicht* die Lovable-Cloud-URL |
@@ -114,7 +114,7 @@ Folgende Secrets anlegen:
 Damit `docker pull ghcr.io/...` auf dem Server funktioniert:
 
 ```bash
-ssh root@91.99.170.143
+ssh root@<LIVE-SERVER-IP>
 ```
 
 Dort einen **Personal Access Token (classic)** mit Scope `read:packages` bei
@@ -141,7 +141,7 @@ docker pull ghcr.io/cw-aicono/hub-smart-energy:latest
 Einmalig `main` auf dem Server aktualisieren:
 
 ```bash
-ssh root@91.99.170.143
+ssh root@<LIVE-SERVER-IP>
 cd /opt/hub-smart-energy
 git fetch origin main
 git reset --hard origin/main
@@ -190,7 +190,7 @@ Sollte der Zahl der Dateien in `supabase/migrations/` entsprechen (aktuell ~209)
 **Vor dem ersten echten Deploy**: manuell auf dem Server einen Dry-Run:
 
 ```bash
-ssh root@91.99.170.143
+ssh root@<LIVE-SERVER-IP>
 cd /opt/hub-smart-energy
 ./scripts/deploy.sh <current-short-sha>
 ```
