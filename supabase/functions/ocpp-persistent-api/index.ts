@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { normalizeRfidTag, type RfidReadMode } from "../_shared/rfidNormalize.ts";
 import { refreshLive5min } from "./livePower5min.ts";
+import { pickSessionForTransaction } from "./sessionLookup.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -422,12 +423,19 @@ async function handle(action: string, body: Record<string, unknown>) {
       const transactionId = Number(body.transactionId ?? 0);
       const { data, error } = await admin
         .from("charging_sessions")
-        .select("id, meter_start")
+        .select("id, meter_start, start_time, stop_time")
         .eq("charge_point_id", chargePointId)
         .eq("transaction_id", transactionId)
-        .maybeSingle();
+        .order("start_time", { ascending: false })
+        .limit(20);
       if (error) return fail(500, error.message);
-      return ok({ session: data ?? null });
+      // Mehrere Zeilen zur selben Transaktion dürfen kein Fehler sein (sonst hängt
+      // die Ladestation in einer StopTransaction-Wiederholschleife).
+      if ((data ?? []).length > 1) {
+        console.warn(`[ocpp-persistent-api] ${data!.length} sessions for cp=${chargePointId} tx=${transactionId}; using open/newest`);
+      }
+      const picked = pickSessionForTransaction(data ?? []);
+      return ok({ session: picked ? { id: picked.id, meter_start: picked.meter_start } : null });
     }
 
     case "update-charging-session": {

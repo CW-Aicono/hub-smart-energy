@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.45.6 – 07.12.2026
+- Ladestationen: Das Ende eines Ladevorgangs wird der Station immer bestätigt. Das behebt Dauerwiederholungen alter Meldungen und häufige Verbindungsabbrüche (u. a. MENNEKES Amedio). Wirksam nach Aktualisierung des Ladeservers.
+
 ## v1.45.5 – 27.11.2026
 - Sicherheitsupdate: Paketzuordnungen, Ladepunkt-Firmware, Wallbox-Vorlagen und Gateway-Versionskanäle sind nur noch für berechtigte Rollen lesbar; Konten der Mieter-App haben darauf keinen Zugriff mehr.
 

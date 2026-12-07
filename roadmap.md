@@ -229,3 +229,9 @@
 - [x] Ladestations-Vorlagen + Vestel Gemini (v1.37.0)
 - [x] Vestel Gemini Lastmanagement-Register (v1.37.1)
 - [ ] HA-Add-on (ha-addons-Repo): Bridge-Änderungen übernehmen (dlm_only, Failsafe, Alive)
+
+## OCPP Verbindungsabbrüche MENNEKES (07.12.)
+- [x] StopTransaction immer bestätigen, Session-Abfrage tolerant gegen Doppelzeilen (v1.45.6)
+- [ ] Live: Ladeserver `ocpp-live` neu bauen + App-Deploy v1.45.6, danach Stationslog prüfen (wartet auf Nutzer)
+- [ ] Live: doppelte/hängende Lade-Sessions prüfen (Prüfbefehl im Chat), Transaktion 1794990506 (wartet auf Nutzer)
+- [ ] RFID `f348d4ce` am 30.11. als ungültig abgewiesen – Zuordnung/Lesemodus prüfen (wartet auf Nutzer)

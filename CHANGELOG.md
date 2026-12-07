@@ -1,5 +1,12 @@
 # Änderungsprotokoll (intern)
 
+## v1.45.6 – 07.12.2026
+- Live-Meldung Leon (MENNEKES Amedio `140632422MA.00427`, Stationslogs 02.–03.12.): 522× CALLERROR `InternalError – JSON object requested, multiple (or no) rows returned` auf immer dieselbe `StopTransaction` (Transaktion 1794990506 vom 18.11.), jeweils ~60 s später „unqueued message timeout“ und Trennung, danach Neuverbindung und erneuter Versuch – Dauerschleife.
+- OCPP-Server (`docs/ocpp-persistent-server/src/stopTransaction.ts`, `ocppHandler.ts`): `StopTransaction` wird immer mit `Accepted` bestätigt; scheitert das Speichern, Wiederholung im Hintergrund (2 s/10 s/30 s/120 s), unbekannte Session wird geloggt.
+- `ocpp-persistent-api` `get-charging-session`: kein `maybeSingle` mehr; bei mehreren Zeilen zur selben Transaktion wird die offene, sonst die neueste Session genommen (`sessionLookup.ts`).
+- Tests `ocppStopTransaction.test.ts`. Keine DB-Änderung. Testumgebung hat aktuell keine doppelten Transaktionszeilen; die Live-Datenbank und der Live-Ladeserver waren nicht einsehbar – genaue Ursache der Fehlermeldung auf Live (Doppelzeilen) daher nicht direkt bestätigt.
+- Wirksam auf Live erst nach Neubau des Ladeservers `ocpp-live` und App-Deploy (Backend-Funktion). Offen: RFID `f348d4ce` am 30.11. als ungültig abgewiesen (Zuordnung/Lesemodus prüfen).
+
 ## v1.45.5 – 27.11.2026
 - Sicherheit, Migration 0094 (wiederholbar): Lese-Regeln mit `USING (true)` ersetzt. `pricing_package_modules`/`module_catalog_flags` nur `can_read_price_catalog`; `cp_firmware_artifacts`/`wallbox_modbus_templates` nur Tenant-Admin/-Benutzer, Partner-Mitglieder, Portal technisch; `gateway_release_channels` nur Portal (App liest über Backend-Funktion). Schreibrechte und Daten unverändert.
 - Geprüft: Regeln in der Datenbank gelesen; alle 9 Tenant-Profile der Testumgebung haben Rolle Admin/Benutzer. Nicht mit echten Konten im Browser durchgeklickt.
