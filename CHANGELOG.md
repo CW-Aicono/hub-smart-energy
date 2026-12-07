@@ -4,6 +4,7 @@
 - Öffentliches Repository aufgeräumt: `AME_Hub_Executive_Summary.pdf`, `ZIM-Foerderantrag-SwarmGrid_Laien.pdf` (Geschäftsinterna) und `docs/loxone-communicating-with-miniserver.pdf` (Urheberrecht Loxone; README verlinkt jetzt die Originalquelle bei Loxone) entfernt; Arbeitsreste `update_tables*.py` gelöscht.
 - Echte Server-IPs in der Dokumentation durch Platzhalter `<LIVE-SERVER-IP>` / `<OCPP-SERVER-IP>` ersetzt. Keine Code- oder DB-Änderung.
 - Hinweis: Die Dateien bleiben in der Git-Historie abrufbar, bis die Historie bereinigt wird.
+- CRA: `SECURITY.md` (Meldeweg für Schwachstellen, Fristen, Geltungsbereich, DE/EN) und interner Ablauf `docs/SCHWACHSTELLEN-PROZESS.md` (Zuständigkeiten, Meldefristen 24 h / 72 h / 14 Tage) ergänzt. Softwarestückliste (SBOM) wird künftig nach jedem Live-Deploy erzeugt (Workflow `sbom.yml` auf main).
 
 ## v1.45.6 – 07.12.2026
 - Live-Meldung Leon (MENNEKES Amedio `140632422MA.00427`, Stationslogs 02.–03.12.): 522× CALLERROR `InternalError – JSON object requested, multiple (or no) rows returned` auf immer dieselbe `StopTransaction` (Transaktion 1794990506 vom 18.11.), jeweils ~60 s später „unqueued message timeout“ und Trennung, danach Neuverbindung und erneuter Versuch – Dauerschleife.
