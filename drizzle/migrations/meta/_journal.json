@@ -617,6 +617,55 @@
       "when": 1794065933759,
       "tag": "0087_once_payment_term_total",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1794410575435,
+      "tag": "0088_manual_invoice_booking_options",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1794416089992,
+      "tag": "0089_deploy_audit_billing_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1794491644452,
+      "tag": "0090_package_fixed_terms_total_price",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1794852929601,
+      "tag": "0091_security_hardening_rls_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1794853788451,
+      "tag": "0092_restrict_module_prices_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795531416075,
+      "tag": "0093_restore_package_mistake_reversal",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795785654336,
+      "tag": "0094_restrict_catalog_reads",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,7 @@ import {
 } from "./backendApi";
 import { probeChargePointConfiguration } from "./configurationProbe";
 import { isLegacyWallbe } from "./wallboxCompat";
+import { processStopTransaction } from "./stopTransaction";
 
 
 /** IO-Reduktion: pro Charge-Point-PK Zeitstempel des letzten DB-Touches (ms). */
@@ -175,22 +176,20 @@ export async function handleCall(
       }
 
       case "StopTransaction": {
-        const transactionId = payload.transactionId as number;
-        const meterStop = payload.meterStop as number;
-        const ts = (payload.timestamp as string) ?? new Date().toISOString();
-        const reason = (payload.reason as string) ?? null;
-        const row = await getChargingSessionByTransaction(chargePointPk, transactionId);
-        if (row) {
-          const energyKwh = Math.max(0, (meterStop - (row.meter_start ?? 0)) / 1000);
-          await updateChargingSession(row.id, {
-            meter_stop: meterStop,
-            stop_time: ts,
-            stop_reason: reason,
-            status: "completed",
-            energy_kwh: energyKwh,
-          });
-        }
-        return callResult(messageId, { idTagInfo: { status: "Accepted" } });
+        // Immer bestätigen — siehe stopTransaction.ts. Ein CALLERROR würde die
+        // Station in eine Wiederhol- und Trennschleife schicken.
+        const { response } = await processStopTransaction(
+          {
+            getSession: getChargingSessionByTransaction,
+            updateSession: updateChargingSession,
+            warn: (msg, meta) => log.warn(msg, meta),
+            error: (msg, meta) => log.error(msg, meta),
+          },
+          chargePointPk,
+          chargePointId,
+          payload,
+        );
+        return callResult(messageId, response);
       }
 
       case "MeterValues": {

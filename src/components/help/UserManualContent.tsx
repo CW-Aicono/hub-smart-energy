@@ -160,6 +160,9 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
             <p className="text-sm text-muted-foreground mb-2">{T("manual.costAlloc.body" as any)}</p>
             <h4 className="font-semibold mb-2 mt-3">{T("manual.aiconoInvoices.title" as any)}</h4>
             <p className="text-sm text-muted-foreground mb-2">{T("manual.aiconoInvoices.body" as any)}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.invoiceOptions1440")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.deployAudit1442")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.fixedTerms1450")}</p>
             <h4 className="font-semibold mb-2 mt-3">{T("manual.complexNested.title" as any)}</h4>
             <p className="text-sm text-muted-foreground mb-2">{T("manual.complexNested.body" as any)}</p>
             <div className="bg-muted/50 p-3 rounded-lg text-sm">
@@ -310,6 +313,7 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.capacity134")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.discount135")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.corrections138")}</p>
+            <p className="text-sm text-muted-foreground mt-2">{T("manual.packageReversal1454")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.packageUsage")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.invoiceFlows")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.partnerPortfolio")}</p>
@@ -318,6 +322,9 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
             <p className="text-sm text-muted-foreground mt-2">{T("manual.liveDeploy1372")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.liveDeploy1381")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.chargerTemplates137")}</p>
+            <p className="text-sm text-muted-foreground mt-2">{T("manual.chargerDeploy1451")}</p>
+            <p className="text-sm text-muted-foreground mt-2">{T("manual.loxoneDirect1452")}</p>
+            <p className="text-sm text-muted-foreground mt-2">{T("manual.security1453")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.vestelDlm1371")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.salesFlow")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.contractTerm")}</p>
@@ -1009,6 +1016,7 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
           </section>
           <section>
             <h4 className="font-semibold mb-2">{T("manual.acc.versionTitle")}</h4>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.supportContact1441")}</p>
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-4">
               <li>{T("manual.acc.versionItem1")}</li>
               <li>{T("manual.acc.versionItem2")}</li>

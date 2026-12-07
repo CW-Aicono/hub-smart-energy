@@ -1,5 +1,69 @@
 # Änderungsprotokoll (intern)
 
+## v1.45.6 – 07.12.2026
+- Live-Meldung Leon (MENNEKES Amedio `140632422MA.00427`, Stationslogs 02.–03.12.): 522× CALLERROR `InternalError – JSON object requested, multiple (or no) rows returned` auf immer dieselbe `StopTransaction` (Transaktion 1794990506 vom 18.11.), jeweils ~60 s später „unqueued message timeout“ und Trennung, danach Neuverbindung und erneuter Versuch – Dauerschleife.
+- OCPP-Server (`docs/ocpp-persistent-server/src/stopTransaction.ts`, `ocppHandler.ts`): `StopTransaction` wird immer mit `Accepted` bestätigt; scheitert das Speichern, Wiederholung im Hintergrund (2 s/10 s/30 s/120 s), unbekannte Session wird geloggt.
+- `ocpp-persistent-api` `get-charging-session`: kein `maybeSingle` mehr; bei mehreren Zeilen zur selben Transaktion wird die offene, sonst die neueste Session genommen (`sessionLookup.ts`).
+- Tests `ocppStopTransaction.test.ts`. Keine DB-Änderung. Testumgebung hat aktuell keine doppelten Transaktionszeilen; die Live-Datenbank und der Live-Ladeserver waren nicht einsehbar – genaue Ursache der Fehlermeldung auf Live (Doppelzeilen) daher nicht direkt bestätigt.
+- Wirksam auf Live erst nach Neubau des Ladeservers `ocpp-live` und App-Deploy (Backend-Funktion). Offen: RFID `f348d4ce` am 30.11. als ungültig abgewiesen (Zuordnung/Lesemodus prüfen).
+
+## v1.45.5 – 27.11.2026
+- Sicherheit, Migration 0094 (wiederholbar): Lese-Regeln mit `USING (true)` ersetzt. `pricing_package_modules`/`module_catalog_flags` nur `can_read_price_catalog`; `cp_firmware_artifacts`/`wallbox_modbus_templates` nur Tenant-Admin/-Benutzer, Partner-Mitglieder, Portal technisch; `gateway_release_channels` nur Portal (App liest über Backend-Funktion). Schreibrechte und Daten unverändert.
+- Geprüft: Regeln in der Datenbank gelesen; alle 9 Tenant-Profile der Testumgebung haben Rolle Admin/Benutzer. Nicht mit echten Konten im Browser durchgeklickt.
+- Weiter offen (Entscheidung/Server-Schritt nötig): OCPP-Backend-Secret ist in der Cloud nicht gesetzt, Schnittstelle Ladeserver ↔ Backend daher weiter ohne Prüfung; 5 von 7 Ladepunkten der Testumgebung ohne Passwort; Zählerstände ohne Modulprüfung auf Datenbankebene (betrifft auch Basis-Dashboard, Liegenschaften, Grundrisse, Zähler-App).
+
+## Cloud-Ressourcenprüfung – 24.11.2026 (keine Funktionsänderung)
+- Lovable Cloud zweimal erreichbar geprüft: RAM 66–68 %, Verbindungen 15–17/60, Datenplatte 88 %, Datenbank 6,56 GB; DiskIO-Alarm von 18:19 UTC mit Budgetwert 20 ist historisch, aktuelle CPU-/Disk-IO-Sättigung nicht direkt messbar.
+- Top-20-Statements nach Zeit und Reads, Tabellenstatistik, Autovacuum, bestehende Indizes und Replikationsslot geprüft: 4.276 aktuelle ws_connect_failed-Meldungen mit HTTP 403 je 15 Minuten, Bridge-Log 2,93 GB inkl. Indizes mit erfolgreicher 7-Tage-Bereinigung; täglicher Partitionsjob scannt Messhistorie. Keine Daten gelöscht, keine Messdaten/Steuerung reduziert.
+- Bericht in Files mit tatsächlichen Cloud-Raten, Optimierungsvorschlägen, Mini- und separatem Disk-Kostenvergleich; Vergrößerung auf Mini vom Nutzer abgelehnt, Instanz bleibt Tiny; Freigabe der Optimierung ausstehend. Keine neue Version, Schema-/App-Änderung oder Veröffentlichung; separate Hetzner-Kundenumgebung nicht geprüft.
+
+## v1.45.4 – 24.11.2026
+- Screenshot: Rücknahme-RPC fehlt im API-Schema der separaten Kundenumgebung; Funktion und korrekte Parameter sind in Cloud vorhanden, Hagemann dort nicht hinterlegt. Keine reale Kundenbuchung automatisch geändert.
+- Migration 0093 stellt die vollständige aktuelle Rücknahme inklusive Rechte, Partner-Sammelrechnungen, Kapazitätsschutz und unveränderter ausgestellter/stornierter Belege wieder her; API-Schema wird neu geladen. Installation verändert keine Buchungsdaten.
+- Live-Prüfung kontrolliert zusätzlich benannte RPC-Parameter, Ausführungsrechte und aktuellen Rechnungsschutz; Reparatur spielt die aktuelle vollständige Rücknahme zuletzt ein. Bei verbleibenden Fehlern keine Aktivierung.
+- Handbuch vier Sprachen, Versionshinweise und SQL-/Deploy-Regressionen gepflegt. Angemeldet Prüfpaket gebucht, Rücknahme mit 204 abgeschlossen und nach erneutem Öffnen „Beendet“ bestätigt, keine Browserfehler. Prüftenant/-buchung entfernt; keine Rechnungen erstellt/versandt. Separate Live-Datenbank benötigt den externen Deploy; kein Live-Serverzugriff verfügbar.
+
+## Recherche Loxone Remote Connect – 24.11.2026 (keine Funktionsänderung)
+- Stellungnahme für Loxone: AICONO-Softwarezweck, Struktur-/Status-/Statistikzugriffe und Steuerbefehle anhand des Codes geprüft. Laut von Leon übermittelter offizieller Antwort sperrt Loxone seit Miniserver 17.3.11.10 Webinterface/Web-Befehle über Remote Connect; keine bloß vermutete Rechenzentrums-IP-Sperre als Ursache dargestellt.
+- Frühere Benutzer-Containerprüfung belegt 91.99.170.143 für beide WS-Worker; fünf unterschiedliche aktiv konfigurierte Miniserver in Staging gezählt. Separate Live-Gesamtzahl, aktuelle vollständige IPv4-/IPv6-Ausgangsadressen und direkte Cloud-Zugriffe bleiben extern zu bestätigen. Keine Datenbank-/Softwareänderung oder Veröffentlichung.
+
+## v1.45.3 – 16.11.2026
+- Sicherheits-Härtung: neues `_shared/authz.ts` (Aufrufer-/Tenant-Prüfung serverseitig), über 30 Edge Functions prüfen Tenant/Rolle statt Client-Angaben (u. a. Support-Sitzung, Netzbetreiber-Abregelung, Lade-/Peak-Berichte, Sales, Wallbox-Vorlagen, Sentron/Schneider, Lexware, Ad-hoc-Zahlungen nur Admins, Gateway-Befehle/Loxone-Schreibaufträge/Ausführungslogs tenant-gebunden, ausstehende Gateways nur Admins, RFID-Wildcards, Fern-Stopp nur eigener Tenant).
+- E-Mails/Rechnungen/Berichte: HTML-Escaping und Farbprüfung; Einladungs-Weiterleitungen nur erlaubte AICONO-Adressen; Einladungen nur für eigenen Tenant.
+- Frontend: KI-/Berichtstexte via DOMPurify, Druckansichten (QR, Laderechnung, Energiedaten) escaped; CSV/XLSX neutralisieren Formeln.
+- DB 0091 (Community-Tabellen nur Tenant/Admin, Workspaces, Rechte-Tabellen, Firmware-/Loxone-Speicher) und 0092 (Modulpreise nur Preiskatalog-Berechtigte). Offen: OCPP-Backend-Secret und Ladepunkt-Passwörter (benötigen Server-Rollout).
+
+## v1.45.2 – 16.11.2026
+- Loxone: optionales Feld `local_host` (Direkte Adresse/DynDNS) im Integrationsdialog; loxone-api/template-sync nutzten es bereits. WS-Worker nutzt `local_host` vorrangig (http/ohne Schema → WS, https → WSS), Reconnect bei Adressänderung, Resolver auf connect.loxonecloud.com, 403/418 explizit geloggt. Klarere Fehlermeldung bei gesperrtem Remote Connect. Worker muss auf Hetzner neu gebaut werden; keine DB-Änderung.
+
+## v1.45.1 – 12.11.2026
+- Ladevorlagen-Readiness prüft acht Spalten, aktiven Vorlagenschutz, aktive ELMI/Gemini-Modelle sowie Vestel FC 0x04 und Schreibregister. Teilinstallationen liefern false statt Spaltenfehler.
+- Migrationsrunner repariert 0072/0073/0082 vor abhängigen Migrationen trotz Tracking; 0082 läuft zuletzt, danach erneute Prüfung. Keine automatische Änderung/Löschung von Stationen oder Tenant-Daten. Unreparierbare Katalogzustände stoppen den Deploy.
+- Pflichtdateien und Readiness im Live-Gate/Release-Pfad enthalten; Regressionen für echte SQL-Drift und Runner; Handbuch vier Sprachen. Separate Live-Datenbank und Hagemann-Anlage erst nach externem Deploy prüfbar; kein Deploy gestartet.
+
+## v1.45.0 – 12.11.2026
+- Paketvoraussetzungen und Doppelbuchungsschutz berücksichtigen laufende feste/Einrichtungs-Laufzeiten; Tenant-Zeilensperre serialisiert parallele Buchungen. Kein automatischer Eingriff in bestehende Hagemann-Verträge (nur Live, hier nicht vorhanden).
+- Direkter verhandelter Gesamtpreis für gemeinsame Einmalbuchungen, centgenaue Positionsaufteilung und atomare Speicherung von Betrag/Laufzeit; EK bleibt unverändert. Fehlbuchungsrücknahme blockiert nicht mehr an bereits stornierten Belegen und verändert keine ausgestellten Dokumente.
+- Migration 0090, tatsächliche Live-Readiness und Drift-Reparatur; Handbuch vier Sprachen. Live-Datenbank muss vor Frontend-Aktivierung aktualisiert werden.
+
+## v1.44.2 – 12.11.2026
+- Übergabe berücksichtigt unbezahlte feste Einmal-Laufzeiten und setzt deren Enddatum relativ zur Übergabe neu; zurückgenommene Fehlbuchungen bleiben ausgeschlossen. Laufzeitpflege hebt bestehende Kündigungen nicht auf; Autorisierung fail-closed.
+- Partner-Stammdaten erhalten separat gepflegte Rechnungs-Bankdaten bei leeren Eingaben; Lesefehler verhindern das Überschreiben. Eichrecht-Abschluss nutzt vorhandene Spalten, bricht bei fehlenden Messdaten ab und prüft Benutzerzugriff per RLS. Unsigned bleibt unsigned.
+- Tagesanalysen teilen Abfragen zusätzlich bei 400 Tagen; Halbmonatsraster und Preise unverändert. Alte Hook-/Komponententests erhalten fehlende isolierte Abhängigkeiten.
+- Migration 0089 sperrt Reparatur-Backup für App-Zugriffe und entfernt breite Bridge-Lesepolicy; gateway-worker-status verlangt technischen Portalzugriff. Live-Gate prüft tatsächliche Installation und repariert Drift vor Aktivierung. Separate Live-Datenbank/Live-Einladungsversand weiterhin extern zu prüfen.
+
+## Deploy-Prüfung – 11.11.2026 (v1.44.1, keine Funktionsänderung)
+- Keine pauschale Freigabe: Kernlauf mit einem Worker 406/407 Tests erfolgreich, einschließlich Migrationsrunner, SQL-Rechnungsberechnung, Korrekturen, Branding und Rollback. Setup-Pfadtest erwartet direkten Insert statt Delegation an useTenants. Gesamtlauf scheitert zusätzlich an Speicher und bestehenden UI-Testproblemen.
+- Bestätigte Risiken: 0085 überspringt Einmalverträge mit ended_on bei Übergabe; 0087 kann mit Laufzeitpflege zukünftige Kündigung entfernen; PartnerSettings ersetzt nicht eingegebene Rechnungsabsenderdaten durch leere Werte; ocmf-finalize fragt nicht existente serial_number-Spalte ab; powerSeries überschreitet für Tagesauflösung den SQL-Grenzwert 400 Tage.
+- Sicherheitsprüfung: 7 Fehler-/4 Warnmeldungen, nicht alle sind tatsächliche Datenlecks (globale Kataloge/Downloads gesondert bewerten). Bestätigt: meter_daily_totals_mv_repair_backup_20260617 ohne RLS mit anon SELECT/INSERT/UPDATE/DELETE; bridge_workers SELECT für alle authenticated. Kein Zugriff auf separate Live-Datenbank, keine Live-Mail verschickt, kein Deploy gestartet.
+
+## v1.44.1 – 11.11.2026
+- Hilfe & Support: E-Mail-Adresse und mailto auf info@aicono.org geändert; Platzhalter-Telefonnummer samt Telefon-Support entfernt. Handbuch vier Sprachen und Versionshistorie aktualisiert. Nur Anzeigeänderung, keine Datenbank-/Mailversand-Konfiguration.
+
+## v1.44.0 – 11.11.2026
+- Neue Rechnung: Laufzeit, Abrechnungsintervall, Zahlungsart, Prozent-/Euro-Rabatt allgemein und je Position sowie befristeter Rabatt mit regulärem Preis danach oder Ende des Rechnungszeitraums. Monatspreise und einmalige Posten getrennt; Vorschau verwendet Halbmonatsraster. Nur ein Entwurf, keine Verträge/Freischaltungen/Folgerechnungen.
+- Migration 0088: neue autorisierte RPC `create_quoted_manual_invoice`, unabhängige serverseitige Berechnung, Optionen in line_items; 0 € als subscription_notice. Bestehende Rechnungen und alte RPC unverändert. Live-Runner repariert fehlende RPC auch bei bestehendem Tracking; Gate prüft echte Existenz und Grants vor Frontend-Aktivierung.
+
 ## v1.43.1 – 10.11.2026
 - Einladungslinks: `appOrigin.ts` erlaubt ems.aicono.org, partner.aicono.org, aicono.org; Fallback abhängig von SUPABASE_URL (Lovable Cloud → staging, eigener Server → ems.aicono.org) statt fest ems-pro (Staging). `handoverInvite.ts`/`UserManagement.tsx` nutzen `window.location.origin`; `activate-invited-user` Fallback ebenso. Test `appOriginLive.test.ts`.
 

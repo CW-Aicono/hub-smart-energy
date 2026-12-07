@@ -1,5 +1,57 @@
 # Roadmap
 
+## Chat-Zusammenfassung als Datei (27.11., Hendrik)
+- [x] Zusammenfassung des gesamten Verlaufs (Februar–November 2026) als Markdown in Files abgelegt; ältere Monate per Stichprobe, keine Softwareänderung/keine neue Version (weiter v1.45.4).
+
+## Mieter-App: Messwerte je Mieter (27.11., Leon)
+- [x] Fünf Entscheidungen abgestimmt: Mieter-App /te, 5-Minuten- und Monatswerte, Selbstregistrierung, alle Medien, Sicht erst ab Einzugsdatum.
+- [ ] Wartet auf Nutzer: Freigabe zur Umsetzung; bisher nichts gebaut.
+
+## Lovable Cloud: Ressourcenprüfung (24.11., Hendrik)
+- [x] Diagnose abgeschlossen, keine neue Softwareversion (weiter v1.45.4): zwei Gesundheitsmessungen, Top-20-Abfragen nach Zeit/Reads, Tabellen-/Wartungs-/Slotprüfung, begrenzte Fehlerstichprobe und tatsächliche Cloud-Kosten geprüft; Bericht in Files.
+- [x] Cloud erreichbar; RAM 66–68 %, Verbindungen 15–17/60, Datenplatte 88 %. Aktuell rund 4.276 Loxone-Verbindungsfehler mit HTTP 403 pro 15 Minuten; Bridge-Logs 2,93 GB inkl. Indizes, täglicher Partitionsjob mit Historien-Vollscan. Aktuelle CPU-/Disk-IO-Sättigung nicht messbar; separate Hetzner-Kundenumgebung nicht geprüft.
+- [ ] Wartet auf Nutzer: identische Loxone-Fehler mit Wiederholungszähler bündeln; Messdaten und Steuerung unverändert, keine Optimierung vor Freigabe. Vergrößerung auf Mini wurde vom Nutzer abgelehnt (nicht erneut anbieten, außer auf Wunsch); Instanz bleibt Tiny. Separate Plattenreserve bei 88 % Belegung bleibt Angebot; keine Ressourcenänderung ohne Zustimmung.
+
+## Fehlbuchung zurücknehmen: fehlende Datenbankfunktion (24.11., Dirk)
+- [x] v1.45.4: Aktuelle Rücknahmefunktion als eigenständige wiederholbare Migration 0093 in Cloud installiert; Parameter, Rechte und Schutz ausgestellter Belege beim Deploy prüfen, Reparatur zuletzt wiederherstellen.
+- [x] SQL-/Deploy-Regressionen erfolgreich; angemeldet getrenntes Prüfpaket gebucht und über Rücknahme beendet (204), nach erneutem Öffnen „Beendet“ bestätigt. Prüfdaten entfernt; kein Versand/keine Kundenbuchung verändert. Handbuch vier Sprachen, Version und Versionshinweise gepflegt; Preview-Build OK.
+- [ ] Extern: separate Kundenumgebung aktualisieren und Hagemanns Rücknahme prüfen; hier kein Live-Serverzugriff.
+
+## Loxone: Stellungnahme zur Remote-Connect-Ausnahme (24.11., Leon)
+- [x] Softwarezweck und benötigte Loxone-Zugriffe anhand der Implementierung geprüft; Antwortvorlage für Loxone zusammengestellt, keine Funktionsänderung/keine neue Softwareversion.
+- [x] Frühere Containerprüfung belegt 91.99.170.143 für Live- und Staging-WS-Worker; aktuell fünf unterschiedliche aktiv konfigurierte Miniserver in Staging gezählt, nicht als Live-Gesamtzahl ausgegeben.
+- [ ] Wartet auf Nutzer/Serverprüfung: unterschiedliche Miniserver in der separaten Live-Datenbank zählen und aktuelle ausgehende Adressen aller zugreifenden Dienste bestätigen; kein Live-Zugriff verfügbar.
+
+## Ladevorlagen beim Live-Deploy absichern (12.11., Hendrik)
+- [x] v1.45.1: Tatsächliche Spalten, Vorlagenschutz, ELMI/Gemini-Varianten und aktuelle Vestel-Register prüfen; Drift trotz Tracking vor abhängigen Migrationen reparieren, 0082 zuletzt. Unreparierbare Katalogzustände stoppen den Deploy.
+- [x] 35 Tests erfolgreich: echte SQL-Teilinstallation, manuelle/ELMI-Anlage, FC-0x04-Reparatur, Stationserhalt, wiederholter Deploy, sicherer Abbruch, Einrichtung und Übersetzungen. Preview-Build OK; Version und Handbuch vier Sprachen gepflegt. Kein Live-Deploy gestartet.
+- [ ] Extern: nächster Hetzner-Deploy und Anlage bei Hagemann; separate Live-Datenbank hier nicht zugänglich.
+
+## Hagemann: Paketabhängigkeiten und verhandelter Einmalpreis (12.11., Dirk)
+- [x] v1.45.0: Aktive feste/Einrichtungs-Laufzeiten bei Voraussetzungen und Doppelbuchungsschutz berücksichtigt; Rücknahme nach Rechnungsstorno geprüft, historische Belege unverändert.
+- [x] Direkter Gesamtpreis für Einmalbuchungen mit Laufzeit; 6.000,00 € für 60 Monate centgenau gespeichert und per SQL abgerechnet, Wiederholung erzeugt keinen zweiten Entwurf; EK unverändert.
+- [x] Migration 0090 in Cloud installiert, Buchungsfunktion ausgerollt; Live-Readiness/Drift-Reparatur und Handbuch vier Sprachen enthalten. 24 Tests bestanden; angemeldete Vorschau 6.000,00 € und Laufzeitende sichtbar geprüft, keine reale Buchung/Versand ausgelöst.
+- [ ] Extern: Hagemanns konkrete Live-Verträge und Stornofehler prüfen; in Cloud kein Hagemann-Tenant vorhanden.
+
+## Bestätigte Deploy-Prüfbefunde beheben (11.11., Dirk)
+- [x] v1.44.2: Übergabe von Einmalbuchungen und Kündigungsschutz korrigiert; echte SQL-Regressionen, keine Änderung ausgestellter Rechnungen.
+- [x] Partner-Bankdaten erhalten, Eichrecht-Abschluss und lange Analysezeiträume korrigiert; gezielte Tests erfolgreich.
+- [x] Migration 0089: Reparatur-Backup und Bridge-Daten geschützt, tatsächliche Installation auf Cloud geprüft; Live-Gate mit Drift-Reparatur enthalten.
+- [x] Alte Testvoraussetzungen korrigiert; vollständige Abdeckung in getrennten Gruppen statt speicherintensivem Gesamtlauf. Handbuch vier Sprachen und Version gepflegt.
+- [ ] Extern: separate Live-Datenbank und echter Live-Einladungsversand nach Deploy prüfen.
+
+## Prüfung vor Live-Deploy (11.11., Dirk)
+- [x] Prüfung durchgeführt: Preview-Build OK; Kernprüfungen 406 bestanden / 1 fehlgeschlagen; Migrationsrunner und Rückfallprüfung im begrenzten Testlauf bestanden. Datenbankfunktion für neue Rechnung auf Staging korrekt geschützt vorhanden.
+- [x] Bestätigte Fehler und Sicherheitsbefunde in v1.44.2 korrigiert (siehe oben).
+- [ ] Externe Prüfung bleibt: separate Live-Datenbank, Live-Einladungsmail und reales Gateway nach Deploy; hier kein Zugriff.
+
+## Supportkontakt (11.11., Dirk)
+- [x] v1.44.1: Supportadresse info@aicono.org, Telefon-Support entfernt; Handbuch vier Sprachen aktualisiert. Keine Datenbankänderung.
+
+## Neue Rechnung: Buchungsoptionen (11.11., Dirk)
+- [x] v1.44.0: Einzelentwurf mit Prozent-/Euro-Rabatten, Rabattzeitraum, Laufzeit und Abrechnungsintervall; keine Verträge/Freischaltungen. 69 Tests erfolgreich; angemeldet 12 × 49 € = 588 € gespeichert und in der Liste geprüft; Testentwurf entfernt, nichts versendet. Handbuch vier Sprachen und Versionshinweise gepflegt.
+- [ ] Wartet auf externen Live-Deploy: Migration 0088 mit automatischer Reparatur bei fehlender Funktion und Pflichtprüfung vor Frontend-Aktivierung enthalten; Live-Datenbank hier nicht zugänglich.
+
 ## PV-Überschuss → Ladestation → Speicher (03.11., Hendrik)
 - [x] v1.39.0: Live-Energiefluss, animierte Regelentscheidung, Analyse, Prüfliste (Ladegruppe + Dashboard-Widget); ohne Speicher nur mit Zähler; ELMI-Speicher beim Laden immer entladen; Takt 3 Minuten.
 - [ ] Wartet auf Nutzer: ESB-Bezugszähler „Shelly Pro 3 Hauptzuleitung“ liefert keine aktuellen Werte – Zähler prüfen oder anderen Zähler wählen. Hetzner-Live-Deploy (Migration 0081) extern.
@@ -116,7 +168,10 @@
 - [ ] CRA: Security-by-Default-Review (Checkliste)
 
 ## Offen – wartet auf Nutzer (07.10.)
-- [ ] Passwort Ladeserver (gemeinsames Secret Ladeserver ↔ Cloud)
+- [ ] Passwort Ladeserver (gemeinsames Secret Ladeserver ↔ Cloud) — 27.11. erneut im Sicherheits-Scan (4 kritische Funde); Secret in Cloud weiter nicht gesetzt
+- [ ] Ladepunkte ohne Passwort: Passwortpflicht je Station entscheiden (27.11., 5 von 7 in Testumgebung ohne Passwort)
+- [ ] Zählerstände nur mit gebuchtem Modul lesbar? Entscheidung nötig (27.11.), betrifft Basis-Dashboard
+- [x] v1.45.5: Katalogtabellen nur noch für berechtigte Rollen lesbar (Migration 0094)
 - [ ] Live-Deploy v1.6.1 freigeben
 - [ ] AICONO Partner GmbH: neuen Admin einladen oder Partner löschen
 - [x] Roadmap nur im Staging + Board-Pflege
@@ -174,3 +229,9 @@
 - [x] Ladestations-Vorlagen + Vestel Gemini (v1.37.0)
 - [x] Vestel Gemini Lastmanagement-Register (v1.37.1)
 - [ ] HA-Add-on (ha-addons-Repo): Bridge-Änderungen übernehmen (dlm_only, Failsafe, Alive)
+
+## OCPP Verbindungsabbrüche MENNEKES (07.12.)
+- [x] StopTransaction immer bestätigen, Session-Abfrage tolerant gegen Doppelzeilen (v1.45.6)
+- [ ] Live: Ladeserver `ocpp-live` neu bauen + App-Deploy v1.45.6, danach Stationslog prüfen (wartet auf Nutzer)
+- [ ] Live: doppelte/hängende Lade-Sessions prüfen (Prüfbefehl im Chat), Transaktion 1794990506 (wartet auf Nutzer)
+- [ ] RFID `f348d4ce` am 30.11. als ungültig abgewiesen – Zuordnung/Lesemodus prüfen (wartet auf Nutzer)

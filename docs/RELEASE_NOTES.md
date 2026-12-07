@@ -1,5 +1,42 @@
 # Versionshinweise
 
+## v1.45.6 – 07.12.2026
+- Ladestationen: Das Ende eines Ladevorgangs wird der Station immer bestätigt. Das behebt Dauerwiederholungen alter Meldungen und häufige Verbindungsabbrüche (u. a. MENNEKES Amedio). Wirksam nach Aktualisierung des Ladeservers.
+
+## v1.45.5 – 27.11.2026
+- Sicherheitsupdate: Paketzuordnungen, Ladepunkt-Firmware, Wallbox-Vorlagen und Gateway-Versionskanäle sind nur noch für berechtigte Rollen lesbar; Konten der Mieter-App haben darauf keinen Zugriff mehr.
+
+## v1.45.4 – 24.11.2026
+- Wiederherstellung der fehlenden Funktion „Fehlbuchung zurücknehmen“ beim Live-Update abgesichert; Parameter und Zugriffsrechte werden vor Freigabe geprüft.
+- Ausgestellte Rechnungen zuerst stornieren. Historische Belege und Tenant-Daten bleiben erhalten; nur offene Entwürfe werden angepasst.
+
+## v1.45.3 – 16.11.2026
+- Sicherheitsupdate: strengere Zugriffsprüfungen zwischen Tenants, geschützte E-Mails, Berichte und Exporte. Modulpreise sehen nur noch Portal- und Partner-Berechtigte.
+
+## v1.45.2 – 16.11.2026
+- Loxone Miniserver können über eine direkte Adresse / DynDNS mit Portweiterleitung angebunden werden, da Loxone Remote Connect keinen Fremdzugriff mehr erlaubt.
+
+## v1.45.1 – 12.11.2026
+- Live-Deploy erkennt und ergänzt fehlende Ladepunkt-Felder und ELMI-/Gemini-Vorlagen trotz früherer Erledigt-Markierung.
+- Aktuelle Vestel-Register werden geprüft; bei verbleibenden Fehlern wird die neue Version nicht aktiviert. Bestehende Stationen und Tenant-Daten bleiben erhalten.
+
+## v1.45.0 – 12.11.2026
+- Feste Paketlaufzeiten zählen bei Voraussetzungen und schützen vor erneuten Doppelbuchungen.
+- Einmalbuchungen erlauben einen vereinbarten Gesamtpreis direkt, beispielsweise 6.000,00 € für 60 Monate; EK bleibt unverändert.
+- Fehlbuchungen können nach Stornierung ausgestellter Rechnungen zurückgenommen werden; historische Belege bleiben erhalten.
+
+## v1.44.2 – 12.11.2026
+- Einmalbuchungen in Einrichtung werden bei Übergabe abgerechnet; bestehende Kündigungen bleiben bei Laufzeitpflege erhalten.
+- Rechnungs-Bankdaten bleiben bei leeren Partner-Stammdaten erhalten. Fehler beim Eichrecht-Abschluss und bei langen Tagesanalysen korrigiert.
+- Zugriffsschutz für technische Daten und Sicherungen sowie Prüfung beim Live-Deploy verstärkt.
+
+## v1.44.1 – 11.11.2026
+- Supportkontakt: info@aicono.org; Telefon-Support wird nicht mehr angezeigt.
+
+## v1.44.0 – 11.11.2026
+- „Neue Rechnung“ bietet Rabatte in Prozent oder Euro, Rabattzeitraum, Laufzeit, Zahlungsweise und Abrechnungsintervall mit berechneter Vorschau.
+- Es entsteht nur eine Rechnung, kein Vertrag und keine Paketfreischaltung. Einmalzahlung fasst Monatspreise über die Laufzeit zusammen; 100 % Rabatt erzeugt einen 0-€-Hinweis statt einer buchbaren Rechnung.
+
 ## v1.43.1 – 10.11.2026
 - Einladungs- und Passwort-Links führen auf dem Live-System wieder zur Live-Anmeldung.
 
