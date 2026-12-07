@@ -1,0 +1,129 @@
+name: SBOM (Softwarestückliste)
+
+# Erzeugt CycloneDX-SBOMs für alle ausgelieferten Komponenten (CRA Anhang I Teil II).
+# - Nach jedem erfolgreichen Live-Deploy: SBOMs werden als GitHub-Release
+#   "live-<sha>" dauerhaft abgelegt (Nachweis, welcher Stand live ging).
+# - Manuell startbar: SBOMs nur als Workflow-Artefakt (90 Tage).
+# Der Workflow liest nur und ändert keinen Code.
+
+on:
+  workflow_run:
+    workflows: ["Deploy to Production"]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: sbom
+  cancel-in-progress: false
+
+jobs:
+  npm:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: app
+            dir: .
+          - name: ha-addon
+            dir: docs/ha-addon
+          - name: loxone-ws-worker
+            dir: docs/loxone-ws-worker
+          - name: ocpp-persistent-server
+            dir: docs/ocpp-persistent-server
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: SBOM erzeugen (${{ matrix.name }})
+        working-directory: ${{ matrix.dir }}
+        run: |
+          set -euo pipefail
+          if [ ! -f package-lock.json ]; then
+            echo "::warning::${{ matrix.name }} hat keine package-lock.json - Versionen werden jetzt aufgelöst und können vom ausgelieferten Stand abweichen."
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          npx --yes @cyclonedx/cyclonedx-npm@1.19.3 \
+            --package-lock-only --omit dev --spec-version 1.5 \
+            --output-format JSON \
+            --output-file "${GITHUB_WORKSPACE}/sbom-${{ matrix.name }}.cdx.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.name }}
+          path: sbom-${{ matrix.name }}.cdx.json
+
+  image:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Bei GHCR anmelden
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image-Name (lowercase)
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}:latest" >> "$GITHUB_OUTPUT"
+
+      - name: SBOM des Frontend-Images (inkl. Betriebssystem-Pakete)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.img.outputs.name }}
+          format: cyclonedx-json
+          output-file: sbom-frontend-image.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-frontend-image
+          path: sbom-frontend-image.cdx.json
+
+  release:
+    # Nur nach echtem Live-Deploy dauerhaft ablegen
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    needs: [npm, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sbom-*
+          merge-multiple: true
+          path: sboms
+
+      - name: Release "live-<sha>" mit SBOMs anlegen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse --short HEAD)"
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="live-${SHA}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" sboms/*.json --clobber
+          else
+            gh release create "$TAG" sboms/*.json \
+              --target "$(git rev-parse HEAD)" \
+              --title "Live ${VERSION} (${SHA})" \
+              --notes "Automatisch nach erfolgreichem Live-Deploy. Enthält die Softwarestücklisten (CycloneDX) aller ausgelieferten Komponenten."
+          fi
