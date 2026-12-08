@@ -39,6 +39,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import ChargingOverviewStats from "@/components/charging/ChargingOverviewStats";
 import ModbusWallboxWizard from "@/components/charging/ModbusWallboxWizard";
 import { StatusLiveDataHover } from "@/components/charging/StatusLiveDataHover";
+import { useLoxoneChargePointLive } from "@/hooks/useLoxoneChargePointLive";
 import { useLocations } from "@/hooks/useLocations";
 
 const LazyChargePointsMap = lazy(() => import("@/components/charging/ChargePointsMap"));
@@ -145,10 +146,17 @@ const ChargingPoints = () => {
     [sessions],
   );
 
+  const loxoneLive = useLoxoneChargePointLive(chargePoints as any);
+
   const getActiveSession = (cpId: string) => activeSessions.find((s) => s.charge_point_id === cpId);
 
   // Liefert pro Stecker den aufbereiteten Status (inkl. aktiver Sessions pro connector_id)
   const getConnectorStatuses = (cp: ChargePoint): { connectorId: number; status: string }[] => {
+    // Über Loxone angebundene Station: Zustand kommt aus den Miniserver-Sensoren, nicht aus OCPP.
+    const lx = loxoneLive.get(cp.id);
+    if (lx) {
+      return Array.from({ length: Math.max(1, cp.connector_count || 1) }, (_, i) => ({ connectorId: i + 1, status: lx.status }));
+    }
     const wsOnline = cp.ws_connected !== false;
     const connectors = connectorsByChargePoint.get(cp.id) ?? [];
 
@@ -238,7 +246,10 @@ const ChargingPoints = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chargePoints, statusFilter, sortKey, sortDir, connectorsByChargePoint]);
 
-  const effectiveChargePoints = chargePoints.map((cp) => ({ ...cp, status: getEffectiveStatus(cp) }));
+  const effectiveChargePoints = chargePoints.map((cp) => {
+    const lx = loxoneLive.get(cp.id);
+    return { ...cp, status: getEffectiveStatus(cp), ...(lx ? { ws_connected: lx.online } : {}) };
+  });
   const effectiveFilteredChargePoints = filteredChargePoints.map((cp) => ({ ...cp, status: getEffectiveStatus(cp) }));
 
   if (authLoading) return null;
@@ -678,7 +689,6 @@ const ChargingPoints = () => {
                             <span className="hidden sm:inline">Im Dashboard anzeigen</span>
                           </Button>
                           <ModbusWallboxWizard
-                            triggerLabel="Modbus-Wallbox"
                             onCreated={() => queryClient.invalidateQueries({ queryKey: ["charge-points"] })}
                           />
                           <Dialog open={addOpen} onOpenChange={(open) => { setAddOpen(open); if (!open) setDuplicateSource(null); }}>
@@ -759,6 +769,7 @@ const ChargingPoints = () => {
                           const perConnectorStatuses = getConnectorStatuses(cp);
                           const occupiedCount = perConnectorStatuses.filter((c) => c.status === "charging").length;
                           const totalConnectors = perConnectorStatuses.length;
+                          const lx = loxoneLive.get(cp.id);
                           return (
                             <TableRow key={cp.id}>
                               <TableCell className="font-medium cursor-pointer hover:text-primary transition-colors" onClick={() => navigate(demoPath(`/charging/points/${cp.id}`))}>{cp.name}</TableCell>
@@ -770,12 +781,22 @@ const ChargingPoints = () => {
                                 />
                               </TableCell>
                               <TableCell>
+                                {lx ? (
+                                  <>
+                                    <Badge variant={cfg.variant}>{t(cfg.labelKey as any)}</Badge>
+                                    {lx.powerKw !== null && (
+                                      <span className="ml-2 text-xs font-medium">{fmtKw(lx.powerKw)}</span>
+                                    )}
+                                    <span className="ml-2 text-xs text-muted-foreground">Loxone</span>
+                                  </>
+                                ) : (
                                 <StatusLiveDataHover chargePointId={cp.id}>
                                   <Badge variant={cfg.variant} className="cursor-help">
                                     {t(cfg.labelKey as any)}
                                   </Badge>
                                 </StatusLiveDataHover>
-                                {activeSession && effectiveStatus !== "available" && (
+                                )}
+                                {!lx && activeSession && effectiveStatus !== "available" && (
                                   <span className="ml-2 text-xs text-muted-foreground">
                                     {fmtKwh(activeSession.energy_kwh, 1)}
                                   </span>
@@ -785,7 +806,7 @@ const ChargingPoints = () => {
                               <TableCell>{cp.address || "—"}</TableCell>
                               <TableCell>{fmtKw(cp.max_power_kw)}</TableCell>
                               <TableCell className="text-sm text-muted-foreground">
-                                {cp.last_heartbeat ? format(new Date(cp.last_heartbeat), "dd.MM.yyyy HH:mm") : "—"}
+                                {(lx?.updatedAt ?? cp.last_heartbeat) ? format(new Date((lx?.updatedAt ?? cp.last_heartbeat)!), "dd.MM.yyyy HH:mm") : "—"}
                               </TableCell>
                               <TableCell>
                                 <ChargePointQrCode ocppId={cp.ocpp_id ?? ""} name={cp.name} address={cp.address} />

@@ -1,0 +1,107 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useTranslation } from "@/hooks/useTranslation";
+import { useLoxoneSensors } from "@/hooks/useLoxoneSensors";
+import { isEnergyUnit, isPowerUnit } from "@/lib/loxoneChargePoint";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+export interface LoxoneSourceValue {
+  integrationId: string;
+  powerSensorId: string;
+  energySensorId: string;
+}
+
+interface Props {
+  tenantId: string | undefined;
+  /** Nur Miniserver dieses Standorts anbieten (leer = alle des Tenants). */
+  locationId?: string | null;
+  value: LoxoneSourceValue;
+  onChange: (value: LoxoneSourceValue, integrationLocationId?: string) => void;
+  disabled?: boolean;
+}
+
+const AUTO = "__auto__";
+
+/** Auswahl von Miniserver und Sensoren für Ladeleistung und Zählerstand. */
+export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled }: Props) {
+  const { t: tr } = useTranslation();
+  const t = (k: string) => tr(k as any);
+
+  const { data: miniservers = [] } = useQuery({
+    queryKey: ["tenant-loxone-miniservers", tenantId],
+    enabled: !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("location_integrations")
+        .select("id, custom_name, location_id, integrations(name, type), locations!inner(name, tenant_id)")
+        .eq("locations.tenant_id", tenantId!);
+      if (error) throw error;
+      return (data ?? []).filter((r: any) => String(r.integrations?.type ?? "").toLowerCase().includes("loxone")) as any[];
+    },
+  });
+  const options = miniservers.filter((m) => !locationId || m.location_id === locationId || m.id === value.integrationId);
+
+  const { data: sensors = [], isLoading } = useLoxoneSensors(value.integrationId || undefined, "loxone_miniserver");
+  const powerSensors = sensors.filter((s) => isPowerUnit(s.unit));
+  const energySensors = sensors.filter((s) => isEnergyUnit(s.unit) || isEnergyUnit(s.secondaryUnit));
+  const label = (s: { name: string; room?: string; value?: string; unit?: string }) =>
+    `${s.name}${s.room ? ` · ${s.room}` : ""}${s.value ? ` (${s.value} ${s.unit ?? ""})` : ""}`;
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <Label>{t("lxCp.miniserver")} *</Label>
+        <Select
+          value={value.integrationId}
+          disabled={disabled}
+          onValueChange={(id) => onChange(
+            { integrationId: id, powerSensorId: "", energySensorId: "" },
+            miniservers.find((m) => m.id === id)?.location_id,
+          )}
+        >
+          <SelectTrigger><SelectValue placeholder={t("lxCp.chooseMiniserver")} /></SelectTrigger>
+          <SelectContent>
+            {options.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.custom_name || m.integrations?.name || "Loxone"} – {m.locations?.name}
+              </SelectItem>
+            ))}
+            {options.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">{t("lxCp.noMiniserver")}</div>}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {value.integrationId && (
+        <div className="space-y-3">
+          <div>
+            <Label>{t("lxCp.powerSensor")}</Label>
+            <Select value={value.powerSensorId} disabled={disabled} onValueChange={(id) => onChange({ ...value, powerSensorId: id })}>
+              <SelectTrigger><SelectValue placeholder={t("lxCp.chooseSensor")} /></SelectTrigger>
+              <SelectContent>
+                {powerSensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
+                {powerSensors.length === 0 && (
+                  <div className="px-3 py-2 text-sm text-muted-foreground">{isLoading ? "…" : t("lxCp.noSensors")}</div>
+                )}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>{t("lxCp.energySensor")}</Label>
+            <Select
+              value={value.energySensorId || AUTO}
+              disabled={disabled}
+              onValueChange={(id) => onChange({ ...value, energySensorId: id === AUTO ? "" : id })}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={AUTO}>{t("lxCp.energyAuto")}</SelectItem>
+                {energySensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -24,6 +24,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ElmiStorageControlCard from "@/components/charging/ElmiStorageControlCard";
+import LoxoneLiveSourceCard, { LoxoneLiveValues } from "@/components/charging/LoxoneLiveSourceCard";
+import { useLoxoneChargePointLive } from "@/hooks/useLoxoneChargePointLive";
 import { AutoRebootSettings } from "@/components/charging/AutoRebootSettings";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -136,6 +138,7 @@ const ChargePointDetail = () => {
   const cp = chargePoints.find((c) => c.id === id);
   const currentPhotoUrl = photoPreviewUrl || cp?.photo_url || null;
   const liveData = useOcppLiveData(cp?.id);
+  const loxoneLive = useLoxoneChargePointLive(cp ? [cp as any] : []).get(cp?.id ?? "");
   const { capabilities: ocppCapabilities, loading: capsLoading } = useOcppCapabilities(cp?.id);
   const probeTriggeredRef = useRef(false);
 
@@ -356,9 +359,10 @@ const ChargePointDetail = () => {
   if (!cp) return null;
 
   // Status-Lookup case-insensitiv (DB liefert "Available" mit Großbuchstabe direkt von OCPP)
-  const cpOnline = isChargePointOnline(cp.ws_connected, cp.last_heartbeat, undefined, (cp as any).last_ws_pong_at);
+  // Über Loxone angebundene Station: Erreichbarkeit und Zustand aus den Miniserver-Sensoren.
+  const cpOnline = loxoneLive ? loxoneLive.online : isChargePointOnline(cp.ws_connected, cp.last_heartbeat, undefined, (cp as any).last_ws_pong_at);
   const selectedConnector = connectors.find((connector) => connector.connector_id === selectedConnectorId);
-  const normalizedStatus = normalizeConnectorStatus(selectedConnector?.status ?? cp.status, cpOnline);
+  const normalizedStatus = loxoneLive ? loxoneLive.status : normalizeConnectorStatus(selectedConnector?.status ?? cp.status, cpOnline);
   const cfg = STATUS_KEYS[normalizedStatus as keyof typeof STATUS_KEYS] || STATUS_KEYS.offline;
   const StatusIcon = cfg.icon;
 
@@ -700,6 +704,11 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Left column: stats + chart + warnings */}
                 <div className="lg:col-span-2 space-y-6">
+                  {loxoneLive && (
+                    <Card>
+                      <CardContent className="p-6"><LoxoneLiveValues live={loxoneLive} /></CardContent>
+                    </Card>
+                  )}
                   {/* Stability score */}
                   <Card>
                     <CardContent className="p-6 flex items-center gap-4">
@@ -857,7 +866,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                       </CardHeader>
                       <CardContent>
                         <ConnectorStatusGrid
-                          connectors={connectors}
+                          connectors={loxoneLive ? connectors.map((c) => ({ ...c, status: loxoneLive.status })) : connectors}
                           selectedConnectorId={selectedConnectorId}
                           onSelectConnector={setSelectedConnectorId}
                           selectable={isAdmin}
@@ -1328,6 +1337,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
 
             {/* Energy Management tab */}
             <TabsContent value="energy" className="mt-6 space-y-6">
+              <LoxoneLiveSourceCard chargePoint={cp as any} live={loxoneLive} canEdit={!!isAdmin} />
               <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />
               {cpGroup ? (
                 <Card>

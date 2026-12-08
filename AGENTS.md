@@ -51,3 +51,4 @@
 - Storage zero-grid control lives on `energy_storages` (`control_mode = 'zero_grid'`), is computed by `computeZeroGridSetpoint` in `_shared/elmiAio.ts` inside the solar-charging-scheduler run, and manual register writes go only through the `storage-control` edge function with its grid-export clamp — one setpoint path, no client-side Miniserver writes for storages.
 
 - Modbus provisioning persists AC/DC and physical connector count on charge_points and reuses connector seeding; host addresses are direct station endpoints, never Loxone proxy addresses — avoids misleading topology and duplicate connector creation.
+- Charge points with `data_source = 'loxone'` derive power, energy and status from `gateway_sensor_snapshots` via `src/lib/loxoneChargePoint.ts`; OCPP fields stay untouched and no gateway instance is created — one cached read path, no browser calls to the Miniserver.

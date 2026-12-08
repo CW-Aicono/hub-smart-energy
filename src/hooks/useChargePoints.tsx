@@ -110,7 +110,8 @@ export function useChargePoints() {
   useEffect(() => {
     if (!tenant?.id) return;
     const channel = supabase
-      .channel("charge-points-realtime")
+      // Eigener Kanalname je Verwendung: mehrere Komponenten nutzen diesen Hook gleichzeitig.
+      .channel(`charge-points-realtime-${Math.random().toString(36).slice(2, 10)}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "charge_points", filter: `tenant_id=eq.${tenant.id}` },

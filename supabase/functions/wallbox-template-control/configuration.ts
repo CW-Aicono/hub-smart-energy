@@ -4,3 +4,13 @@ export function validateWallboxConfiguration(input: { charging_type?: unknown; c
     && (input.connector_count === undefined || (typeof input.connector_count === "number"
       && Number.isSafeInteger(input.connector_count) && input.connector_count >= 1));
 }
+
+const BINDING_KEYS = ["power_sensor_id", "energy_sensor_id"];
+
+/** Miniserver sensor ids of a Loxone-connected station: only known keys, short strings or null. */
+export function validateLoxoneBindings(input: unknown): boolean {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return false;
+  return Object.entries(input as Record<string, unknown>).every(([key, value]) =>
+    BINDING_KEYS.includes(key) &&
+    (value === null || (typeof value === "string" && value.length > 0 && value.length <= 200)));
+}

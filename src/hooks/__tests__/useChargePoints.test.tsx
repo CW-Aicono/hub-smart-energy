@@ -59,6 +59,6 @@ describe("useChargePoints", () => {
   it("sets up realtime subscription", () => {
     mockSupabase.from.mockReturnValue(chainMock([]));
     renderHook(() => useChargePoints(), { wrapper: createWrapper() });
-    expect(mockSupabase.channel).toHaveBeenCalledWith("charge-points-realtime");
+    expect(mockSupabase.channel).toHaveBeenCalledWith(expect.stringMatching(/^charge-points-realtime-/));
   });
 });

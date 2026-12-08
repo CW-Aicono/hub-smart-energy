@@ -589,6 +589,7 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
             <p className="text-sm text-muted-foreground mb-2">{T("manual.ev.modbusSetup")}</p>
             <p className="text-sm text-muted-foreground mb-2">{T("modbusW.hostHint")}</p>
             <p className="text-sm text-muted-foreground mb-2">{T("modbusW.loxoneHint")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.ev.loxoneSetup")}</p>
           </section>
 
           <section>

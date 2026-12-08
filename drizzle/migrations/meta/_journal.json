@@ -680,6 +680,13 @@
       "when": 1796725659332,
       "tag": "0096_modbus_wallbox_charging_type",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796726694655,
+      "tag": "0097_charge_point_loxone_source",
+      "breakpoints": true
     }
   ]
 }

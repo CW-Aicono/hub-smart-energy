@@ -1,5 +1,11 @@
 # Roadmap
 
+## Modbus-Wallbox über Loxone Miniserver (08.12., Leon)
+- [x] v1.48.0: Anbindungsart „Loxone Miniserver“ im Assistenten (ohne Gateway/IP); Ladeleistung, Zählerstand und Zustand aus Miniserver-Sensoren in Liste und Detailansicht; Datenquelle im Energiemanagement umstellbar. Migration 0097, Handbuch vier Sprachen.
+- [ ] Wartet auf Nutzer: ELMI neu über den Assistenten anlegen oder bei der bestehenden Station die Datenquelle umstellen und Sensoren zuordnen.
+- [ ] Extern: Live-Deploy (Migration 0097 zuerst).
+- [ ] Offen (Vorschlag): Werte je Anschluss, Ladevorgänge aus Miniserver-Daten, Karte/Lade-App/öffentlicher Statuslink.
+
 ## Modbus-Wallbox: System und Anschlüsse (08.12., Leon)
 - [x] v1.47.0: AC/DC-Auswahl und 1, 2 oder mehr physische Anschlüsse beim Anlegen speichern und verknüpfen; Migration 0096, bestehende Stationen unverändert.
 - [x] Host-IP eindeutig erklärt: direktes Gateway → Ladestation; Loxone → separate Miniserver-Anbindung.

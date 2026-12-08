@@ -1770,6 +1770,7 @@ export type Database = {
           connector_count: number
           connector_type: string
           created_at: string
+          data_source: string
           eichrecht_enabled: boolean
           energy_settings: NonNullable<Json>
           firmware_version: string | null
@@ -1781,6 +1782,8 @@ export type Database = {
           linked_meter_id: string | null
           location_id: string | null
           longitude: number | null
+          loxone_bindings: NonNullable<Json>
+          loxone_integration_id: string | null
           max_power_kw: number
           meter_format: string
           meter_public_key: string | null
@@ -1822,6 +1825,7 @@ export type Database = {
           connector_count?: number
           connector_type?: string
           created_at?: string
+          data_source?: string
           eichrecht_enabled?: boolean
           energy_settings?: NonNullable<Json>
           firmware_version?: string | null
@@ -1833,6 +1837,8 @@ export type Database = {
           linked_meter_id?: string | null
           location_id?: string | null
           longitude?: number | null
+          loxone_bindings?: NonNullable<Json>
+          loxone_integration_id?: string | null
           max_power_kw?: number
           meter_format?: string
           meter_public_key?: string | null
@@ -1873,6 +1879,7 @@ export type Database = {
           connector_count?: number
           connector_type?: string
           created_at?: string
+          data_source?: string
           eichrecht_enabled?: boolean
           energy_settings?: NonNullable<Json>
           firmware_version?: string | null
@@ -1884,6 +1891,8 @@ export type Database = {
           linked_meter_id?: string | null
           location_id?: string | null
           longitude?: number | null
+          loxone_bindings?: NonNullable<Json>
+          loxone_integration_id?: string | null
           max_power_kw?: number
           meter_format?: string
           meter_public_key?: string | null
@@ -1931,6 +1940,13 @@ export type Database = {
             columns: ["location_id"]
             isOneToOne: false
             referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charge_points_loxone_integration_id_fkey"
+            columns: ["loxone_integration_id"]
+            isOneToOne: false
+            referencedRelation: "location_integrations"
             referencedColumns: ["id"]
           },
           {

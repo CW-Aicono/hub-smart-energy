@@ -1,5 +1,11 @@
 # Versionshinweise
 
+## v1.48.0 – 08.12.2026
+- Ladestationen: Eine Modbus-Wallbox kann jetzt auch ohne AICONO Gateway angelegt werden, wenn sie vor Ort an einem Loxone Miniserver hängt. Dazu unter „Modbus-Wallbox“ die Anbindung „Loxone Miniserver“ wählen.
+- Ladeleistung (kW), Zählerstand (kWh) und der Zustand „Lädt“/„Verfügbar“ kommen dann aus den Sensoren des Miniservers – auch ohne OCPP-Verbindung. Sichtbar in der Ladepunkt-Liste und in der Detailansicht.
+- Bei bestehenden Stationen lässt sich die Datenquelle im Reiter „Energiemanagement“ umstellen.
+- Hinweis: Die Werte gelten für die gesamte Station. Ladevorgänge und Abrechnung werden weiterhin nur über OCPP erfasst.
+
 ## v1.47.0 – 08.12.2026
 - Modbus-Wallbox: AC-/DC-System sowie 1, 2 oder mehr Ladeanschlüsse beim Anlegen auswählen. Die Anschlüsse werden mit der neuen Station verknüpft.
 - Host-IP klar beschrieben: bei direktem Modbus die IP der Ladestation; Loxone nutzt die separate Miniserver-Anbindung.

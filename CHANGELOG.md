@@ -1,5 +1,13 @@
 # Änderungsprotokoll (intern)
 
+## v1.48.0 – 08.12.2026
+- Modbus-Wallbox über Loxone Miniserver (Leon): Assistent „Modbus-Wallbox“ mit Anbindungsart „AICONO Gateway“ oder „Loxone Miniserver“. Im Loxone-Weg entfallen Gateway, Host-IP, Port und Unit-ID; `wallbox-template-control` legt nur die Ladestation an (kein `wallbox_modbus_instances`-Eintrag, kein Gateway-Befehl) und prüft, dass der Miniserver zum Tenant gehört.
+- Migration 0097 (wiederholbar, nur zusätzliche Spalten an `charge_points`): `data_source` ('ocpp' Standard / 'loxone'), `loxone_integration_id`, `loxone_bindings`. Bestehende Stationen bleiben OCPP. Vor Backend-Funktion und Frontend auf Live anwenden; `live-release-check.sql` prüft die Spalten.
+- Live-Werte: `src/lib/loxoneChargePoint.ts` leitet Ladeleistung, Zählerstand und Zustand (lädt ab 0,1 kW, offline bei Stand älter 10 min) aus `gateway_sensor_snapshots` ab – kein direkter Miniserver-Zugriff aus dem Browser. Angezeigt in Ladepunkt-Tabelle, Übersichtskennzahlen und Detailansicht; Datenquelle im Reiter Energiemanagement umstellbar (`LoxoneLiveSourceCard`).
+- Grenzen: Werte gelten je Station, nicht je Anschluss; Ladevorgänge/Abrechnung entstehen weiterhin nur über OCPP. Karte, Lade-App und öffentlicher Statuslink zeigen weiter den OCPP-Zustand.
+- Fix: `useChargePoints` nutzt je Verwendung einen eigenen Realtime-Kanalnamen. Der feste Name führte bei zwei gleichzeitigen Verwendungen (Seite + Gruppenverwaltung) mit neuerer Realtime-Bibliothek zu „cannot add postgres_changes callbacks after subscribe()“ und einer leeren Ladepunkte-Seite (in der Vorschau-Prüfung aufgetreten).
+- Tests `loxoneChargePoint.test.ts`; Handbuch und Texte DE/EN/ES/NL. Geprüft in der Vorschau mit Leons Konto: Assistent im Loxone-Weg (Miniserver- und Sensorauswahl), Tabellenzeile mit kW aus dem Miniserver (Datenquelle nur in der Prüfung simuliert), Backend-Schutz 400/403/404. Keine echte Station angelegt.
+
 ## v1.47.0 – 08.12.2026
 - Modbus-Wallbox-Erstellung: AC/DC-System und positive ganze Anzahl physischer Anschlüsse; Backend validiert beide Werte, speichert sie an der neuen Station und nutzt den bestehenden Connector-Seeding-Trigger. Bestehende verknüpfte Stationen werden nicht umkonfiguriert.
 - Migration 0096: nullable `charge_points.charging_type` mit AC/DC-Constraint, keine Bestandsänderung und unveränderte Rechte. Vor Backend-Aktualisierung auf Live anwenden.

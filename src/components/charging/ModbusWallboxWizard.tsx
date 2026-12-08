@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { Cable } from "lucide-react";
 import { useTranslation } from "@/hooks/useTranslation";
+import LoxoneSourceFields from "./LoxoneSourceFields";
 import { validateWallboxConfiguration } from "../../../supabase/functions/wallbox-template-control/configuration";
 
 interface Template {
@@ -48,6 +49,10 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
   const [gateways, setGateways] = useState<Gateway[]>([]);
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  // Ein fest vorgegebenes Gateway erzwingt den direkten Weg; sonst ist beides wählbar.
+  const [connection, setConnection] = useState<"gateway" | "loxone">("gateway");
+  const viaLoxone = connection === "loxone" && !presetGatewayId;
+  const [loxone, setLoxone] = useState({ integrationId: "", powerSensorId: "", energySensorId: "" });
   const [form, setForm] = useState({
     template_id: "",
     gateway_id: presetGatewayId ?? "",
@@ -96,17 +101,35 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
   };
 
   const submit = async () => {
-    if (!form.template_id || !form.gateway_id || !form.modbus_host.trim() || !validateWallboxConfiguration(form)) {
+    if (viaLoxone) {
+      if (!form.template_id || !loxone.integrationId || !validateWallboxConfiguration(form)) {
+        toast({ title: t("modbusW.requiredLoxone"), variant: "destructive" });
+        return;
+      }
+    } else if (!form.template_id || !form.gateway_id || !form.modbus_host.trim() || !validateWallboxConfiguration(form)) {
       toast({ title: t("modbusW.required"), variant: "destructive" });
       return;
     }
     setSubmitting(true);
     const { error } = await supabase.functions.invoke("wallbox-template-control/instances", {
-      body: {
-        ...form,
-        modbus_host: form.modbus_host.trim(),
-        location_id: form.location_id || null,
-      },
+      body: viaLoxone
+        ? {
+            connection: "loxone",
+            template_id: form.template_id,
+            label: form.label.trim() || undefined,
+            charging_type: form.charging_type,
+            connector_count: form.connector_count,
+            loxone_integration_id: loxone.integrationId,
+            loxone_bindings: {
+              ...(loxone.powerSensorId ? { power_sensor_id: loxone.powerSensorId } : {}),
+              ...(loxone.energySensorId ? { energy_sensor_id: loxone.energySensorId } : {}),
+            },
+          }
+        : {
+            ...form,
+            modbus_host: form.modbus_host.trim(),
+            location_id: form.location_id || null,
+          },
       method: "POST",
     });
     setSubmitting(false);
@@ -114,8 +137,9 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
       toast({ title: t("modbusW.error"), description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: t("modbusW.created"), description: t("modbusW.createdHint") });
+    toast({ title: t("modbusW.created"), description: t(viaLoxone ? "modbusW.createdLoxoneHint" : "modbusW.createdHint") });
     setOpen(false);
+    setLoxone({ integrationId: "", powerSensorId: "", energySensorId: "" });
     setForm({ template_id: "", gateway_id: presetGatewayId ?? "", location_id: presetLocationId ?? "", label: "", modbus_host: "", modbus_port: 502, unit_id: 1, charging_type: "AC", connector_count: 1 });
     onCreated?.();
   };
@@ -137,6 +161,28 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
         </DialogHeader>
         <div className="space-y-3">
           {!presetGatewayId && (
+            <div>
+              <Label htmlFor="modbus-connection">{t("modbusW.connection")} *</Label>
+              <Select value={connection} onValueChange={(v) => setConnection(v === "loxone" ? "loxone" : "gateway")}>
+                <SelectTrigger id="modbus-connection"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="gateway">{t("modbusW.viaGateway")}</SelectItem>
+                  <SelectItem value="loxone">{t("modbusW.viaLoxone")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {viaLoxone && (
+            <LoxoneSourceFields
+              tenantId={tenant?.id}
+              locationId={presetLocationId}
+              value={loxone}
+              onChange={(v, locationId) => { setLoxone(v); if (locationId) setForm((f) => ({ ...f, location_id: locationId })); }}
+            />
+          )}
+
+          {!presetGatewayId && !viaLoxone && (
             <div>
               <Label>{t("modbusW.gateway")} *</Label>
               <Select value={form.gateway_id} onValueChange={(v) => setForm({ ...form, gateway_id: v })}>
@@ -170,7 +216,7 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
             )}
           </div>
 
-          {!presetLocationId && (
+          {!presetLocationId && !viaLoxone && (
             <div>
               <Label>{t("modbusW.location")}</Label>
               <Select value={form.location_id} onValueChange={(v) => setForm({ ...form, location_id: v })}>
@@ -210,6 +256,12 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
           </div>
           <p className="text-xs text-muted-foreground">{t("modbusW.connectorHint")}</p>
 
+          {viaLoxone ? (
+            <Alert>
+              <AlertDescription className="text-xs">{t("modbusW.loxoneModeHint")}</AlertDescription>
+            </Alert>
+          ) : (
+            <>
           <div className="grid grid-cols-3 gap-2">
             <div className="col-span-2">
               <Label htmlFor="modbus-host">{t("modbusW.host")} *</Label>
@@ -236,9 +288,11 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
               {t("modbusW.bridgeHint")}
             </AlertDescription>
           </Alert>
+            </>
+          )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={testConnection}>{t("modbusW.test")}</Button>
+          {!viaLoxone && <Button variant="outline" onClick={testConnection}>{t("modbusW.test")}</Button>}
           <Button onClick={submit} disabled={submitting}>
             {submitting ? t("modbusW.creating") : t("modbusW.create")}
           </Button>
