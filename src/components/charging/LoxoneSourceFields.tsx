@@ -28,12 +28,14 @@ interface Props {
   disabled?: boolean;
   /** Zusätzliche Zuordnungen (Fahrzeug, Heartbeat) anzeigen – in der Detailansicht der Station. */
   extended?: boolean;
+  /** Diese Werte kommen ohne Auswahl aus der Registertabelle des verknüpften Speichers. */
+  auto?: { heartbeatAck: boolean; vehicleStatus: boolean; vehiclePower: boolean };
 }
 
 const AUTO = "__auto__";
 
 /** Auswahl von Miniserver und Sensoren für Ladeleistung und Zählerstand. */
-export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled, extended }: Props) {
+export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled, extended, auto }: Props) {
   const { t: tr } = useTranslation();
   const t = (k: string) => tr(k as any);
 
@@ -127,20 +129,22 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
                 <Select value={value.vehiclePowerSensorId || AUTO} disabled={disabled} onValueChange={(id) => onChange({ ...value, vehiclePowerSensorId: id === AUTO ? "" : id })}>
                   <SelectTrigger aria-label={t("lxCp.vehiclePower")}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={AUTO}>{t("lxCp.notAssigned")}</SelectItem>
+                    <SelectItem value={AUTO}>{t(auto?.vehiclePower ? "lxCp.autoFromRegisters" : "lxCp.notAssigned")}</SelectItem>
                     {powerSensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {auto?.vehiclePower && !value.vehiclePowerSensorId && <p className="text-xs text-primary mt-1">{t("lxCp.autoHintPower")}</p>}
               </div>
               <div>
                 <Label>{t("lxCp.vehicleStatus")}</Label>
                 <Select value={value.vehicleStatusSensorId || AUTO} disabled={disabled} onValueChange={(id) => onChange({ ...value, vehicleStatusSensorId: id === AUTO ? "" : id })}>
                   <SelectTrigger aria-label={t("lxCp.vehicleStatus")}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={AUTO}>{t("lxCp.notAssigned")}</SelectItem>
+                    <SelectItem value={AUTO}>{t(auto?.vehicleStatus ? "lxCp.autoFromRegisters" : "lxCp.notAssigned")}</SelectItem>
                     {sensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {auto?.vehicleStatus && !value.vehicleStatusSensorId && <p className="text-xs text-primary mt-1">{t("lxCp.autoHintStatus")}</p>}
                 <p className="text-xs text-muted-foreground mt-1">{t("lxCp.vehicleStatusHint")}</p>
               </div>
               {value.vehicleStatusSensorId && (
@@ -160,10 +164,11 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
                 <Select value={value.heartbeatAckSensorId || AUTO} disabled={disabled} onValueChange={(id) => onChange({ ...value, heartbeatAckSensorId: id === AUTO ? "" : id })}>
                   <SelectTrigger aria-label={t("lxCp.heartbeatAck")}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={AUTO}>{t("lxCp.notAssigned")}</SelectItem>
+                    <SelectItem value={AUTO}>{t(auto?.heartbeatAck ? "lxCp.autoFromRegisters" : "lxCp.notAssigned")}</SelectItem>
                     {sensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {auto?.heartbeatAck && !value.heartbeatAckSensorId && <p className="text-xs text-primary mt-1">{t("lxCp.autoHintHeartbeat")}</p>}
                 <p className="text-xs text-muted-foreground mt-1">{t("lxCp.heartbeatAckHint")}</p>
               </div>
             </>

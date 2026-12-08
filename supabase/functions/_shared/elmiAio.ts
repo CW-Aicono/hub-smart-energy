@@ -209,3 +209,42 @@ export function isHeartbeatAckFresh(ackValue: unknown, readAtMs: number): boolea
   }
   return false;
 }
+
+/** Beim Impuls (1/0) wird die Rückmeldung höchstens so oft gespeichert (wenig Schreiblast). */
+export const HEARTBEAT_ACK_SAVE_MS = 20_000;
+/** Impuls (1/0): erst wenn die Rückmeldung so lange keine 1 mehr gezeigt hat, gilt die Station als offline. */
+export const HEARTBEAT_PULSE_OFFLINE_MS = HEARTBEAT_ACK_MAX_AGE_MS + HEARTBEAT_ACK_SAVE_MS;
+
+function ackNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(String(value).replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Ist die Station laut Heartbeat-Rückmeldung (ELMI Register 1052) online?
+ * - counter (und ohne Speicher): Rückmeldung 0 → sofort offline; sonst nur online, wenn sie
+ *   einen in den letzten 60 s gesendeten Zählerwert zeigt.
+ * - pulse (1/0): zwischen den Impulsen steht die Rückmeldung auf 0. Offline erst, wenn sie
+ *   60 s lang keine 1 mehr gezeigt hat (seenAtMs = zuletzt ungleich 0 gelesen).
+ * - enable (Miniserver taktet selbst): online, solange die Rückmeldung ungleich 0 ist.
+ */
+export function heartbeatAckOnline(i: {
+  mode: string | null | undefined;
+  ackValue: unknown;
+  readAtMs: number;
+  seenAtMs?: number | null;
+  nowMs: number;
+}): boolean {
+  const v = ackNumber(i.ackValue);
+  if (i.mode === "pulse") {
+    const seen = Math.max(
+      v !== null && v !== 0 && Number.isFinite(i.readAtMs) ? i.readAtMs : -Infinity,
+      typeof i.seenAtMs === "number" && Number.isFinite(i.seenAtMs) ? i.seenAtMs : -Infinity,
+    );
+    return i.nowMs - seen <= HEARTBEAT_PULSE_OFFLINE_MS;
+  }
+  if (v === null || v === 0) return false;
+  if (i.mode === "enable") return true;
+  return isHeartbeatAckFresh(v, i.readAtMs);
+}

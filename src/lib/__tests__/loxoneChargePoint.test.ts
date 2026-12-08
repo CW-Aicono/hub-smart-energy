@@ -85,5 +85,47 @@ describe("Ladestation über Loxone Miniserver", () => {
       expect(run(null)).toMatchObject({ online: false, status: "offline" });
       expect(resolveLoxoneChargePointLive({ bindings: b, sensors: [grid], fetchedAt: fresh, now }).online).toBe(false);
     });
+
+    describe("Online-Regel je Heartbeat-Signal und Übernahme aus der Registertabelle", () => {
+      const reg = { heartbeat_ack: "h", cp_a_status: "sa", cp_b_status: "sb", cp_a_power_w: "pa", cp_b_power_w: "pb" };
+      const b = { power_sensor_id: "p", power_kind: "grid" };
+      const run = (storage: any, extra: any[], bindings: any = b) =>
+        resolveLoxoneChargePointLive({ bindings, sensors: [grid, ...extra], fetchedAt: fresh, now, storage, integrationId: "mini" });
+      const iso = (ms: number) => new Date(ms).toISOString();
+
+      it("Zählerwert: Rückmeldung 0 ist sofort offline", () => {
+        const storage = { heartbeat_mode: "counter", register_bindings: reg };
+        expect(run(storage, [{ id: "h", rawValue: 0 }])).toMatchObject({ online: false, status: "offline", heartbeatOk: false });
+        expect(run(storage, [{ id: "h", rawValue: counter(readAt - 10_000) }])).toMatchObject({ online: true, heartbeatOk: true });
+      });
+      it("Impuls (1/0): eine 0 zwischen den Impulsen ist nicht offline", () => {
+        const storage = { heartbeat_mode: "pulse", register_bindings: reg, heartbeat_ack_seen_at: iso(now - 30_000) };
+        expect(run(storage, [{ id: "h", rawValue: 0 }])).toMatchObject({ online: true, heartbeatOk: true });
+      });
+      it("Impuls (1/0): offline erst, wenn 60 s lang keine 1 mehr zurückkam", () => {
+        const at = (ageMs: number) => run({ heartbeat_mode: "pulse", register_bindings: reg, heartbeat_ack_seen_at: iso(now - ageMs) }, [{ id: "h", rawValue: 0 }]).online;
+        expect(at(55_000)).toBe(true);
+        expect(at(81_000)).toBe(false);
+        expect(run({ heartbeat_mode: "pulse", register_bindings: reg, heartbeat_ack_seen_at: null }, [{ id: "h", rawValue: 0 }]).online).toBe(false);
+      });
+      it("übernimmt Status und Ladeleistung beider Ladepunkte aus der Registertabelle", () => {
+        const storage = { heartbeat_mode: "pulse", heartbeat_ack_seen_at: iso(now - 5_000), register_bindings: reg };
+        const live = run(storage, [
+          { id: "h", rawValue: 0 }, { id: "sa", rawValue: 1 }, { id: "sb", rawValue: 3 },
+          { id: "pa", rawValue: 0, unit: "kW" }, { id: "pb", rawValue: 22000, unit: "W" },
+        ]);
+        expect(live).toMatchObject({ status: "charging", online: true, powerKw: 22, gridKw: 1.5 });
+        const idle = run({ register_bindings: { cp_a_status: "sa", cp_b_status: "sb" } }, [{ id: "sa", rawValue: 1 }, { id: "sb", rawValue: 2 }]);
+        expect(idle.status).toBe("preparing");
+      });
+      it("lässt eine Auswahl am Ladepunkt vor der Registertabelle gelten", () => {
+        const live = run({ register_bindings: { cp_a_status: "sa" } }, [{ id: "sa", rawValue: 3 }, { id: "own", rawValue: 1 }], { ...b, vehicle_status_sensor_id: "own" });
+        expect(live.status).toBe("available");
+      });
+      it("übernimmt nichts von einem Speicher an einem anderen Miniserver", () => {
+        const live = run({ setpoint_integration_id: "other", heartbeat_mode: "counter", register_bindings: reg }, [{ id: "h", rawValue: 0 }, { id: "sa", rawValue: 3 }]);
+        expect(live).toMatchObject({ status: "available", online: true, heartbeatOk: null });
+      });
+    });
   });
 });

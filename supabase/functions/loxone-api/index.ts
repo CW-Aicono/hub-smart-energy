@@ -2190,6 +2190,18 @@ serve(async (req) => {
     }
 
     // ── ACTION: executeCommand ──
+    // ── ACTION: readState ── (nur interne Aufrufe: ein einzelner Wert, z. B. Heartbeat-Rückmeldung)
+    if (action === "readState") {
+      if (!isServiceRole) throw new Error("readState ist nur für interne Aufrufe erlaubt");
+      const readUuid = String(requestBody?.controlUuid ?? "");
+      if (!/^[0-9a-fA-F-]{8,64}$/.test(readUuid)) throw new Error("controlUuid ist ungültig");
+      const value = await fetchStateValue(baseUrl, loxoneAuth, readUuid);
+      return new Response(
+        JSON.stringify({ success: value !== null, value }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     if (action === "executeCommand") {
       const { controlUuid, commandValue } = requestBody;
       if (!controlUuid) throw new Error("controlUuid ist erforderlich");

@@ -694,6 +694,13 @@
       "when": 1796734951163,
       "tag": "0098_storage_setpoint_factor_heartbeat_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796744834233,
+      "tag": "0099_storage_heartbeat_ack_seen_at",
+      "breakpoints": true
     }
   ]
 }

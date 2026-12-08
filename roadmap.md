@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Loxone-Station: Online per Heartbeat-Rückmeldung, „Lädt“ nur mit Fahrzeug (08.12., Leon)
+- [x] v1.52.0: Registertabelle gilt automatisch für die Ladestation (1052, 1308/1358, 1306/1356); Online-Regel je Heartbeat-Signal (Zähler 0 → sofort offline, Impuls → nach 60 s). Test mit echter Station durch Leon offen.
 - [x] v1.51.1: Heartbeat ausschalten setzt den Eingang sofort auf 0 (auch beim Zählerwert).
 - [x] v1.51.0: ELMI-Speicher – Betriebsart Automatik/Manuell, Heartbeat-Impuls mit Rücksetzen, vollständige Registertabelle (Anleitung v1.4).
 - [x] v1.50.0: Netzleistung statt Ladeleistung bei Stationen mit Speicher; „Lädt“ nur laut Fahrzeugstatus bzw. Leistung ins Fahrzeug; „Online“ nur mit passender Heartbeat-Rückmeldung (Zählerwert).

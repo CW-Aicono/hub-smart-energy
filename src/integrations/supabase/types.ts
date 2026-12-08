@@ -5346,6 +5346,7 @@ export type Database = {
           device_template: string | null
           efficiency_pct: number
           gateway_device_id: string | null
+          heartbeat_ack_seen_at: string | null
           heartbeat_control_uuid: string | null
           heartbeat_enabled: boolean
           heartbeat_last_error: string | null
@@ -5390,6 +5391,7 @@ export type Database = {
           device_template?: string | null
           efficiency_pct?: number
           gateway_device_id?: string | null
+          heartbeat_ack_seen_at?: string | null
           heartbeat_control_uuid?: string | null
           heartbeat_enabled?: boolean
           heartbeat_last_error?: string | null
@@ -5433,6 +5435,7 @@ export type Database = {
           device_template?: string | null
           efficiency_pct?: number
           gateway_device_id?: string | null
+          heartbeat_ack_seen_at?: string | null
           heartbeat_control_uuid?: string | null
           heartbeat_enabled?: boolean
           heartbeat_last_error?: string | null

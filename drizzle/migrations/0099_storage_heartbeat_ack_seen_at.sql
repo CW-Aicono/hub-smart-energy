@@ -1,0 +1,2 @@
+ALTER TABLE public.energy_storages ADD COLUMN IF NOT EXISTS heartbeat_ack_seen_at timestamptz;
+COMMENT ON COLUMN public.energy_storages.heartbeat_ack_seen_at IS 'Zeitpunkt, zu dem die Heartbeat-Rueckmeldung der Station (ELMI Register 1052) zuletzt ungleich 0 gelesen wurde.';

@@ -15,6 +15,9 @@ BEGIN
         AND column_name IN ('setpoint_send_factor','heartbeat_mode')) <> 2 THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Sollwert-Umrechnung oder Heartbeat-Art des Speichers fehlen (Migration 0098)';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='energy_storages' AND column_name='heartbeat_ack_seen_at') THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Zeitpunkt der Heartbeat-Rueckmeldung des Speichers fehlt (Migration 0099)';
+  END IF;
   IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='charge_points'
         AND column_name IN ('charging_type','data_source','loxone_integration_id','loxone_bindings')) <> 4 THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Ladepunkt-Spalten fuer Modbus/Loxone fehlen (Migrationen 0096/0097)';

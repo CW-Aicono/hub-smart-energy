@@ -1,5 +1,5 @@
-import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_PULSE_MS, heartbeatCommand, heartbeatResetValue } from "./elmiAio.ts";
-import { sendLoxoneValue } from "./loxoneCommand.ts";
+import { HEARTBEAT_ACK_SAVE_MS, HEARTBEAT_INTERVAL_MS, HEARTBEAT_PULSE_MS, heartbeatCommand, heartbeatResetValue } from "./elmiAio.ts";
+import { readLoxoneValue, sendLoxoneValue } from "./loxoneCommand.ts";
 
 /**
  * Der Regler (Cron alle 3 Minuten) startet jeweils einen neuen Takt; 18 Sendungen im
@@ -19,6 +19,7 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
   const beats = opts.beats ?? HEARTBEAT_BEATS_PER_RUN;
   const started = Date.now();
   const lastError = new Map<string, string | null>();
+  const ackSavedAt = new Map<string, number>();
   let sent = 0;
 
   for (let i = 0; i < beats; i++) {
@@ -29,7 +30,7 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
     // Bei jedem Takt neu lesen: Ausschalten wirkt innerhalb von 10 s.
     let q = admin
       .from("energy_storages")
-      .select("id, setpoint_integration_id, heartbeat_control_uuid, heartbeat_mode")
+      .select("id, setpoint_integration_id, heartbeat_control_uuid, setpoint_control_uuid, heartbeat_mode, register_bindings")
       .eq("heartbeat_enabled", true)
       .in("heartbeat_mode", ["pulse", "counter"])
       .not("heartbeat_control_uuid", "is", null)
@@ -49,6 +50,15 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
       const reset = heartbeatResetValue(s.heartbeat_mode);
       if (!err && reset !== null) {
         await new Promise((r) => setTimeout(r, HEARTBEAT_PULSE_MS));
+        // Impuls (1/0): Rückmeldung der Station (Register 1052) lesen, solange die 1 noch anliegt.
+        const ackId = ackSensorId(s);
+        if (ackId) {
+          const ack = await readLoxoneValue(s.setpoint_integration_id, ackId);
+          if (ack !== null && ack !== 0 && Date.now() - (ackSavedAt.get(s.id) ?? 0) >= HEARTBEAT_ACK_SAVE_MS) {
+            ackSavedAt.set(s.id, Date.now());
+            await admin.from("energy_storages").update({ heartbeat_ack_seen_at: new Date().toISOString() }).eq("id", s.id);
+          }
+        }
         await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, reset);
       }
       // Nur beim ersten und letzten Takt sowie bei geändertem Fehlerstand speichern (wenig Schreiblast).
@@ -63,4 +73,13 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
     }));
   }
   return sent;
+}
+
+/** Zugeordnete Heartbeat-Rückmeldung; nie einer der Eingänge, in die AICONO schreibt. */
+// deno-lint-ignore no-explicit-any
+function ackSensorId(s: any): string | null {
+  const id = String(s.register_bindings?.heartbeat_ack ?? "").trim();
+  if (!id) return null;
+  const writeInputs = [s.heartbeat_control_uuid, s.setpoint_control_uuid].map((u) => String(u ?? "").toLowerCase());
+  return writeInputs.includes(id.toLowerCase()) ? null : id;
 }

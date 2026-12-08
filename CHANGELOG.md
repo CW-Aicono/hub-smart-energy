@@ -1,5 +1,11 @@
 # Änderungsprotokoll (intern)
 
+## v1.52.0 – 08.12.2026
+- Ladestation über Loxone / ELMI AiO 360 (Leon): Online-Regel je Heartbeat-Signal in `heartbeatAckOnline` (`_shared/elmiAio.ts`). Zählerwert: Rückmeldung 0 oder kein in den letzten 60 s gesendeter Zähler → sofort offline. Impuls (1/0): offline erst, wenn die Rückmeldung 60 s (+20 s Speichertakt) keine 1 gezeigt hat. Freigabe: online solange ≠ 0. Ohne verknüpften Speicher unverändert (Zählerprüfung).
+- Für den Impuls liest der Heartbeat-Takt (`_shared/storageHeartbeat.ts`) die Rückmeldung (zugeordnetes Register 1052) je Schlag, solange die 1 anliegt, über die neue interne `loxone-api`-Aktion `readState` (nur Service-Role, `/state`, nie an Schreib-Eingänge) und speichert höchstens alle 20 s `energy_storages.heartbeat_ack_seen_at`. Ein zusätzlicher Miniserver-Aufruf je 10 s nur bei Signal „Impuls“ mit zugeordneter Rückmeldung.
+- Komfort: `resolveLoxoneSources` (`src/lib/loxoneChargePoint.ts`) übernimmt fehlende Zuordnungen des Ladepunkts aus `energy_storages.register_bindings` des verknüpften Speichers (gleicher Miniserver): `heartbeat_ack`, `cp_a_status`/`cp_b_status`, `cp_a_power_w`/`cp_b_power_w` (lädt, sobald ein Ladepunkt lädt; Leistung = Summe). Auswahl am Ladepunkt hat Vorrang.
+- Migration 0099 (wiederholbar, eine zusätzliche Spalte `heartbeat_ack_seen_at`). Vor Backend-Funktionen und Frontend auf Live anwenden; `live-release-check.sql` prüft sie. Edge Functions `loxone-api`, `storage-control`, `solar-charging-scheduler` neu deployen. Tests in `loxoneChargePoint.test.ts`; Handbuch und Texte DE/EN/ES/NL.
+
 ## v1.51.1 – 08.12.2026
 - Fix Heartbeat ausschalten (Leon): `storage-control` sendet beim Ausschalten in jeder Signalart 0 an den Heartbeat-Eingang (`heartbeatOffValue`). Bisher nur bei „Impuls“ und „Freigabe“; bei „Zählerwert“ blieb der letzte Zähler stehen. Reihenfolge: erst `heartbeat_enabled = false` speichern, dann 0 senden und nach 3 s wiederholen (`HEARTBEAT_OFF_REPEAT_MS`), weil ein bereits laufender Schlag die 0 überschreiben kann.
 - Kein Schema-Change. Edge Function `storage-control` neu deployen. Test in `elmiZeroGrid.test.ts`; Handbuch DE/EN/ES/NL.

@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTranslation } from "@/hooks/useTranslation";
 import { toast } from "@/hooks/use-toast";
-import type { LoxoneChargePointLive } from "@/lib/loxoneChargePoint";
+import { resolveLoxoneSources, type LoxoneChargePointLive } from "@/lib/loxoneChargePoint";
+import { useLinkedStorages } from "@/hooks/useLoxoneChargePointLive";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -59,6 +60,9 @@ export default function LoxoneLiveSourceCard({ chargePoint: cp, live, canEdit }:
   const [source, setSource] = useState(cp.data_source === "loxone" ? "loxone" : "ocpp");
   const [value, setValue] = useState<LoxoneSourceValue>({ integrationId: "", powerSensorId: "", energySensorId: "" });
   const [busy, setBusy] = useState(false);
+  const linkedStorage = useLinkedStorages([cp.id]).get(cp.id) ?? null;
+  // Ohne eigene Auswahl gelten die Zuordnungen der Registertabelle des verknüpften Speichers.
+  const auto = resolveLoxoneSources({}, linkedStorage, value.integrationId || null).auto;
 
   useEffect(() => {
     setSource(cp.data_source === "loxone" ? "loxone" : "ocpp");
@@ -129,7 +133,7 @@ export default function LoxoneLiveSourceCard({ chargePoint: cp, live, canEdit }:
             </div>
             {source === "loxone" && (
               <>
-                <LoxoneSourceFields tenantId={cp.tenant_id} locationId={cp.location_id} value={value} onChange={(v) => setValue(v)} extended />
+                <LoxoneSourceFields tenantId={cp.tenant_id} locationId={cp.location_id} value={value} onChange={(v) => setValue(v)} extended auto={auto} />
                 <p className="text-xs text-muted-foreground">{t("lxCp.stationHint")}</p>
               </>
             )}

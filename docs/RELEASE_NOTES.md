@@ -1,5 +1,9 @@
 # Versionshinweise
 
+## v1.52.0 – 08.12.2026
+- ELMI AiO 360: Was in der Registertabelle zugeordnet ist, gilt automatisch auch für die Ladestation (Heartbeat-Rückmeldung, Status und Ladeleistung der Ladepunkte A/B). Die Felder unter „Live-Werte aus Loxone“ müssen nicht mehr doppelt ausgefüllt werden.
+- Online-Anzeige nach Heartbeat-Rückmeldung: Beim Zählerwert ist die Station bei Rückmeldung 0 sofort offline, beim Impuls (1/0) erst nach 60 Sekunden ohne 1.
+
 ## v1.51.1 – 08.12.2026
 - ELMI AiO 360: Wird der Heartbeat ausgeschaltet, geht der Eingang im Miniserver sofort auf 0 und behält nicht mehr seinen letzten Wert.
 
