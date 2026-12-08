@@ -177,6 +177,17 @@ export function heartbeatResetValue(mode: string | null | undefined): string | n
   return mode === "enable" || mode === "counter" ? null : "0";
 }
 
+/**
+ * Wert, der beim Ausschalten des Heartbeats an den Eingang geht: in jeder Signalart 0,
+ * damit kein alter Impuls, Zählerwert oder die Freigabe 1 stehen bleibt.
+ */
+export function heartbeatOffValue(_mode?: string | null): string {
+  return "0";
+}
+
+/** Wartezeit, nach der die 0 beim Ausschalten wiederholt wird (ein noch laufender Takt kann sie überschreiben). */
+export const HEARTBEAT_OFF_REPEAT_MS = 3000;
+
 /** Zählerwert 1…9999 des Heartbeats zum Zeitpunkt nowMs (ändert sich alle 10 s). */
 export function heartbeatCounter(nowMs: number): number {
   return (Math.floor(nowMs / HEARTBEAT_INTERVAL_MS) % 9999) + 1;

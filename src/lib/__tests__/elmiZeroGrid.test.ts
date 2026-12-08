@@ -8,6 +8,7 @@ import {
   toMiniserverSetpoint,
   heartbeatCommand,
   heartbeatResetValue,
+  heartbeatOffValue,
 } from "../../../supabase/functions/_shared/elmiAio";
 
 const base = {
@@ -91,6 +92,11 @@ describe("Übergabe an den Miniserver", () => {
     expect(toMiniserverSetpoint(10, 1)).toBe(10);
     expect(toMiniserverSetpoint(10, null)).toBe(10);
     expect(toMiniserverSetpoint(10, 0)).toBe(10);
+  });
+  it("Heartbeat ausschalten: der Eingang geht in jeder Signalart sofort auf 0", () => {
+    expect(heartbeatOffValue("pulse")).toBe("0");
+    expect(heartbeatOffValue("counter")).toBe("0");
+    expect(heartbeatOffValue("enable")).toBe("0");
   });
   it("Heartbeat: Impuls, wechselnder Zählerwert alle 10 s, bei Freigabe nichts", () => {
     // Impuls = 1 und danach selbst wieder 0, damit der Eingang nicht dauerhaft auf 1 steht

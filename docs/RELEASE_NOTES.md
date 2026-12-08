@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.51.1 – 08.12.2026
+- ELMI AiO 360: Wird der Heartbeat ausgeschaltet, geht der Eingang im Miniserver sofort auf 0 und behält nicht mehr seinen letzten Wert.
+
 ## v1.51.0 – 08.12.2026
 - ELMI AiO 360: Der Speicher hat jetzt die Betriebsarten „Automatik“ und „Manuell“. Ein von Hand gesendeter Sollwert bleibt stehen; „Automatik“ ersetzt ihn sofort durch den berechneten Wert der Nullregelung.
 - Heartbeat: Der Impuls wird nach 2 s wieder auf 0 gesetzt. Für die ELMI ist „Zählerwert alle 10 s“ die empfohlene Einstellung.

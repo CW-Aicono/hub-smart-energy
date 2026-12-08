@@ -2,14 +2,14 @@ import { z } from "https://esm.sh/zod@3.23.8";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { resolveCaller, canAdminTenant, serviceClient, jsonResponse } from "../_shared/authz.ts";
 import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
-import { clampManualSetpointKw, heartbeatCommand, heartbeatResetValue, toMiniserverSetpoint } from "../_shared/elmiAio.ts";
+import { clampManualSetpointKw, HEARTBEAT_OFF_REPEAT_MS, heartbeatCommand, heartbeatOffValue, toMiniserverSetpoint } from "../_shared/elmiAio.ts";
 import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
 import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
 import { runZeroGridStorages } from "../_shared/zeroGrid.ts";
 
 /**
  * Schreibbefehle an einen Batteriespeicher (ELMI AiO) über den Loxone Miniserver:
- *  - heartbeat: Heartbeat (Register 1204) ein-/ausschalten; je nach Art sendet AICONO
+ *  - heartbeat: Heartbeat (Register 1204) ein-/ausschalten; beim Ausschalten geht sofort 0 an den Eingang; je nach Art sendet AICONO
  *               alle 10 s Impuls/Zähler oder nur die Freigabe 1/0
  *  - setpoint:  Sollwert in kW von Hand senden (Register 1200), nie ins Netz entladen;
  *               gesendet wird kW × Umrechnungsfaktor des Speichers. Schaltet auf Handbetrieb,
@@ -48,18 +48,31 @@ Deno.serve(async (req) => {
 
     if (body.action === "heartbeat") {
       if (!s.heartbeat_control_uuid) return jsonResponse({ error: "Kein Heartbeat-Eingang hinterlegt" }, 409, cors);
-      // Freigabe: 1/0. Impuls/Zähler: beim Einschalten sofort senden, beim Ausschalten endet der Takt.
-      // Beim Ausschalten eines Impulses den Eingang auf 0 legen, damit keine 1 stehen bleibt.
-      const first = s.heartbeat_mode === "enable" ? (body.enabled ? 1 : 0)
-        : body.enabled ? heartbeatCommand(s.heartbeat_mode, Date.now()) : heartbeatResetValue(s.heartbeat_mode);
+      // Ausschalten: zuerst speichern (der laufende Takt liest die Einstellung bei jedem Schlag neu),
+      // dann in jeder Signalart 0 senden – sonst bliebe der letzte Zählerwert bzw. die 1 stehen.
+      if (!body.enabled) {
+        await svc.from("energy_storages").update({ heartbeat_enabled: false }).eq("id", s.id);
+        const off = heartbeatOffValue(s.heartbeat_mode);
+        const err = await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, off);
+        await svc.from("energy_storages").update({ heartbeat_last_error: err }).eq("id", s.id);
+        // Ein Schlag, der beim Ausschalten schon unterwegs war, kann die 0 überschreiben: kurz danach wiederholen.
+        const again = new Promise((r) => setTimeout(r, HEARTBEAT_OFF_REPEAT_MS))
+          .then(() => sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, off))
+          .catch((e) => console.error("[storage-control] heartbeat off", (e as Error).message));
+        // deno-lint-ignore no-explicit-any
+        (globalThis as any).EdgeRuntime?.waitUntil?.(again);
+        return jsonResponse({ success: !err, enabled: false, error: err }, 200, cors);
+      }
+      // Einschalten – Freigabe: 1. Impuls/Zähler: sofort senden, danach übernimmt der Takt.
+      const first = s.heartbeat_mode === "enable" ? 1 : heartbeatCommand(s.heartbeat_mode, Date.now());
       const err = first === null ? null : await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, first);
       // Die Einstellung wird auch bei Sendefehler gespeichert: der Regler sendet beim nächsten Lauf erneut.
       await svc.from("energy_storages").update({
-        heartbeat_enabled: body.enabled,
+        heartbeat_enabled: true,
         heartbeat_last_error: err,
         ...(err ? {} : { heartbeat_last_sent_at: nowIso }),
       }).eq("id", s.id);
-      if (body.enabled && s.heartbeat_mode !== "enable") {
+      if (s.heartbeat_mode !== "enable") {
         // Takt sofort starten, bis der Regler ihn beim nächsten Lauf übernimmt.
         const loop = runStorageHeartbeats(svc, { storageId: s.id }).catch((e) => console.error("[storage-control] heartbeat", (e as Error).message));
         // deno-lint-ignore no-explicit-any

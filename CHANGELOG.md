@@ -1,5 +1,9 @@
 # Änderungsprotokoll (intern)
 
+## v1.51.1 – 08.12.2026
+- Fix Heartbeat ausschalten (Leon): `storage-control` sendet beim Ausschalten in jeder Signalart 0 an den Heartbeat-Eingang (`heartbeatOffValue`). Bisher nur bei „Impuls“ und „Freigabe“; bei „Zählerwert“ blieb der letzte Zähler stehen. Reihenfolge: erst `heartbeat_enabled = false` speichern, dann 0 senden und nach 3 s wiederholen (`HEARTBEAT_OFF_REPEAT_MS`), weil ein bereits laufender Schlag die 0 überschreiben kann.
+- Kein Schema-Change. Edge Function `storage-control` neu deployen. Test in `elmiZeroGrid.test.ts`; Handbuch DE/EN/ES/NL.
+
 ## v1.51.0 – 08.12.2026
 - ELMI AiO 360 / Speicher über Loxone (Leon): Betriebsart „Automatik/Manuell“. `storage-control` neu mit `action: "mode"`; `auto` setzt `control_mode = 'zero_grid'` und führt sofort einen Regellauf für diesen Speicher aus (`runZeroGridStorages(…, { storageId })`), `manual` setzt `monitor_only` und sendet 0 kW. Ein von Hand gesendeter Sollwert schaltet jede Automatik (Nullregelung, PV-Überschuss) auf `monitor_only`, damit der Regler ihn nicht überschreibt. Die Karte speichert `control_mode` nicht mehr direkt.
 - `zeroGrid.ts` von `solar-charging-scheduler/` nach `_shared/` verschoben (wird jetzt auch von `storage-control` genutzt).
