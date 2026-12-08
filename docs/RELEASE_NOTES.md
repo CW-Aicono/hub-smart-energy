@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.49.0 – 08.12.2026
+- ELMI AiO 360: Sollwerte werden weiterhin in kW eingegeben. AICONO rechnet sie vor dem Senden an den Miniserver selbst um (Einstellung „Umrechnung Sollwert“, ELMI: 10 kW → 100000).
+- Heartbeat: AICONO sendet den Lebenspuls jetzt alle 10 s selbst – wahlweise als Impuls, als Zählerwert oder wie bisher nur als Freigabe.
+- Behoben: Texteingänge und der Heartbeat-Eingang im Miniserver erhalten nicht mehr den Wert „all“.
+
 ## v1.48.0 – 08.12.2026
 - Ladestationen: Eine Modbus-Wallbox kann jetzt auch ohne AICONO Gateway angelegt werden, wenn sie vor Ort an einem Loxone Miniserver hängt. Dazu unter „Modbus-Wallbox“ die Anbindung „Loxone Miniserver“ wählen.
 - Ladeleistung (kW), Zählerstand (kWh) und der Zustand „Lädt“/„Verfügbar“ kommen dann aus den Sensoren des Miniservers – auch ohne OCPP-Verbindung. Sichtbar in der Ladepunkt-Liste und in der Detailansicht.

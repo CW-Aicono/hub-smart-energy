@@ -1,5 +1,10 @@
 # Roadmap
 
+## ELMI: Sollwert-Umrechnung, Heartbeat-Takt, „all“-Fix (08.12., Leon)
+- [x] v1.49.0: AICONO rechnet kW × Faktor (ELMI 10000); Heartbeat alle 10 s als Impuls/Zähler aus AICONO; keine „all“-Abfrage mehr an Texteingänge und Heartbeat-Eingang. Migration 0098.
+- [ ] Wartet auf Nutzer: Heartbeat-Eingang im Miniserver als digitalen (Impuls) oder analogen (Zähler) virtuellen Eingang anlegen – aktuell ist er ein Texteingang; danach Test mit echter ELMI.
+- [ ] Extern: Live-Deploy (Migration 0098 zuerst).
+
 ## Modbus-Wallbox über Loxone Miniserver (08.12., Leon)
 - [x] v1.48.0: Anbindungsart „Loxone Miniserver“ im Assistenten (ohne Gateway/IP); Ladeleistung, Zählerstand und Zustand aus Miniserver-Sensoren in Liste und Detailansicht; Datenquelle im Energiemanagement umstellbar. Migration 0097, Handbuch vier Sprachen.
 - [ ] Wartet auf Nutzer: ELMI neu über den Assistenten anlegen oder bei der bestehenden Station die Datenquelle umstellen und Sensoren zuordnen.

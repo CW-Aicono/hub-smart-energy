@@ -687,6 +687,13 @@
       "when": 1796726694655,
       "tag": "0097_charge_point_loxone_source",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796734951163,
+      "tag": "0098_storage_setpoint_factor_heartbeat_mode",
+      "breakpoints": true
     }
   ]
 }

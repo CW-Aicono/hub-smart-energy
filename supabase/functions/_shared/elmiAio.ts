@@ -143,3 +143,26 @@ export function clampManualSetpointKw(i: {
   const v = round1(Math.floor(allowed * 10) / 10);
   return v === 0 ? 0 : -v;
 }
+
+// ── Übergabe an den Miniserver ──
+
+/** kW-Sollwert → Wert für den Miniserver-Eingang (ELMI Register 1200: 1 kW = 10000). */
+export function toMiniserverSetpoint(kw: number, factor: number | null | undefined): number {
+  const f = Number(factor);
+  const use = Number.isFinite(f) && f > 0 ? f : 1;
+  return Math.round(kw * use * 1000) / 1000;
+}
+
+export type HeartbeatMode = "pulse" | "counter" | "enable";
+export const HEARTBEAT_INTERVAL_MS = 10_000;
+
+/**
+ * Was AICONO alle 10 s an den Heartbeat-Eingang sendet:
+ * pulse → Impuls (digitaler Eingang), counter → Zähler 1…9999, der sich bei jedem
+ * Takt ändert (analoger Eingang), enable → nichts (Miniserver taktet selbst).
+ */
+export function heartbeatCommand(mode: string | null | undefined, nowMs: number): string | null {
+  if (mode === "enable") return null;
+  if (mode === "counter") return String((Math.floor(nowMs / HEARTBEAT_INTERVAL_MS) % 9999) + 1);
+  return "pulse";
+}

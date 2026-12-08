@@ -1,5 +1,5 @@
-/** Sendet einen Zahlenwert an einen (virtuellen) Eingang des Loxone Miniservers. Gibt null oder die Fehlermeldung zurück. */
-export async function sendLoxoneValue(locationIntegrationId: string, controlUuid: string, value: number): Promise<string | null> {
+/** Sendet einen Zahlenwert oder „pulse“ an einen (virtuellen) Eingang des Loxone Miniservers. Gibt null oder die Fehlermeldung zurück. */
+export async function sendLoxoneValue(locationIntegrationId: string, controlUuid: string, value: number | string): Promise<string | null> {
   try {
     const resp = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/loxone-api`, {
       method: "POST",

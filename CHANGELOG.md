@@ -1,5 +1,12 @@
 # Änderungsprotokoll (intern)
 
+## v1.49.0 – 08.12.2026
+- ELMI AiO 360 / Speicher über Loxone (Leon): Sollwert-Umrechnung in AICONO (`energy_storages.setpoint_send_factor`, `toMiniserverSetpoint` in `_shared/elmiAio.ts`). Eingabe und Regelung bleiben in kW, an den Miniserver geht kW × Faktor (ELMI Register 1200 in 0,1 W: 10000, also 10 kW → 100000). Gilt für Handsollwert (`storage-control`), Nullregelung (`zeroGrid.ts`) und PV-Überschuss-Speicher (`solar-charging-scheduler`). Standard 1 = bisheriges Verhalten; Migration setzt 10000 nur bei Speichern mit Heartbeat-Eingang oder Nullregelung.
+- Heartbeat: neue Spalte `heartbeat_mode` (pulse/counter/enable). Bei pulse/counter sendet AICONO alle 10 s selbst (`_shared/storageHeartbeat.ts`): gestartet vom `solar-charging-scheduler` (alle 2 min, 12 Sendungen im Hintergrund, nur wenn ein Speicher den Heartbeat eingeschaltet hat) und sofort beim Einschalten durch `storage-control`. Kein neuer Cron-Job. Statusfelder werden nur beim ersten/letzten Takt und bei geändertem Fehler geschrieben. Bei „enable“ bleibt es bei Freigabe 1/0 je Reglerlauf.
+- Fix „all“ am Miniserver: `loxone-api` hat beim Lesen `/jdev/sps/io/<uuid>/all` auch an virtuelle Texteingänge geschickt; der Miniserver schrieb „all“ als Wert hinein (belegt: Heartbeat-Eingang war Typ `TextInput`, Snapshot-Wert „all“). `_shared/loxoneReadGuard.ts`: Texteingänge und hinterlegte Heartbeat-Eingänge werden nie abgefragt (Sensorliste, SOC-Suche, SOC-Abgleich).
+- Migration 0098 (wiederholbar, nur zusätzliche Spalten + CHECKs). Vor den Backend-Funktionen auf Live anwenden; `live-release-check.sql` prüft die Spalten.
+- Tests in `elmiZeroGrid.test.ts` (Umrechnung, Heartbeat-Signal, Leseschutz); Handbuch und Texte DE/EN/ES/NL.
+
 ## v1.48.0 – 08.12.2026
 - Modbus-Wallbox über Loxone Miniserver (Leon): Assistent „Modbus-Wallbox“ mit Anbindungsart „AICONO Gateway“ oder „Loxone Miniserver“. Im Loxone-Weg entfallen Gateway, Host-IP, Port und Unit-ID; `wallbox-template-control` legt nur die Ladestation an (kein `wallbox_modbus_instances`-Eintrag, kein Gateway-Befehl) und prüft, dass der Miniserver zum Tenant gehört.
 - Migration 0097 (wiederholbar, nur zusätzliche Spalten an `charge_points`): `data_source` ('ocpp' Standard / 'loxone'), `loxone_integration_id`, `loxone_bindings`. Bestehende Stationen bleiben OCPP. Vor Backend-Funktion und Frontend auf Live anwenden; `live-release-check.sql` prüft die Spalten.

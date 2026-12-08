@@ -52,3 +52,5 @@
 
 - Modbus provisioning persists AC/DC and physical connector count on charge_points and reuses connector seeding; host addresses are direct station endpoints, never Loxone proxy addresses — avoids misleading topology and duplicate connector creation.
 - Charge points with `data_source = 'loxone'` derive power, energy and status from `gateway_sensor_snapshots` via `src/lib/loxoneChargePoint.ts`; OCPP fields stay untouched and no gateway instance is created — one cached read path, no browser calls to the Miniserver.
+- Storage setpoints stay in kW everywhere and are converted only at send time via `toMiniserverSetpoint` with `energy_storages.setpoint_send_factor`; the storage heartbeat is sent by `_shared/storageHeartbeat.ts` (started by the solar-charging-scheduler run and `storage-control`, no extra cron) — one unit in logic/UI, heartbeat stops when AICONO cannot reach the site.
+- `loxone-api` never reads write-only inputs with `/all` (`_shared/loxoneReadGuard.ts`: text inputs, stored heartbeat inputs) — the Miniserver would store "all" as the input value.

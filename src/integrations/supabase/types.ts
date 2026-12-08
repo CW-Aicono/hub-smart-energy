@@ -5350,6 +5350,7 @@ export type Database = {
           heartbeat_enabled: boolean
           heartbeat_last_error: string | null
           heartbeat_last_sent_at: string | null
+          heartbeat_mode: string
           id: string
           last_setpoint_at: string | null
           last_setpoint_error: string | null
@@ -5364,6 +5365,7 @@ export type Database = {
           register_bindings: NonNullable<Json>
           setpoint_control_uuid: string | null
           setpoint_integration_id: string | null
+          setpoint_send_factor: number
           soc_sensor_uuid: string | null
           soc_updated_at: string | null
           status: string
@@ -5392,6 +5394,7 @@ export type Database = {
           heartbeat_enabled?: boolean
           heartbeat_last_error?: string | null
           heartbeat_last_sent_at?: string | null
+          heartbeat_mode?: string
           id?: string
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
@@ -5406,6 +5409,7 @@ export type Database = {
           register_bindings?: NonNullable<Json>
           setpoint_control_uuid?: string | null
           setpoint_integration_id?: string | null
+          setpoint_send_factor?: number
           soc_sensor_uuid?: string | null
           soc_updated_at?: string | null
           status?: string
@@ -5433,6 +5437,7 @@ export type Database = {
           heartbeat_enabled?: boolean
           heartbeat_last_error?: string | null
           heartbeat_last_sent_at?: string | null
+          heartbeat_mode?: string
           id?: string
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
@@ -5447,6 +5452,7 @@ export type Database = {
           register_bindings?: NonNullable<Json>
           setpoint_control_uuid?: string | null
           setpoint_integration_id?: string | null
+          setpoint_send_factor?: number
           soc_sensor_uuid?: string | null
           soc_updated_at?: string | null
           status?: string

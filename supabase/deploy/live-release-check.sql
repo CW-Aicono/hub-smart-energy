@@ -11,6 +11,10 @@ BEGIN
         AND column_name IN ('zero_ref_meter_id','zero_schedule_mode','zero_window_start','zero_window_end','zero_buffer_kw','min_soc_pct','heartbeat_enabled','heartbeat_control_uuid','register_bindings','zero_last_state')) <> 10 THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Spalten der Speicher-Nullregelung fehlen (Migration 0095)';
   END IF;
+  IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='energy_storages'
+        AND column_name IN ('setpoint_send_factor','heartbeat_mode')) <> 2 THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Sollwert-Umrechnung oder Heartbeat-Art des Speichers fehlen (Migration 0098)';
+  END IF;
   IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='charge_points'
         AND column_name IN ('charging_type','data_source','loxone_integration_id','loxone_bindings')) <> 4 THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Ladepunkt-Spalten fuer Modbus/Loxone fehlen (Migrationen 0096/0097)';

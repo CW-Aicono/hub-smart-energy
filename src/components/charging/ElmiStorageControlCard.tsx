@@ -71,11 +71,13 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       setpoint_integration_id: storage.setpoint_integration_id ?? "",
       setpoint_control_uuid: storage.setpoint_control_uuid ?? "",
       heartbeat_control_uuid: storage.heartbeat_control_uuid ?? "",
+      setpoint_send_factor: Number(storage.setpoint_send_factor ?? 1),
+      heartbeat_mode: storage.heartbeat_mode ?? "pulse",
       register_bindings: { ...(storage.register_bindings ?? {}) },
     });
     // Formular nur bei anderem Speicher oder nach dem Speichern neu füllen, nicht bei jedem Statusabruf.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storage?.id, storage?.control_mode, storage?.heartbeat_control_uuid, storage?.setpoint_control_uuid]);
+  }, [storage?.id, storage?.control_mode, storage?.heartbeat_control_uuid, storage?.setpoint_control_uuid, storage?.setpoint_send_factor, storage?.heartbeat_mode]);
 
   const { data: integrations = [] } = useQuery({
     queryKey: ["storage-loxone-integrations", locationId],
@@ -120,10 +122,11 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   const link = async () => {
     setBusy(true);
     const { error } = linkId
-      ? await supabase.from("energy_storages").update({ charge_point_id: cp.id } as any).eq("id", linkId).eq("tenant_id", cp.tenant_id)
+      ? await supabase.from("energy_storages").update({ charge_point_id: cp.id, ...(isElmi ? { setpoint_send_factor: 10000 } : {}) } as any).eq("id", linkId).eq("tenant_id", cp.tenant_id)
       : await supabase.from("energy_storages").insert({
           tenant_id: cp.tenant_id, location_id: cp.location_id ?? null, charge_point_id: cp.id,
           name: `${t("elmiCtl.storageOf")} ${cp.name}`.slice(0, 120), device_template: "elmi_aio",
+          setpoint_send_factor: 10000, // ELMI Register 1200: 1 kW = 10000
         } as any);
     setBusy(false);
     if (error) return fail(error.message);
@@ -164,6 +167,8 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
     if (form.zero_active && (!form.zero_ref_meter_id || !form.setpoint_integration_id || !form.setpoint_control_uuid.trim())) {
       return fail(t("elmiCtl.missingForZero"));
     }
+    const factor = Number(String(form.setpoint_send_factor).replace(",", "."));
+    if (!Number.isFinite(factor) || factor <= 0 || factor > 1_000_000) return fail(t("elmiCtl.factor"));
     setBusy(true);
     const { error } = await supabase.from("energy_storages").update({
       control_mode: form.zero_active ? "zero_grid" : storage.control_mode === "zero_grid" ? "monitor_only" : storage.control_mode,
@@ -179,6 +184,8 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       setpoint_integration_id: form.setpoint_integration_id || null,
       setpoint_control_uuid: form.setpoint_control_uuid.trim() || null,
       heartbeat_control_uuid: form.heartbeat_control_uuid.trim() || null,
+      setpoint_send_factor: factor,
+      heartbeat_mode: form.heartbeat_mode,
       register_bindings: form.register_bindings,
     } as any).eq("id", storage.id).eq("tenant_id", storage.tenant_id);
     setBusy(false);
@@ -205,7 +212,10 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
     const kw = Number(String(manualKw).replace(",", "."));
     if (!Number.isFinite(kw)) return;
     const r = await call({ action: "setpoint", kw });
-    if (r) toast({ title: `${t("elmiCtl.sent")}: ${num(r.appliedKw)} kW`, description: r.appliedKw !== kw ? t("elmiCtl.limited") : undefined });
+    if (r) toast({
+      title: `${t("elmiCtl.sent")}: ${num(r.appliedKw)} kW`,
+      description: [`${t("elmiCtl.sentRaw")}: ${num(r.sentValue, 3)}`, r.appliedKw !== kw ? t("elmiCtl.limited") : ""].filter(Boolean).join(" · "),
+    });
   };
 
   const stateKey = storage.control_mode === "zero_grid" ? (storage.zero_last_state ?? "waiting") : "off";
@@ -251,6 +261,23 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
             </div>
             <div><Label>{t("elmiCtl.heartbeatInput")}</Label>
               <Input value={form.heartbeat_control_uuid} onChange={(e) => set({ heartbeat_control_uuid: e.target.value })} placeholder="1a2b3c4d-…" disabled={!canEdit} />
+            </div>
+          </div>
+          <div className="grid md:grid-cols-2 gap-3">
+            <div><Label htmlFor="elmi-factor">{t("elmiCtl.factor")}</Label>
+              <Input id="elmi-factor" type="number" min={0} step="any" value={form.setpoint_send_factor} onChange={(e) => set({ setpoint_send_factor: e.target.value })} disabled={!canEdit} />
+              <p className="text-xs text-muted-foreground mt-1">{t("elmiCtl.factorHint")}</p>
+            </div>
+            <div><Label>{t("elmiCtl.hbMode")}</Label>
+              <Select value={form.heartbeat_mode} onValueChange={(v) => set({ heartbeat_mode: v })} disabled={!canEdit}>
+                <SelectTrigger aria-label={t("elmiCtl.hbMode")}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pulse">{t("elmiCtl.hbMode.pulse")}</SelectItem>
+                  <SelectItem value="counter">{t("elmiCtl.hbMode.counter")}</SelectItem>
+                  <SelectItem value="enable">{t("elmiCtl.hbMode.enable")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground mt-1">{t("elmiCtl.hbModeHint")}</p>
             </div>
           </div>
           <div className="flex items-center justify-between gap-3 rounded-md border p-3">
@@ -367,7 +394,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
                       </div>
                     ) : "–"}
                   </TableCell>
-                  <TableCell className="text-right font-medium">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW` : "–"}</TableCell>
+                  <TableCell className="text-right font-medium">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * Number(storage.setpoint_send_factor ?? 1), 3)})` : "–"}</TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell className="font-mono">{template?.write_map?.heartbeat?.address ?? 1204}</TableCell>

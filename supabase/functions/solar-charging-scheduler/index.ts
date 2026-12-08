@@ -5,6 +5,8 @@ import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
 import { computeStorageSetpointKw } from "../_shared/elmiAio.ts";
 import { computeSurplus, isStorageCoupled } from "../_shared/pvSurplusDecision.ts";
 import { runZeroGridStorages } from "./zeroGrid.ts";
+import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
+import { toMiniserverSetpoint } from "../_shared/elmiAio.ts";
 
 /**
  * Setzt den Speicher-Sollwert (kW, + laden / − entladen) auf einen virtuellen
@@ -15,7 +17,7 @@ import { runZeroGridStorages } from "./zeroGrid.ts";
 async function dispatchStorageSetpoint(admin: any, config: any, gridKw: number, evCharging: boolean) {
   const { data: s } = await admin
     .from("energy_storages")
-    .select("id, tenant_id, device_template, control_mode, allow_self_discharge, min_setpoint_kw, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid")
+    .select("id, tenant_id, device_template, control_mode, allow_self_discharge, min_setpoint_kw, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, setpoint_send_factor")
     .eq("id", config.storage_id)
     .eq("tenant_id", config.tenant_id)
     .maybeSingle();
@@ -50,7 +52,7 @@ async function dispatchStorageSetpoint(admin: any, config: any, gridKw: number, 
         action: "executeCommand",
         locationIntegrationId: s.setpoint_integration_id,
         controlUuid: s.setpoint_control_uuid,
-        commandValue: String(target),
+        commandValue: String(toMiniserverSetpoint(target, s.setpoint_send_factor)),
       }),
     });
     const body = await resp.json().catch(() => ({}));
@@ -90,6 +92,11 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(supabaseUrl, serviceRoleKey);
+
+    // Heartbeat der Speicher: alle 10 s bis zum nächsten Lauf, läuft im Hintergrund weiter.
+    const heartbeats = runStorageHeartbeats(admin).catch((e) => console.error("[storage-heartbeat]", (e as Error).message));
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).EdgeRuntime?.waitUntil?.(heartbeats);
 
     // Nullregelung (unabhängig von PV-Überschuss-Konfigurationen)
     let zeroGrid: unknown[] = [];

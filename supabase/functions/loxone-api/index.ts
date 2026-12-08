@@ -1,4 +1,5 @@
 import { isInternalCaller } from "../_shared/internalAuth.ts";
+import { isWriteOnlyControlType, shouldSkipStateRead } from "../_shared/loxoneReadGuard.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { isWorkerPrimary } from "../_shared/workerStatus.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -554,6 +555,7 @@ async function discoverSocCandidates(
   }> = [];
 
   for (const [ctrlUuid, control] of Object.entries(controls)) {
+    if (isWriteOnlyControlType(control.type)) continue; // nie /all an Texteingänge senden
     const { score, roomName, catName } = scoreSocCandidate(ctrlUuid, control, rooms, cats);
     // (1a) Control selbst als Kandidat, wenn Name/Typ passen
     if (score >= 5) {
@@ -807,7 +809,9 @@ async function syncBatterySoc(
         }
         try {
           const targetUuid = parentUuid ?? uuid;
-          const states = await fetchAllStates(baseUrl, loxoneAuth, targetUuid);
+          const states = isWriteOnlyControlType((structure.controls as any)?.[targetUuid]?.type)
+            ? {}
+            : await fetchAllStates(baseUrl, loxoneAuth, targetUuid);
           if (stateKey) {
             value = extractSocValueFromAllStates(states);
             const targetLc = stateKey.toLowerCase();
@@ -1240,6 +1244,15 @@ serve(async (req) => {
         }
       }
 
+      // Eingänge, in die AICONO schreibt (Heartbeat), und Texteingänge nie mit /all abfragen:
+      // der Miniserver würde „all“ als Wert in den Eingang schreiben.
+      const { data: writeTargets } = await supabase
+        .from("energy_storages")
+        .select("heartbeat_control_uuid")
+        .eq("setpoint_integration_id", locationIntegrationId)
+        .not("heartbeat_control_uuid", "is", null);
+      const protectedUuids = (writeTargets ?? []).map((r: any) => String(r.heartbeat_control_uuid));
+
       console.log(`Querying states for ${controlUuids.length} controls via /all endpoint...`);
 
       // Batch fetch all states using control UUIDs
@@ -1252,7 +1265,9 @@ serve(async (req) => {
         const batch = controlUuids.slice(i, i + batchSize);
         const results = await Promise.all(
           batch.map(async (controlUuid) => {
-            const allStates = await fetchAllStates(baseUrl, loxoneAuth, controlUuid);
+            const allStates = shouldSkipStateRead(controlUuid, controls[controlUuid]?.type, protectedUuids)
+              ? {}
+              : await fetchAllStates(baseUrl, loxoneAuth, controlUuid);
             return { controlUuid, allStates };
           })
         );

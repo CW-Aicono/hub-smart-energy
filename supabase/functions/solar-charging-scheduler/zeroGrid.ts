@@ -1,5 +1,5 @@
 import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
-import { berlinMinutesOfDay, computeZeroGridSetpoint } from "../_shared/elmiAio.ts";
+import { berlinMinutesOfDay, computeZeroGridSetpoint, toMiniserverSetpoint } from "../_shared/elmiAio.ts";
 import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
 
 /**
@@ -11,7 +11,7 @@ import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
 export async function runZeroGridStorages(admin: any, now = new Date()): Promise<any[]> {
   const { data: storages, error } = await admin
     .from("energy_storages")
-    .select("id, tenant_id, min_setpoint_kw, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid")
+    .select("id, tenant_id, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid")
     .eq("control_mode", "zero_grid")
     .eq("status", "active");
   if (error) throw error;
@@ -30,7 +30,8 @@ export async function runZeroGridStorages(admin: any, now = new Date()): Promise
       }
 
       // Heartbeat-Freigabe bei jedem Lauf bestätigen, damit Miniserver und Einstellung übereinstimmen.
-      if (s.heartbeat_control_uuid) {
+      // Nur bei „Freigabe“: Impuls und Zähler sendet der Heartbeat-Takt alle 10 s selbst.
+      if (s.heartbeat_control_uuid && s.heartbeat_mode === "enable") {
         patch.heartbeat_last_error = await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, s.heartbeat_enabled ? 1 : 0);
         if (!patch.heartbeat_last_error) patch.heartbeat_last_sent_at = now.toISOString();
       }
@@ -53,7 +54,7 @@ export async function runZeroGridStorages(admin: any, now = new Date()): Promise
         heartbeatOk: !s.heartbeat_control_uuid || !!s.heartbeat_enabled,
       });
 
-      const sendError = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, setpointKw);
+      const sendError = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, toMiniserverSetpoint(setpointKw, s.setpoint_send_factor));
       await admin.from("energy_storages").update({
         ...patch,
         last_setpoint_kw: sendError ? current : setpointKw,

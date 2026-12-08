@@ -1,9 +1,12 @@
+import { shouldSkipStateRead } from "../../../supabase/functions/_shared/loxoneReadGuard";
 import { describe, it, expect } from "vitest";
 import {
   isWithinWindow,
   berlinMinutesOfDay,
   computeZeroGridSetpoint,
   clampManualSetpointKw,
+  toMiniserverSetpoint,
+  heartbeatCommand,
 } from "../../../supabase/functions/_shared/elmiAio";
 
 const base = {
@@ -75,5 +78,32 @@ describe("Sollwert von Hand", () => {
   it("entlädt nicht bei Einspeisung oder ohne Zählerwert", () => {
     expect(clampManualSetpointKw({ ...m, gridKw: -5, requestedKw: -30 })).toBe(0);
     expect(clampManualSetpointKw({ ...m, gridKw: null, requestedKw: -30 })).toBe(0);
+  });
+});
+
+describe("Übergabe an den Miniserver", () => {
+  it("rechnet 10 kW für die ELMI in 100000 um", () => {
+    expect(toMiniserverSetpoint(10, 10000)).toBe(100000);
+    expect(toMiniserverSetpoint(-7.5, 10000)).toBe(-75000);
+  });
+  it("sendet ohne gültigen Faktor unverändert kW", () => {
+    expect(toMiniserverSetpoint(10, 1)).toBe(10);
+    expect(toMiniserverSetpoint(10, null)).toBe(10);
+    expect(toMiniserverSetpoint(10, 0)).toBe(10);
+  });
+  it("Heartbeat: Impuls, wechselnder Zählerwert alle 10 s, bei Freigabe nichts", () => {
+    expect(heartbeatCommand("pulse", 0)).toBe("pulse");
+    expect(heartbeatCommand("enable", 0)).toBeNull();
+    const a = heartbeatCommand("counter", 1_000_000);
+    const b = heartbeatCommand("counter", 1_010_000);
+    expect(a).not.toBe(b);
+    expect(Number(a)).toBeGreaterThanOrEqual(1);
+    expect(Number(b)).toBeLessThanOrEqual(9999);
+  });
+  it("fragt Texteingänge und den Heartbeat-Eingang nie mit /all ab", () => {
+    expect(shouldSkipStateRead("a", "TextInput")).toBe(true);
+    expect(shouldSkipStateRead("AbC", "Slider", ["abc"])).toBe(true);
+    expect(shouldSkipStateRead("a", "Meter", ["b"])).toBe(false);
+    expect(shouldSkipStateRead("a", "Slider")).toBe(false);
   });
 });

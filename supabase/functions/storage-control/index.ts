@@ -2,13 +2,16 @@ import { z } from "https://esm.sh/zod@3.23.8";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { resolveCaller, canAdminTenant, serviceClient, jsonResponse } from "../_shared/authz.ts";
 import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
-import { clampManualSetpointKw } from "../_shared/elmiAio.ts";
+import { clampManualSetpointKw, heartbeatCommand, toMiniserverSetpoint } from "../_shared/elmiAio.ts";
+import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
 import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
 
 /**
  * Schreibbefehle an einen Batteriespeicher (ELMI AiO) über den Loxone Miniserver:
- *  - heartbeat: Freigabe des Heartbeats (Register 1204) ein-/ausschalten
- *  - setpoint:  Sollwert in kW von Hand senden (Register 1200), nie ins Netz entladen
+ *  - heartbeat: Heartbeat (Register 1204) ein-/ausschalten; je nach Art sendet AICONO
+ *               alle 10 s Impuls/Zähler oder nur die Freigabe 1/0
+ *  - setpoint:  Sollwert in kW von Hand senden (Register 1200), nie ins Netz entladen;
+ *               gesendet wird kW × Umrechnungsfaktor des Speichers
  * Nur Tenant-Admins des Speichers (bzw. Partner/Portal mit Admin-Recht).
  */
 const Body = z.discriminatedUnion("action", [
@@ -30,7 +33,7 @@ Deno.serve(async (req) => {
 
     const { data: s } = await svc
       .from("energy_storages")
-      .select("id, tenant_id, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id")
+      .select("id, tenant_id, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id, setpoint_send_factor, heartbeat_mode")
       .eq("id", body.storageId)
       .maybeSingle();
     if (!s || !(await canAdminTenant(svc, caller, s.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
@@ -40,13 +43,21 @@ Deno.serve(async (req) => {
 
     if (body.action === "heartbeat") {
       if (!s.heartbeat_control_uuid) return jsonResponse({ error: "Kein Heartbeat-Eingang hinterlegt" }, 409, cors);
-      const err = await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, body.enabled ? 1 : 0);
-      // Die Einstellung wird auch bei Sendefehler gespeichert: der Regler sendet sie beim nächsten Lauf erneut.
+      // Freigabe: 1/0. Impuls/Zähler: beim Einschalten sofort senden, beim Ausschalten endet der Takt.
+      const first = s.heartbeat_mode === "enable" ? (body.enabled ? 1 : 0) : body.enabled ? heartbeatCommand(s.heartbeat_mode, Date.now()) : null;
+      const err = first === null ? null : await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, first);
+      // Die Einstellung wird auch bei Sendefehler gespeichert: der Regler sendet beim nächsten Lauf erneut.
       await svc.from("energy_storages").update({
         heartbeat_enabled: body.enabled,
         heartbeat_last_error: err,
         ...(err ? {} : { heartbeat_last_sent_at: nowIso }),
       }).eq("id", s.id);
+      if (body.enabled && s.heartbeat_mode !== "enable") {
+        // Takt sofort starten, bis der Regler ihn beim nächsten Lauf übernimmt.
+        const loop = runStorageHeartbeats(svc, { storageId: s.id }).catch((e) => console.error("[storage-control] heartbeat", (e as Error).message));
+        // deno-lint-ignore no-explicit-any
+        (globalThis as any).EdgeRuntime?.waitUntil?.(loop);
+      }
       return jsonResponse({ success: !err, enabled: body.enabled, error: err }, 200, cors);
     }
 
@@ -57,13 +68,14 @@ Deno.serve(async (req) => {
       requestedKw: body.kw, gridKw, currentSetpointKw: current,
       maxChargeKw: Number(s.max_charge_kw ?? 0), maxDischargeKw: Number(s.max_discharge_kw ?? 0),
     });
-    const err = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, applied);
+    const sentValue = toMiniserverSetpoint(applied, Number(s.setpoint_send_factor ?? 1));
+    const err = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, sentValue);
     await svc.from("energy_storages").update({
       last_setpoint_kw: err ? current : applied,
       last_setpoint_at: nowIso,
       last_setpoint_error: err,
     }).eq("id", s.id);
-    return jsonResponse({ success: !err, requestedKw: body.kw, appliedKw: applied, gridKw, error: err }, 200, cors);
+    return jsonResponse({ success: !err, requestedKw: body.kw, appliedKw: applied, sentValue, gridKw, error: err }, 200, cors);
   } catch (e) {
     console.error("[storage-control]", (e as Error).message);
     return jsonResponse({ error: "Interner Fehler" }, 500, cors);
