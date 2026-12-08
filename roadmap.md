@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Loxone-Station: Online per Heartbeat-Rückmeldung, „Lädt“ nur mit Fahrzeug (08.12., Leon)
+- [x] v1.51.0: ELMI-Speicher – Betriebsart Automatik/Manuell, Heartbeat-Impuls mit Rücksetzen, vollständige Registertabelle (Anleitung v1.4).
 - [x] v1.50.0: Netzleistung statt Ladeleistung bei Stationen mit Speicher; „Lädt“ nur laut Fahrzeugstatus bzw. Leistung ins Fahrzeug; „Online“ nur mit passender Heartbeat-Rückmeldung (Zählerwert).
 - [ ] Wartet auf Nutzer: in Loxone Fahrzeug-/Ladestatus und Ladeleistung je Ladepunkt aus der ELMI-Registerliste einpflegen und zuordnen; Heartbeat-Eingang analog anlegen, Signal „Zählerwert“ wählen, Rückmeldung zuordnen.
 

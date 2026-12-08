@@ -1,6 +1,6 @@
-import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
-import { berlinMinutesOfDay, computeZeroGridSetpoint, toMiniserverSetpoint } from "../_shared/elmiAio.ts";
-import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
+import { fetchLatestMeterPowerKw } from "./meterPower.ts";
+import { berlinMinutesOfDay, computeZeroGridSetpoint, toMiniserverSetpoint } from "./elmiAio.ts";
+import { sendLoxoneValue } from "./loxoneCommand.ts";
 
 /**
  * Nullregelung für Speicher mit control_mode = 'zero_grid' (z. B. ELMI AiO 360).
@@ -8,12 +8,15 @@ import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
  * der sie per Modbus TCP in Register 1200/1204 schreibt.
  */
 // deno-lint-ignore no-explicit-any
-export async function runZeroGridStorages(admin: any, now = new Date()): Promise<any[]> {
-  const { data: storages, error } = await admin
+export async function runZeroGridStorages(admin: any, now = new Date(), opts: { storageId?: string } = {}): Promise<any[]> {
+  let q = admin
     .from("energy_storages")
     .select("id, tenant_id, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid")
     .eq("control_mode", "zero_grid")
     .eq("status", "active");
+  // Einzelner Speicher: sofortiger Regellauf beim Umschalten auf Automatik.
+  if (opts.storageId) q = q.eq("id", opts.storageId);
+  const { data: storages, error } = await q;
   if (error) throw error;
 
   const results: any[] = [];

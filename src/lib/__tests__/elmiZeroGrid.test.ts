@@ -7,6 +7,7 @@ import {
   clampManualSetpointKw,
   toMiniserverSetpoint,
   heartbeatCommand,
+  heartbeatResetValue,
 } from "../../../supabase/functions/_shared/elmiAio";
 
 const base = {
@@ -92,7 +93,11 @@ describe("Übergabe an den Miniserver", () => {
     expect(toMiniserverSetpoint(10, 0)).toBe(10);
   });
   it("Heartbeat: Impuls, wechselnder Zählerwert alle 10 s, bei Freigabe nichts", () => {
-    expect(heartbeatCommand("pulse", 0)).toBe("pulse");
+    // Impuls = 1 und danach selbst wieder 0, damit der Eingang nicht dauerhaft auf 1 steht
+    expect(heartbeatCommand("pulse", 0)).toBe("1");
+    expect(heartbeatResetValue("pulse")).toBe("0");
+    expect(heartbeatResetValue("counter")).toBeNull();
+    expect(heartbeatResetValue("enable")).toBeNull();
     expect(heartbeatCommand("enable", 0)).toBeNull();
     const a = heartbeatCommand("counter", 1_000_000);
     const b = heartbeatCommand("counter", 1_010_000);

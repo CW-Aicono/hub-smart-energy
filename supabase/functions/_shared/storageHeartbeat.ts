@@ -1,12 +1,16 @@
-import { HEARTBEAT_INTERVAL_MS, heartbeatCommand } from "./elmiAio.ts";
+import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_PULSE_MS, heartbeatCommand, heartbeatResetValue } from "./elmiAio.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
 
-/** Der Regler startet alle 2 Minuten einen neuen Takt; 12 Sendungen decken die Zeit bis dahin. */
-export const HEARTBEAT_BEATS_PER_RUN = 12;
+/**
+ * Der Regler (Cron alle 3 Minuten) startet jeweils einen neuen Takt; 18 Sendungen im
+ * 10-s-Abstand decken die Zeit bis dahin lückenlos. Mit 12 entstand je Lauf eine Pause
+ * von 60 s – länger als die 30 s, die die ELMI ohne Heartbeat-Änderung duldet.
+ */
+export const HEARTBEAT_BEATS_PER_RUN = 18;
 
 /**
  * Heartbeat der Speicher (ELMI AiO Register 1204): AICONO sendet alle 10 s einen
- * Impuls bzw. Zählerwert an den Heartbeat-Eingang des Miniservers. Fällt AICONO
+ * Impuls (1, nach 2 s wieder 0) bzw. Zählerwert an den Heartbeat-Eingang des Miniservers. Fällt AICONO
  * oder die Verbindung aus, bleibt der Heartbeat aus und die Station geht nach
  * ihrem Watchdog in die eigene Standard-Strategie.
  */
@@ -41,6 +45,12 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
       if (cmd === null) return;
       const err = await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, cmd);
       if (!err) sent++;
+      // Impuls: nach kurzer Zeit selbst auf 0 zurücksetzen, sonst bliebe der Eingang dauerhaft auf 1.
+      const reset = heartbeatResetValue(s.heartbeat_mode);
+      if (!err && reset !== null) {
+        await new Promise((r) => setTimeout(r, HEARTBEAT_PULSE_MS));
+        await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, reset);
+      }
       // Nur beim ersten und letzten Takt sowie bei geändertem Fehlerstand speichern (wenig Schreiblast).
       const changed = lastError.has(s.id) && lastError.get(s.id) !== err;
       lastError.set(s.id, err);

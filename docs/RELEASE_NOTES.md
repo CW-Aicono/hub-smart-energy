@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.51.0 – 08.12.2026
+- ELMI AiO 360: Der Speicher hat jetzt die Betriebsarten „Automatik“ und „Manuell“. Ein von Hand gesendeter Sollwert bleibt stehen; „Automatik“ ersetzt ihn sofort durch den berechneten Wert der Nullregelung.
+- Heartbeat: Der Impuls wird nach 2 s wieder auf 0 gesetzt. Für die ELMI ist „Zählerwert alle 10 s“ die empfohlene Einstellung.
+- Die Registertabelle enthält alle Register aus der ELMI-Anleitung v1.4, auch die Werte der Ladepunkte A und B.
+
 ## v1.50.0 – 08.12.2026
 - Ladestationen über Loxone: „Lädt“ erscheint nur noch, wenn wirklich ein Fahrzeug lädt (Fahrzeug-/Ladestatus oder Leistung ins Fahrzeug).
 - Stationen mit eigenem Speicher (z. B. ELMI AiO 360): Der Zählerwert wird als Netzleistung der Station angezeigt, nicht mehr als Ladeleistung. Standby und Speicherladung gelten nicht als Laden.

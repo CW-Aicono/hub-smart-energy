@@ -156,15 +156,25 @@ export function toMiniserverSetpoint(kw: number, factor: number | null | undefin
 export type HeartbeatMode = "pulse" | "counter" | "enable";
 export const HEARTBEAT_INTERVAL_MS = 10_000;
 
+/** Dauer der „1“ beim Impuls, danach setzt AICONO den Eingang selbst auf 0 zurück. */
+export const HEARTBEAT_PULSE_MS = 2_000;
+
 /**
  * Was AICONO alle 10 s an den Heartbeat-Eingang sendet:
- * pulse → Impuls (digitaler Eingang), counter → Zähler 1…9999, der sich bei jedem
- * Takt ändert (analoger Eingang), enable → nichts (Miniserver taktet selbst).
+ * pulse → 1 (und nach HEARTBEAT_PULSE_MS wieder 0, siehe heartbeatResetValue),
+ * counter → Zähler 1…9999, der sich bei jedem Takt ändert,
+ * enable → nichts (Miniserver taktet selbst).
+ * Die ELMI wertet Register 1204 als Zahl aus, die sich mindestens alle 30 s ändern muss.
  */
 export function heartbeatCommand(mode: string | null | undefined, nowMs: number): string | null {
   if (mode === "enable") return null;
   if (mode === "counter") return String(heartbeatCounter(nowMs));
-  return "pulse";
+  return "1";
+}
+
+/** Wert, auf den der Eingang nach dem Senden zurückgesetzt wird (nur Impuls), sonst null. */
+export function heartbeatResetValue(mode: string | null | undefined): string | null {
+  return mode === "enable" || mode === "counter" ? null : "0";
 }
 
 /** Zählerwert 1…9999 des Heartbeats zum Zeitpunkt nowMs (ändert sich alle 10 s). */

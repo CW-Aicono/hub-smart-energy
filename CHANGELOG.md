@@ -1,5 +1,13 @@
 # Änderungsprotokoll (intern)
 
+## v1.51.0 – 08.12.2026
+- ELMI AiO 360 / Speicher über Loxone (Leon): Betriebsart „Automatik/Manuell“. `storage-control` neu mit `action: "mode"`; `auto` setzt `control_mode = 'zero_grid'` und führt sofort einen Regellauf für diesen Speicher aus (`runZeroGridStorages(…, { storageId })`), `manual` setzt `monitor_only` und sendet 0 kW. Ein von Hand gesendeter Sollwert schaltet jede Automatik (Nullregelung, PV-Überschuss) auf `monitor_only`, damit der Regler ihn nicht überschreibt. Die Karte speichert `control_mode` nicht mehr direkt.
+- `zeroGrid.ts` von `solar-charging-scheduler/` nach `_shared/` verschoben (wird jetzt auch von `storage-control` genutzt).
+- Heartbeat: Im Modus „Impuls“ sendet AICONO jetzt `1` und nach 2 s `0` (`heartbeatResetValue`, `HEARTBEAT_PULSE_MS`) statt des Loxone-Befehls `pulse`, der an einem analogen virtuellen Eingang dauerhaft 1 hinterließ. Beim Ausschalten wird 0 gesendet. Neue ELMI-Verknüpfungen starten mit „Zählerwert“ (Register 1204 muss sich laut Anleitung alle 30 s ändern); bestehende Speicher behalten ihre Einstellung.
+- Fix Heartbeat-Lücke: Der Regler-Cron läuft alle 3 Minuten, der Takt sendete aber nur 12 × 10 s = 120 s; dadurch 60 s ohne Heartbeat je Lauf (ELMI duldet 30 s). `HEARTBEAT_BEATS_PER_RUN` = 18.
+- Registertabelle: vollständige Liste aus „Modbus TCP Protocol All in One v1.4“ in `src/lib/elmiRegisters.ts` (nur Anzeige/Zuordnung, `wallbox_modbus_templates.read_map` für Gateways unverändert). Bisherige Zuordnungsschlüssel bleiben gültig. Nicht enthalten: Batterie-Energiezähler (Anleitung nennt keine eindeutige Adresse, dort erneut 1080). Kacheln zeigen zugeordneten Ladestand und verfügbare Lade-/Entladeleistung der Station.
+- Kein Schema-Change, keine Migration. Edge Functions `storage-control` und `solar-charging-scheduler` neu deployen. Tests: `elmiZeroGrid.test.ts`, `elmiRegisters.test.ts`; Handbuch und Texte DE/EN/ES/NL.
+
 ## v1.50.0 – 08.12.2026
 - Ladestation über Loxone (Leon): Zustandslogik in `src/lib/loxoneChargePoint.ts` neu. Neue Schlüssel in `charge_points.loxone_bindings` (kein Schema-Change): `power_kind` (charging/grid), `vehicle_power_sensor_id`, `vehicle_status_sensor_id`, `charging_values`, `connected_values`, `heartbeat_ack_sensor_id`; `validateLoxoneBindings` erlaubt sie.
 - „Lädt“ nur noch laut Fahrzeug-/Ladestatus (Standard: 3 = lädt, 2/4 = angeschlossen → „Vorbereitung“), sonst laut Leistung ins Fahrzeug. Bei `power_kind = grid` (Station mit Speicher, z. B. ELMI AiO 360) wird aus der Netzleistung nie „Lädt“ abgeleitet; der Wert erscheint als Netzleistung (`gridKw`), nicht als Ladeleistung.

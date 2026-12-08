@@ -4,7 +4,7 @@ import { getCorsHeaders } from "../_shared/cors.ts";
 import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
 import { computeStorageSetpointKw } from "../_shared/elmiAio.ts";
 import { computeSurplus, isStorageCoupled } from "../_shared/pvSurplusDecision.ts";
-import { runZeroGridStorages } from "./zeroGrid.ts";
+import { runZeroGridStorages } from "../_shared/zeroGrid.ts";
 import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
 import { toMiniserverSetpoint } from "../_shared/elmiAio.ts";
 

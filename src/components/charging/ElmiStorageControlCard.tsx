@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BatteryCharging, HeartPulse, Lock, Send } from "lucide-react";
+import { ELMI_READ_REGISTERS, ELMI_WRITE_REGISTERS, elmiRegisterFormat } from "@/lib/elmiRegisters";
 
 interface Props {
   chargePoint: { id: string; tenant_id: string; location_id?: string | null; name: string; vendor?: string | null; model?: string | null };
@@ -59,7 +60,6 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   useEffect(() => {
     if (!storage) { setForm(null); return; }
     setForm({
-      zero_active: storage.control_mode === "zero_grid",
       zero_ref_meter_id: storage.zero_ref_meter_id ?? "",
       zero_schedule_mode: storage.zero_schedule_mode ?? "always",
       zero_window_start: String(storage.zero_window_start ?? "22:00").slice(0, 5),
@@ -77,7 +77,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
     });
     // Formular nur bei anderem Speicher oder nach dem Speichern neu füllen, nicht bei jedem Statusabruf.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storage?.id, storage?.control_mode, storage?.heartbeat_control_uuid, storage?.setpoint_control_uuid, storage?.setpoint_send_factor, storage?.heartbeat_mode]);
+  }, [storage?.id, storage?.heartbeat_control_uuid, storage?.setpoint_control_uuid, storage?.setpoint_send_factor, storage?.heartbeat_mode]);
 
   const { data: integrations = [] } = useQuery({
     queryKey: ["storage-loxone-integrations", locationId],
@@ -89,23 +89,6 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
         .eq("location_id", locationId!);
       if (error) throw error;
       return (data ?? []).filter((r: any) => String(r.integrations?.type ?? "").toLowerCase().includes("loxone"));
-    },
-  });
-
-  const { data: template } = useQuery({
-    queryKey: ["elmi-modbus-template"],
-    enabled: !!storage,
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("wallbox_modbus_templates")
-        .select("read_map, write_map")
-        .ilike("vendor", "ELMI%")
-        .eq("is_active", true)
-        .order("version", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      return data as any;
     },
   });
 
@@ -122,11 +105,12 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   const link = async () => {
     setBusy(true);
     const { error } = linkId
-      ? await supabase.from("energy_storages").update({ charge_point_id: cp.id, ...(isElmi ? { setpoint_send_factor: 10000 } : {}) } as any).eq("id", linkId).eq("tenant_id", cp.tenant_id)
+      ? await supabase.from("energy_storages").update({ charge_point_id: cp.id, ...(isElmi ? { setpoint_send_factor: 10000, heartbeat_mode: "counter" } : {}) } as any).eq("id", linkId).eq("tenant_id", cp.tenant_id)
       : await supabase.from("energy_storages").insert({
           tenant_id: cp.tenant_id, location_id: cp.location_id ?? null, charge_point_id: cp.id,
           name: `${t("elmiCtl.storageOf")} ${cp.name}`.slice(0, 120), device_template: "elmi_aio",
           setpoint_send_factor: 10000, // ELMI Register 1200: 1 kW = 10000
+          heartbeat_mode: "counter", // Register 1204 muss sich alle 30 s ändern
         } as any);
     setBusy(false);
     if (error) return fail(error.message);
@@ -163,16 +147,18 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
 
   const set = (patch: Record<string, unknown>) => setForm((f: any) => ({ ...f, ...patch }));
 
-  const save = async () => {
-    if (form.zero_active && (!form.zero_ref_meter_id || !form.setpoint_integration_id || !form.setpoint_control_uuid.trim())) {
-      return fail(t("elmiCtl.missingForZero"));
+  const isAuto = storage.control_mode === "zero_grid";
+
+  /** Speichert die Einstellungen; die Betriebsart (Automatik/Manuell) schaltet nur das Backend. */
+  const save = async (forAuto = false): Promise<boolean> => {
+    if ((forAuto || isAuto) && (!form.zero_ref_meter_id || !form.setpoint_integration_id || !form.setpoint_control_uuid.trim())) {
+      fail(t("elmiCtl.missingForZero"));
+      return false;
     }
     const factor = Number(String(form.setpoint_send_factor).replace(",", "."));
-    if (!Number.isFinite(factor) || factor <= 0 || factor > 1_000_000) return fail(t("elmiCtl.factor"));
+    if (!Number.isFinite(factor) || factor <= 0 || factor > 1_000_000) { fail(t("elmiCtl.factor")); return false; }
     setBusy(true);
     const { error } = await supabase.from("energy_storages").update({
-      control_mode: form.zero_active ? "zero_grid" : storage.control_mode === "zero_grid" ? "monitor_only" : storage.control_mode,
-      allow_self_discharge: form.zero_active ? true : storage.allow_self_discharge,
       zero_ref_meter_id: form.zero_ref_meter_id || null,
       zero_schedule_mode: form.zero_schedule_mode,
       zero_window_start: form.zero_window_start || "22:00",
@@ -189,9 +175,10 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       register_bindings: form.register_bindings,
     } as any).eq("id", storage.id).eq("tenant_id", storage.tenant_id);
     setBusy(false);
-    if (error) return fail(error.message);
-    toast({ title: t("elmiCtl.saved") });
+    if (error) { fail(error.message); return false; }
+    if (!forAuto) toast({ title: t("elmiCtl.saved") });
     refresh();
+    return true;
   };
 
   const call = async (body: Record<string, unknown>) => {
@@ -208,19 +195,32 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
     if (r) toast({ title: enabled ? t("elmiCtl.hbOn") : t("elmiCtl.hbOff") });
   };
 
+  const setMode = async (mode: "auto" | "manual") => {
+    if (mode === "auto" && !(await save(true))) return;
+    const r = await call({ action: "mode", mode });
+    if (!r) return;
+    toast(mode === "auto"
+      ? { title: t("elmiCtl.autoOn"), description: r.appliedKw != null ? `${t("elmiCtl.lastSetpoint")}: ${num(r.appliedKw)} kW` : undefined }
+      : { title: t("elmiCtl.manualOn"), description: t("elmiCtl.manualOnHint") });
+  };
+
   const sendManual = async () => {
     const kw = Number(String(manualKw).replace(",", "."));
     if (!Number.isFinite(kw)) return;
     const r = await call({ action: "setpoint", kw });
     if (r) toast({
       title: `${t("elmiCtl.sent")}: ${num(r.appliedKw)} kW`,
-      description: [`${t("elmiCtl.sentRaw")}: ${num(r.sentValue, 3)}`, r.appliedKw !== kw ? t("elmiCtl.limited") : ""].filter(Boolean).join(" · "),
+      description: [`${t("elmiCtl.sentRaw")}: ${num(r.sentValue, 3)}`, r.appliedKw !== kw ? t("elmiCtl.limited") : "", r.switchedToManual ? t("elmiCtl.switchedManual") : ""].filter(Boolean).join(" · "),
     });
   };
 
   const stateKey = storage.control_mode === "zero_grid" ? (storage.zero_last_state ?? "waiting") : "off";
   const stateOk = stateKey === "active";
-  const readMap: any[] = Array.isArray(template?.read_map) ? template.read_map : [];
+  // Werte der Station aus den zugeordneten Miniserver-Werten der Registertabelle.
+  const live = (key: string) => {
+    const s = sensorById.get(storage.register_bindings?.[key] ?? "");
+    return s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : null;
+  };
   const hbSaved = !!storage.heartbeat_control_uuid && !!storage.setpoint_integration_id;
   const currentPct = storage.current_soc_pct;
 
@@ -236,10 +236,10 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       <CardContent className="space-y-6">
         {/* Live-Status */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.soc")}</p><p className="font-semibold">{currentPct != null ? `${num(currentPct, 0)} %` : "–"}</p></div>
+          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.soc")}</p><p className="font-semibold">{live("soc_pct") ?? (currentPct != null ? `${num(currentPct, 0)} %` : "–")}</p></div>
           <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.lastSetpoint")}</p><p className="font-semibold">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW` : "–"}</p><p className="text-xs text-muted-foreground">{when(storage.last_setpoint_at)}</p></div>
-          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxCharge")}</p><p className="font-semibold">{num(storage.max_charge_kw)} kW</p></div>
-          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxDischarge")}</p><p className="font-semibold">{num(storage.max_discharge_kw)} kW</p></div>
+          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxCharge")}</p><p className="font-semibold">{num(storage.max_charge_kw)} kW</p>{live("available_charge_w") && <p className="text-xs text-muted-foreground">{t("elmiCtl.fromStation")}: {live("available_charge_w")}</p>}</div>
+          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxDischarge")}</p><p className="font-semibold">{num(storage.max_discharge_kw)} kW</p>{live("available_discharge_w") && <p className="text-xs text-muted-foreground">{t("elmiCtl.fromStation")}: {live("available_discharge_w")}</p>}</div>
         </div>
         {storage.last_setpoint_error && <p className="text-sm text-destructive">{t("elmiCtl.lastError")}: {storage.last_setpoint_error}</p>}
 
@@ -301,9 +301,15 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
               <h3 className="text-sm font-semibold">{t("elmiCtl.secZero")}</h3>
               <p className="text-xs text-muted-foreground">{t("elmiCtl.zeroHint")}</p>
             </div>
-            <Switch checked={form.zero_active} onCheckedChange={(v) => set({ zero_active: v })} disabled={!canEdit} aria-label={t("elmiCtl.secZero")} />
+            <div className="inline-flex rounded-full border p-0.5" role="group" aria-label={t("elmiCtl.mode")}>
+              <Button size="sm" className="rounded-full" variant={isAuto ? "default" : "ghost"} aria-pressed={isAuto}
+                onClick={() => !isAuto && setMode("auto")} disabled={!canEdit || busy}>{t("elmiCtl.modeAuto")}</Button>
+              <Button size="sm" className="rounded-full" variant={!isAuto ? "default" : "ghost"} aria-pressed={!isAuto}
+                onClick={() => isAuto && setMode("manual")} disabled={!canEdit || busy}>{t("elmiCtl.modeManual")}</Button>
+            </div>
           </div>
-          {form.zero_active && storage.control_mode === "pv_surplus" && <p className="text-xs text-muted-foreground">{t("elmiCtl.replacesPv")}</p>}
+          <p className="text-xs text-muted-foreground">{t(isAuto ? "elmiCtl.modeAutoHint" : "elmiCtl.modeManualHint")}</p>
+          {storage.control_mode === "pv_surplus" && <p className="text-xs text-muted-foreground">{t("elmiCtl.replacesPv")}</p>}
           <div className="grid md:grid-cols-3 gap-3">
             <div><Label>{t("elmiCtl.refMeter")}</Label>
               <Select value={form.zero_ref_meter_id || NONE} onValueChange={(v) => set({ zero_ref_meter_id: v === NONE ? "" : v })} disabled={!canEdit}>
@@ -349,39 +355,53 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
                 <TableRow>
                   <TableHead>{t("elmiCtl.colRegister")}</TableHead>
                   <TableHead>{t("elmiCtl.colName")}</TableHead>
+                  <TableHead>{t("elmiCtl.colFormat")}</TableHead>
                   <TableHead>{t("elmiCtl.colAccess")}</TableHead>
                   <TableHead>{t("elmiCtl.colSource")}</TableHead>
                   <TableHead className="text-right">{t("elmiCtl.colValue")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {readMap.map((r) => {
-                  const bound = form.register_bindings?.[r.target_field] ?? "";
+                {ELMI_READ_REGISTERS.map((r, i) => {
+                  const bound = form.register_bindings?.[r.key] ?? "";
                   const s = bound ? sensorById.get(bound) : undefined;
+                  const newGroup = i === 0 || ELMI_READ_REGISTERS[i - 1].group !== r.group;
                   return (
-                    <TableRow key={r.address}>
-                      <TableCell className="font-mono">{r.address}</TableCell>
-                      <TableCell>{t(`elmiCtl.reg.${r.target_field}`)}</TableCell>
-                      <TableCell>{t("elmiCtl.read")}</TableCell>
-                      <TableCell className="min-w-48">
-                        <Select value={bound || NONE} disabled={!canEdit || !form.setpoint_integration_id}
-                          onValueChange={(v) => set({ register_bindings: { ...form.register_bindings, [r.target_field]: v === NONE ? undefined : v } })}>
-                          <SelectTrigger aria-label={`${t("elmiCtl.colSource")} ${r.address}`}><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={NONE}>{t("elmiCtl.notAssigned")}</SelectItem>
-                            {sensors.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}{x.room ? ` · ${x.room}` : ""}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell className="text-right font-medium">
-                        {s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : "–"}
-                      </TableCell>
-                    </TableRow>
+                    <Fragment key={r.address}>
+                      {newGroup && (
+                        <TableRow className="bg-muted/40 hover:bg-muted/40">
+                          <TableCell colSpan={6} className="py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t(`elmiCtl.grp.${r.group}`)}</TableCell>
+                        </TableRow>
+                      )}
+                      <TableRow>
+                        <TableCell className="font-mono">{r.address}</TableCell>
+                        <TableCell>{t(`elmiCtl.reg.${r.key}`)}{r.values && <p className="text-xs text-muted-foreground">{r.values}</p>}</TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{elmiRegisterFormat(r)}</TableCell>
+                        <TableCell>{t("elmiCtl.read")}</TableCell>
+                        <TableCell className="min-w-48">
+                          <Select value={bound || NONE} disabled={!canEdit || !form.setpoint_integration_id}
+                            onValueChange={(v) => set({ register_bindings: { ...form.register_bindings, [r.key]: v === NONE ? undefined : v } })}>
+                            <SelectTrigger aria-label={`${t("elmiCtl.colSource")} ${r.address}`}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>{t("elmiCtl.notAssigned")}</SelectItem>
+                              {sensors.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}{x.room ? ` · ${x.room}` : ""}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : "–"}
+                        </TableCell>
+                      </TableRow>
+                    </Fragment>
                   );
                 })}
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableCell colSpan={6} className="py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("elmiCtl.grp.write")}</TableCell>
+                </TableRow>
                 <TableRow>
-                  <TableCell className="font-mono">{template?.write_map?.set_power?.address ?? 1200}</TableCell>
+                  <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.set_power}</TableCell>
                   <TableCell>{t("elmiCtl.reg.set_power")}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">S32 · ×0,1 · W</TableCell>
                   <TableCell>{t("elmiCtl.write")}</TableCell>
                   <TableCell>
                     {canEdit ? (
@@ -397,8 +417,17 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
                   <TableCell className="text-right font-medium">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * Number(storage.setpoint_send_factor ?? 1), 3)})` : "–"}</TableCell>
                 </TableRow>
                 <TableRow>
-                  <TableCell className="font-mono">{template?.write_map?.heartbeat?.address ?? 1204}</TableCell>
+                  <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.set_reactive_power}</TableCell>
+                  <TableCell>{t("elmiCtl.reg.set_reactive_power")}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">S32 · ×0,1 · VAR</TableCell>
+                  <TableCell>{t("elmiCtl.write")}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{t("elmiCtl.notUsed")}</TableCell>
+                  <TableCell className="text-right font-medium">–</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.heartbeat}</TableCell>
                   <TableCell>{t("elmiCtl.reg.heartbeat")}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">U32</TableCell>
                   <TableCell>{t("elmiCtl.write")}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{t("elmiCtl.hbBySwitch")}</TableCell>
                   <TableCell className="text-right font-medium">{storage.heartbeat_enabled ? t("elmiCtl.hbStateOn") : t("elmiCtl.hbStateOff")}</TableCell>
@@ -409,7 +438,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
           {canEdit && <p className="text-xs text-muted-foreground">{t("elmiCtl.manualHint")}</p>}
         </section>
 
-        {canEdit && <Button onClick={save} disabled={busy}>{t("common.save")}</Button>}
+        {canEdit && <Button onClick={() => save()} disabled={busy}>{t("common.save")}</Button>}
       </CardContent>
     </Card>
   );
