@@ -7,6 +7,10 @@ BEGIN
      OR to_regprocedure('public.effective_tenant_modules(uuid)') IS NULL THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Paketkorrekturen oder effektive Freischaltungen fehlen';
   END IF;
+  IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='energy_storages'
+        AND column_name IN ('zero_ref_meter_id','zero_schedule_mode','zero_window_start','zero_window_end','zero_buffer_kw','min_soc_pct','heartbeat_enabled','heartbeat_control_uuid','register_bindings','zero_last_state')) <> 10 THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Spalten der Speicher-Nullregelung fehlen (Migration 0095)';
+  END IF;
   IF public.license_period_end('2026-11-03'::date,'yearly') IS DISTINCT FROM '2026-12-31'::date
      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.license_sales'::regclass AND conname='license_sales_cadence_check' AND convalidated AND pg_get_constraintdef(oid) LIKE '%yearly%')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='license_sales' AND column_name='discount_after') THEN

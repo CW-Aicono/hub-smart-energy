@@ -1,5 +1,14 @@
 # Änderungsprotokoll (intern)
 
+## v1.46.0 – 08.12.2026
+- ELMI AiO 360 (Leon): Nullregelung des integrierten Speichers im Ladepunkt, Reiter „Energiemanagement“ (`ElmiStorageControlCard`). Speicher wird über `energy_storages.charge_point_id` mit der Station verknüpft (anlegen oder vorhandenen wählen).
+- Migration 0095 (wiederholbar, nur zusätzliche Spalten an `energy_storages`): Referenzzähler, Zeitmodus/Zeitfenster, Puffer, Mindest-Ladestand, Heartbeat-Schalter/-Eingang/-Status, Registerzuordnung, letzter Regelzustand. Neue Betriebsart `control_mode = 'zero_grid'`; bestehende Speicher unverändert.
+- Regelung: `_shared/elmiAio.ts` (`computeZeroGridSetpoint`, Zeitfenster in Europe/Berlin, `clampManualSetpointKw`), Ausführung im bestehenden 3-Minuten-Lauf `solar-charging-scheduler` (`zeroGrid.ts`), Übertragung an virtuelle Eingänge des Miniservers (`_shared/loxoneCommand.ts`). Außerhalb des Fensters, bei ausgeschaltetem Heartbeat und ohne Zählerwert 0 kW. Netzentladung bleibt gesperrt.
+- Neue Backend-Funktion `storage-control` (nur Tenant-Admin/Partner/Portal über `_shared/authz.ts`): Heartbeat-Freigabe schalten, Sollwert von Hand senden (auf Leistungsgrenzen und Netzbezug begrenzt).
+- Registertabelle aus der ELMI-Vorlage (`wallbox_modbus_templates`), Live-Werte aus den Miniserver-Sensoren je zugeordnetem Register.
+- Heartbeat: AICONO schaltet nur die Freigabe (1/0) am Miniserver; den 10-s-Puls für Register 1204 erzeugt der Miniserver vor Ort.
+- Tests `elmiZeroGrid.test.ts`. Nicht an einer echten ELMI/einem echten Miniserver geprüft (Testumgebung: Miniserver per Remote Connect nicht erreichbar, hinterlegter Sollwert-Eingang „1200“ ist keine Miniserver-UUID).
+
 ## v1.45.6 – 07.12.2026
 - Live-Meldung Leon (MENNEKES Amedio `140632422MA.00427`, Stationslogs 02.–03.12.): 522× CALLERROR `InternalError – JSON object requested, multiple (or no) rows returned` auf immer dieselbe `StopTransaction` (Transaktion 1794990506 vom 18.11.), jeweils ~60 s später „unqueued message timeout“ und Trennung, danach Neuverbindung und erneuter Versuch – Dauerschleife.
 - OCPP-Server (`docs/ocpp-persistent-server/src/stopTransaction.ts`, `ocppHandler.ts`): `StopTransaction` wird immer mit `Accepted` bestätigt; scheitert das Speichern, Wiederholung im Hintergrund (2 s/10 s/30 s/120 s), unbekannte Session wird geloggt.

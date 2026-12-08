@@ -5327,6 +5327,10 @@ export type Database = {
           device_template: string | null
           efficiency_pct: number
           gateway_device_id: string | null
+          heartbeat_control_uuid: string | null
+          heartbeat_enabled: boolean
+          heartbeat_last_error: string | null
+          heartbeat_last_sent_at: string | null
           id: string
           last_setpoint_at: string | null
           last_setpoint_error: string | null
@@ -5335,8 +5339,10 @@ export type Database = {
           max_charge_kw: number
           max_discharge_kw: number
           min_setpoint_kw: number
+          min_soc_pct: number
           name: string
           power_meter_id: string | null
+          register_bindings: NonNullable<Json>
           setpoint_control_uuid: string | null
           setpoint_integration_id: string | null
           soc_sensor_uuid: string | null
@@ -5344,6 +5350,12 @@ export type Database = {
           status: string
           tenant_id: string
           updated_at: string
+          zero_buffer_kw: number
+          zero_last_state: string | null
+          zero_ref_meter_id: string | null
+          zero_schedule_mode: string
+          zero_window_end: string
+          zero_window_start: string
         }
         ComputedFields: never
         Insert: {
@@ -5357,6 +5369,10 @@ export type Database = {
           device_template?: string | null
           efficiency_pct?: number
           gateway_device_id?: string | null
+          heartbeat_control_uuid?: string | null
+          heartbeat_enabled?: boolean
+          heartbeat_last_error?: string | null
+          heartbeat_last_sent_at?: string | null
           id?: string
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
@@ -5365,8 +5381,10 @@ export type Database = {
           max_charge_kw?: number
           max_discharge_kw?: number
           min_setpoint_kw?: number
+          min_soc_pct?: number
           name: string
           power_meter_id?: string | null
+          register_bindings?: NonNullable<Json>
           setpoint_control_uuid?: string | null
           setpoint_integration_id?: string | null
           soc_sensor_uuid?: string | null
@@ -5374,6 +5392,12 @@ export type Database = {
           status?: string
           tenant_id: string
           updated_at?: string
+          zero_buffer_kw?: number
+          zero_last_state?: string | null
+          zero_ref_meter_id?: string | null
+          zero_schedule_mode?: string
+          zero_window_end?: string
+          zero_window_start?: string
         }
         Update: {
           allow_grid_discharge?: boolean
@@ -5386,6 +5410,10 @@ export type Database = {
           device_template?: string | null
           efficiency_pct?: number
           gateway_device_id?: string | null
+          heartbeat_control_uuid?: string | null
+          heartbeat_enabled?: boolean
+          heartbeat_last_error?: string | null
+          heartbeat_last_sent_at?: string | null
           id?: string
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
@@ -5394,8 +5422,10 @@ export type Database = {
           max_charge_kw?: number
           max_discharge_kw?: number
           min_setpoint_kw?: number
+          min_soc_pct?: number
           name?: string
           power_meter_id?: string | null
+          register_bindings?: NonNullable<Json>
           setpoint_control_uuid?: string | null
           setpoint_integration_id?: string | null
           soc_sensor_uuid?: string | null
@@ -5403,6 +5433,12 @@ export type Database = {
           status?: string
           tenant_id?: string
           updated_at?: string
+          zero_buffer_kw?: number
+          zero_last_state?: string | null
+          zero_ref_meter_id?: string | null
+          zero_schedule_mode?: string
+          zero_window_end?: string
+          zero_window_start?: string
         }
         Relationships: [
           {
@@ -5445,6 +5481,13 @@ export type Database = {
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "energy_storages_zero_ref_meter_id_fkey"
+            columns: ["zero_ref_meter_id"]
+            isOneToOne: false
+            referencedRelation: "meters"
             referencedColumns: ["id"]
           },
         ]

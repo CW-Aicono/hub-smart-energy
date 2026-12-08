@@ -1,5 +1,11 @@
 # Versionshinweise
 
+## v1.46.0 – 08.12.2026
+- ELMI AiO 360: Nullregelung des integrierten Speichers direkt im Ladepunkt unter „Energiemanagement“. Der Speicher lädt bei Einspeisung und entlädt bei Netzbezug, damit der Hausanschluss bei etwa 0 kW liegt.
+- Einstellbar: Gesamt-Hauszähler als Referenz, maximale Lade-/Entladeleistung, Sicherheitspuffer, Mindest-Ladestand und Zeitraum (ganztägig oder Zeitfenster, z. B. 22–08 Uhr).
+- Heartbeat (Register 1204) ein- und ausschaltbar; Tabelle der Modbus-Register mit aktuellen Werten und Sollwert von Hand für Tenant-Admins. Entladen ins öffentliche Netz bleibt gesperrt.
+- Voraussetzung: Die Station ist per Modbus am Loxone Miniserver angebunden und der Miniserver ist für AICONO erreichbar.
+
 ## v1.45.6 – 07.12.2026
 - Ladestationen: Das Ende eines Ladevorgangs wird der Station immer bestätigt. Das behebt Dauerwiederholungen alter Meldungen und häufige Verbindungsabbrüche (u. a. MENNEKES Amedio). Wirksam nach Aktualisierung des Ladeservers.
 

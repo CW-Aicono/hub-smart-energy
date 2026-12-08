@@ -4,6 +4,7 @@ import { getCorsHeaders } from "../_shared/cors.ts";
 import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
 import { computeStorageSetpointKw } from "../_shared/elmiAio.ts";
 import { computeSurplus, isStorageCoupled } from "../_shared/pvSurplusDecision.ts";
+import { runZeroGridStorages } from "./zeroGrid.ts";
 
 /**
  * Setzt den Speicher-Sollwert (kW, + laden / − entladen) auf einen virtuellen
@@ -90,6 +91,14 @@ Deno.serve(async (req) => {
 
     const admin = createClient(supabaseUrl, serviceRoleKey);
 
+    // Nullregelung (unabhängig von PV-Überschuss-Konfigurationen)
+    let zeroGrid: unknown[] = [];
+    try {
+      zeroGrid = await runZeroGridStorages(admin);
+    } catch (e) {
+      console.error("[zero-grid]", (e as Error).message);
+    }
+
     // Get all active solar charging configs (now group-based)
     const { data: configs, error: cfgErr } = await admin
       .from("solar_charging_config")
@@ -99,7 +108,7 @@ Deno.serve(async (req) => {
 
     if (cfgErr) throw cfgErr;
     if (!configs || configs.length === 0) {
-      return new Response(JSON.stringify({ message: "No active configs", processed: 0 }), {
+      return new Response(JSON.stringify({ message: "No active configs", processed: 0, zeroGrid }), {
         headers: { ...cors, "Content-Type": "application/json" },
       });
     }

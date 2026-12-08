@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import ElmiStorageControlCard from "@/components/charging/ElmiStorageControlCard";
 import { AutoRebootSettings } from "@/components/charging/AutoRebootSettings";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -1327,6 +1328,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
 
             {/* Energy Management tab */}
             <TabsContent value="energy" className="mt-6 space-y-6">
+              <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />
               {cpGroup ? (
                 <Card>
                   <CardContent className="py-8">

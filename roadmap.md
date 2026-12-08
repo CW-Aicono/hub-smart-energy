@@ -1,5 +1,10 @@
 # Roadmap
 
+## ELMI AiO 360: Nullregelung über Miniserver (08.12., Leon)
+- [x] v1.46.0: Bereich „Integrierter Speicher – Nullregelung“ im Ladepunkt (Energiemanagement): Referenzzähler, Leistungsgrenzen, Zeitfenster, Heartbeat-Schalter, Registertabelle mit Sollwert von Hand. Migration 0095, Regelung im 3-Minuten-Lauf, Handbuch vier Sprachen.
+- [ ] Wartet auf Nutzer: im Miniserver virtuelle Eingänge „Sollwert kW“ und „Heartbeat-Freigabe“ anlegen und deren UUIDs eintragen; Test an der echten Station steht aus (Miniserver muss für AICONO erreichbar sein).
+- [ ] Extern: Live-Deploy mit Migration 0095.
+
 ## Chat-Zusammenfassung als Datei (27.11., Hendrik)
 - [x] Zusammenfassung des gesamten Verlaufs (Februar–November 2026) als Markdown in Files abgelegt; ältere Monate per Stichprobe, keine Softwareänderung/keine neue Version (weiter v1.45.4).
 

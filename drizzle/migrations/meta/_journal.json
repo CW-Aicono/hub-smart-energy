@@ -666,6 +666,13 @@
       "when": 1795785654336,
       "tag": "0094_restrict_catalog_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796724462410,
+      "tag": "0095_elmi_zero_grid_control",
+      "breakpoints": true
     }
   ]
 }

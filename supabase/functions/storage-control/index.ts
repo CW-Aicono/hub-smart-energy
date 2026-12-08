@@ -1,0 +1,71 @@
+import { z } from "https://esm.sh/zod@3.23.8";
+import { getCorsHeaders } from "../_shared/cors.ts";
+import { resolveCaller, canAdminTenant, serviceClient, jsonResponse } from "../_shared/authz.ts";
+import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
+import { clampManualSetpointKw } from "../_shared/elmiAio.ts";
+import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
+
+/**
+ * Schreibbefehle an einen Batteriespeicher (ELMI AiO) über den Loxone Miniserver:
+ *  - heartbeat: Freigabe des Heartbeats (Register 1204) ein-/ausschalten
+ *  - setpoint:  Sollwert in kW von Hand senden (Register 1200), nie ins Netz entladen
+ * Nur Tenant-Admins des Speichers (bzw. Partner/Portal mit Admin-Recht).
+ */
+const Body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("heartbeat"), storageId: z.string().uuid(), enabled: z.boolean() }),
+  z.object({ action: z.literal("setpoint"), storageId: z.string().uuid(), kw: z.number().finite().min(-1000).max(1000) }),
+]);
+
+Deno.serve(async (req) => {
+  const cors = getCorsHeaders(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const svc = serviceClient();
+    const caller = await resolveCaller(req, svc);
+    if (!caller) return jsonResponse({ error: "Unauthorized" }, 401, cors);
+
+    const parsed = Body.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return jsonResponse({ error: parsed.error.flatten() }, 400, cors);
+    const body = parsed.data;
+
+    const { data: s } = await svc
+      .from("energy_storages")
+      .select("id, tenant_id, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id")
+      .eq("id", body.storageId)
+      .maybeSingle();
+    if (!s || !(await canAdminTenant(svc, caller, s.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
+    if (!s.setpoint_integration_id) return jsonResponse({ error: "Kein Miniserver hinterlegt" }, 409, cors);
+
+    const nowIso = new Date().toISOString();
+
+    if (body.action === "heartbeat") {
+      if (!s.heartbeat_control_uuid) return jsonResponse({ error: "Kein Heartbeat-Eingang hinterlegt" }, 409, cors);
+      const err = await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, body.enabled ? 1 : 0);
+      // Die Einstellung wird auch bei Sendefehler gespeichert: der Regler sendet sie beim nächsten Lauf erneut.
+      await svc.from("energy_storages").update({
+        heartbeat_enabled: body.enabled,
+        heartbeat_last_error: err,
+        ...(err ? {} : { heartbeat_last_sent_at: nowIso }),
+      }).eq("id", s.id);
+      return jsonResponse({ success: !err, enabled: body.enabled, error: err }, 200, cors);
+    }
+
+    if (!s.setpoint_control_uuid) return jsonResponse({ error: "Kein Sollwert-Eingang hinterlegt" }, 409, cors);
+    const current = Number(s.last_setpoint_kw ?? 0);
+    const gridKw = s.zero_ref_meter_id ? await fetchLatestMeterPowerKw(svc, s.zero_ref_meter_id) : null;
+    const applied = clampManualSetpointKw({
+      requestedKw: body.kw, gridKw, currentSetpointKw: current,
+      maxChargeKw: Number(s.max_charge_kw ?? 0), maxDischargeKw: Number(s.max_discharge_kw ?? 0),
+    });
+    const err = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, applied);
+    await svc.from("energy_storages").update({
+      last_setpoint_kw: err ? current : applied,
+      last_setpoint_at: nowIso,
+      last_setpoint_error: err,
+    }).eq("id", s.id);
+    return jsonResponse({ success: !err, requestedKw: body.kw, appliedKw: applied, gridKw, error: err }, 200, cors);
+  } catch (e) {
+    console.error("[storage-control]", (e as Error).message);
+    return jsonResponse({ error: "Interner Fehler" }, 500, cors);
+  }
+});
