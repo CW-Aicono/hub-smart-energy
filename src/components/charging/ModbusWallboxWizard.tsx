@@ -11,6 +11,8 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { Cable } from "lucide-react";
+import { useTranslation } from "@/hooks/useTranslation";
+import { validateWallboxConfiguration } from "../../../supabase/functions/wallbox-template-control/configuration";
 
 interface Template {
   id: string;
@@ -39,6 +41,7 @@ interface Props {
 
 export default function ModbusWallboxWizard({ onCreated, presetGatewayId, presetLocationId, triggerLabel }: Props) {
   const { toast } = useToast();
+  const { t } = useTranslation();
   const { tenant } = useTenant();
   const [open, setOpen] = useState(false);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -53,6 +56,8 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
     modbus_host: "",
     modbus_port: 502,
     unit_id: 1,
+    charging_type: "AC" as "AC" | "DC",
+    connector_count: 1,
   });
 
   // Sync presets when they change while dialog is closed
@@ -72,9 +77,11 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
         supabase.from("gateway_devices").select("id,device_name,status").eq("tenant_id", tenant.id).order("device_name"),
         supabase.from("locations").select("id,name").eq("tenant_id", tenant.id).order("name"),
       ]);
+      const loadError = tplRes.error ?? gwRes.error ?? locRes.error;
+      if (loadError) toast({ title: t("modbusW.error"), description: loadError.message, variant: "destructive" });
       setTemplates((tplRes.data ?? []) as Template[]);
       setGateways((gwRes.data ?? []) as Gateway[]);
-      setLocations((locRes.data ?? []) as any);
+      setLocations(locRes.data ?? []);
     })();
   }, [open, tenant?.id]);
 
@@ -89,56 +96,57 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
   };
 
   const submit = async () => {
-    if (!form.template_id || !form.gateway_id || !form.modbus_host) {
-      toast({ title: "Bitte alle Pflichtfelder ausfüllen", variant: "destructive" });
+    if (!form.template_id || !form.gateway_id || !form.modbus_host.trim() || !validateWallboxConfiguration(form)) {
+      toast({ title: t("modbusW.required"), variant: "destructive" });
       return;
     }
     setSubmitting(true);
     const { error } = await supabase.functions.invoke("wallbox-template-control/instances", {
       body: {
         ...form,
+        modbus_host: form.modbus_host.trim(),
         location_id: form.location_id || null,
       },
       method: "POST",
     });
     setSubmitting(false);
     if (error) {
-      toast({ title: "Fehler", description: error.message, variant: "destructive" });
+      toast({ title: t("modbusW.error"), description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: "Wallbox angelegt", description: "Gateway wird die Bridge starten." });
+    toast({ title: t("modbusW.created"), description: t("modbusW.createdHint") });
     setOpen(false);
-    setForm({ template_id: "", gateway_id: "", location_id: "", label: "", modbus_host: "", modbus_port: 502, unit_id: 1 });
+    setForm({ template_id: "", gateway_id: presetGatewayId ?? "", location_id: presetLocationId ?? "", label: "", modbus_host: "", modbus_port: 502, unit_id: 1, charging_type: "AC", connector_count: 1 });
     onCreated?.();
   };
 
   const testConnection = async () => {
-    toast({ title: "Hinweis", description: "Test-Verbindung erfolgt erst nach dem Speichern (Gateway prüft asynchron)." });
+    toast({ title: t("modbusW.notice"), description: t("modbusW.testHint") });
   };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline">
-          <Cable className="h-4 w-4 mr-2" />{triggerLabel ?? "Modbus-Wallbox (Gateway)"}
+          <Cable className="h-4 w-4 mr-2" />{triggerLabel ?? t("modbusW.trigger")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Modbus-Wallbox via Gateway anbinden</DialogTitle>
+          <DialogTitle>{t("modbusW.title")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           {!presetGatewayId && (
             <div>
-              <Label>Gateway *</Label>
+              <Label>{t("modbusW.gateway")} *</Label>
               <Select value={form.gateway_id} onValueChange={(v) => setForm({ ...form, gateway_id: v })}>
-                <SelectTrigger><SelectValue placeholder="Gateway wählen" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={t("modbusW.chooseGateway")} /></SelectTrigger>
                 <SelectContent>
                   {gateways.map((g) => (
                     <SelectItem key={g.id} value={g.id}>{g.device_name} ({g.status})</SelectItem>
                   ))}
                   {gateways.length === 0 && (
-                    <div className="px-3 py-2 text-sm text-muted-foreground">Kein Gateway vorhanden</div>
+                    <div className="px-3 py-2 text-sm text-muted-foreground">{t("modbusW.noGateway")}</div>
                   )}
                 </SelectContent>
               </Select>
@@ -146,9 +154,9 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
           )}
 
           <div>
-            <Label>Hersteller / Modell *</Label>
+            <Label>{t("modbusW.template")} *</Label>
             <Select value={form.template_id} onValueChange={onTemplateChange}>
-              <SelectTrigger><SelectValue placeholder="Template wählen" /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder={t("modbusW.chooseTemplate")} /></SelectTrigger>
               <SelectContent>
                 {templates.map((t) => (
                   <SelectItem key={t.id} value={t.id}>{t.vendor} – {t.model}</SelectItem>
@@ -157,16 +165,16 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
             </Select>
             {templates.length === 0 && (
               <p className="text-xs text-muted-foreground mt-1">
-                Aktuell sind keine aktiven Templates verfügbar.
+                {t("modbusW.noTemplate")}
               </p>
             )}
           </div>
 
           {!presetLocationId && (
             <div>
-              <Label>Standort</Label>
+              <Label>{t("modbusW.location")}</Label>
               <Select value={form.location_id} onValueChange={(v) => setForm({ ...form, location_id: v })}>
-                <SelectTrigger><SelectValue placeholder="Standort wählen" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={t("modbusW.chooseLocation")} /></SelectTrigger>
                 <SelectContent>
                   {locations.map((l) => (
                     <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
@@ -177,19 +185,45 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
           )}
 
           <div>
-            <Label>Bezeichnung</Label>
-            <Input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="z. B. Wallbox Carport" />
+            <Label>{t("modbusW.label")}</Label>
+            <Input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder={t("modbusW.labelPlaceholder")} />
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="modbus-system">{t("modbusW.system")} *</Label>
+              <Select value={form.charging_type} onValueChange={(v) => {
+                if (v === "AC" || v === "DC") setForm({ ...form, charging_type: v });
+              }}>
+                <SelectTrigger id="modbus-system"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="AC">{t("modbusW.ac")}</SelectItem>
+                  <SelectItem value="DC">{t("modbusW.dc")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="modbus-connectors">{t("modbusW.connectors")} *</Label>
+              <Input id="modbus-connectors" type="number" min="1" step="1" value={form.connector_count}
+                onChange={(e) => setForm({ ...form, connector_count: Number(e.target.value) })} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("modbusW.connectorHint")}</p>
 
           <div className="grid grid-cols-3 gap-2">
             <div className="col-span-2">
-              <Label>Modbus-Host *</Label>
-              <Input value={form.modbus_host} onChange={(e) => setForm({ ...form, modbus_host: e.target.value })} placeholder="192.168.1.50" />
+              <Label htmlFor="modbus-host">{t("modbusW.host")} *</Label>
+              <Input id="modbus-host" aria-describedby="modbus-host-help" value={form.modbus_host} onChange={(e) => setForm({ ...form, modbus_host: e.target.value })} placeholder="192.168.1.50" />
             </div>
             <div>
               <Label>Port</Label>
               <Input type="number" value={form.modbus_port} onChange={(e) => setForm({ ...form, modbus_port: Number(e.target.value) })} />
             </div>
+          </div>
+
+          <div id="modbus-host-help" className="space-y-2 text-xs text-muted-foreground">
+            <p>{t("modbusW.hostHint")}</p>
+            <p>{t("modbusW.loxoneHint")}</p>
           </div>
 
           <div>
@@ -199,15 +233,14 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
 
           <Alert>
             <AlertDescription className="text-xs">
-              Das Gateway baut nach dem Speichern eine eigene OCPP-1.6J-Verbindung pro Wallbox zum Backend auf.
-              Ein passender Ladepunkt wird automatisch erstellt.
+              {t("modbusW.bridgeHint")}
             </AlertDescription>
           </Alert>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={testConnection}>Test (nach Save)</Button>
+          <Button variant="outline" onClick={testConnection}>{t("modbusW.test")}</Button>
           <Button onClick={submit} disabled={submitting}>
-            {submitting ? "Lege an…" : "Wallbox anlegen"}
+            {submitting ? t("modbusW.creating") : t("modbusW.create")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -49,3 +49,5 @@
 
 - Edge functions resolve the caller and tenant access through `_shared/authz.ts` (resolveCaller/canAccessTenant/canAdminTenant) and never trust client-supplied tenant IDs or unverified JWT claims; HTML/CSV output escapes user text via escapeHtml/sanitizeHtml/safeCell — prevents cross-tenant access, injection and formula attacks.
 - Storage zero-grid control lives on `energy_storages` (`control_mode = 'zero_grid'`), is computed by `computeZeroGridSetpoint` in `_shared/elmiAio.ts` inside the solar-charging-scheduler run, and manual register writes go only through the `storage-control` edge function with its grid-export clamp — one setpoint path, no client-side Miniserver writes for storages.
+
+- Modbus provisioning persists AC/DC and physical connector count on charge_points and reuses connector seeding; host addresses are direct station endpoints, never Loxone proxy addresses — avoids misleading topology and duplicate connector creation.

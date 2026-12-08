@@ -1,5 +1,11 @@
 # Änderungsprotokoll (intern)
 
+## v1.47.0 – 08.12.2026
+- Modbus-Wallbox-Erstellung: AC/DC-System und positive ganze Anzahl physischer Anschlüsse; Backend validiert beide Werte, speichert sie an der neuen Station und nutzt den bestehenden Connector-Seeding-Trigger. Bestehende verknüpfte Stationen werden nicht umkonfiguriert.
+- Migration 0096: nullable `charge_points.charging_type` mit AC/DC-Constraint, keine Bestandsänderung und unveränderte Rechte. Vor Backend-Aktualisierung auf Live anwenden.
+- Host-IP eindeutig als Station im Gateway-LAN erklärt; Loxone-Miniserver-Anbindung bleibt getrennt im ELMI-Energiemanagement. Mehrfachanschlüsse allein erweitern keine Gateway-Registerauswertung (Referenz-Bridge wertet aktuell Anschluss 1 aus).
+- Handbuch und Dialog in DE/EN/ES/NL, gezielte Konfigurations-Tests.
+
 ## v1.46.0 – 08.12.2026
 - ELMI AiO 360 (Leon): Nullregelung des integrierten Speichers im Ladepunkt, Reiter „Energiemanagement“ (`ElmiStorageControlCard`). Speicher wird über `energy_storages.charge_point_id` mit der Station verknüpft (anlegen oder vorhandenen wählen).
 - Migration 0095 (wiederholbar, nur zusätzliche Spalten an `energy_storages`): Referenzzähler, Zeitmodus/Zeitfenster, Puffer, Mindest-Ladestand, Heartbeat-Schalter/-Eingang/-Status, Registerzuordnung, letzter Regelzustand. Neue Betriebsart `control_mode = 'zero_grid'`; bestehende Speicher unverändert.

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Modbus-Wallbox: System und Anschlüsse (08.12., Leon)
+- [ ] AC/DC-Auswahl und 1, 2 oder mehr physische Anschlüsse beim Anlegen speichern und verknüpfen.
+- [ ] Host-IP eindeutig erklären: direktes Gateway → Ladestation; Loxone → separate Miniserver-Anbindung.
+- [ ] Tests, Handbuch vier Sprachen und Versionshinweise aktualisieren.
+
 ## ELMI AiO 360: Nullregelung über Miniserver (08.12., Leon)
 - [x] v1.46.0: Bereich „Integrierter Speicher – Nullregelung“ im Ladepunkt (Energiemanagement): Referenzzähler, Leistungsgrenzen, Zeitfenster, Heartbeat-Schalter, Registertabelle mit Sollwert von Hand. Migration 0095, Regelung im 3-Minuten-Lauf, Handbuch vier Sprachen.
 - [ ] Wartet auf Nutzer: im Miniserver virtuelle Eingänge „Sollwert kW“ und „Heartbeat-Freigabe“ anlegen und deren UUIDs eintragen; Test an der echten Station steht aus (Miniserver muss für AICONO erreichbar sein).

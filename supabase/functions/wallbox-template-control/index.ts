@@ -2,6 +2,7 @@
 // - Templates: Super-Admin only (write), all authenticated (read)
 // - Instances: Tenant-Admin with gateway.manage permission
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { validateWallboxConfiguration } from "./configuration.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -211,6 +212,9 @@ Deno.serve(async (req) => {
           return json(400, { error: "template_id, gateway_id, modbus_host required" });
         }
 
+        if (!validateWallboxConfiguration(body)) {
+          return json(400, { error: "charging_type must be AC or DC; connector_count must be a positive integer" });
+        }
         if (!tenantId) return json(400, { error: "Tenant required" });
         if (!(await ownsRow("gateway_devices", body.gateway_id)) ||
             !(await ownsRow("charge_points", body.charge_point_id)) ||
@@ -225,6 +229,16 @@ Deno.serve(async (req) => {
           .eq("id", body.template_id)
           .single();
         if (tplErr) throw tplErr;
+
+        if (body.charge_point_id && (body.charging_type !== undefined || body.connector_count !== undefined)) {
+          const { data: existing, error: existingError } = await admin.from("charge_points")
+            .select("charging_type,connector_count").eq("id", body.charge_point_id).eq("tenant_id", tenantId).single();
+          if (existingError) throw existingError;
+          if ((body.charging_type !== undefined && existing.charging_type !== body.charging_type) ||
+              (body.connector_count !== undefined && existing.connector_count !== body.connector_count)) {
+            return json(409, { error: "Selections must match the linked charge point" });
+          }
+        }
 
         // Create charge_point if not provided
         let chargePointFk = body.charge_point_id ?? null;
@@ -241,6 +255,8 @@ Deno.serve(async (req) => {
               vendor: tpl.vendor,
               model: tpl.model,
               auth_required: false,
+              charging_type: body.charging_type ?? null,
+              connector_count: body.connector_count ?? 1,
             })
             .select("id")
             .single();
@@ -267,7 +283,7 @@ Deno.serve(async (req) => {
           .single();
         if (instErr) throw instErr;
 
-        await enqueueGatewayCommand(admin, body.gateway_id, tenantId!, "provision_wallbox", {
+        await enqueueGatewayCommand(admin, body.gateway_id, tenantId, "provision_wallbox", {
           instance_id: inst.id,
         });
 

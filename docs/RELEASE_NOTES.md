@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.47.0 – 08.12.2026
+- Modbus-Wallbox: AC-/DC-System sowie 1, 2 oder mehr Ladeanschlüsse beim Anlegen auswählen. Die Anschlüsse werden mit der neuen Station verknüpft.
+- Host-IP klar beschrieben: bei direktem Modbus die IP der Ladestation; Loxone nutzt die separate Miniserver-Anbindung.
+- Getrennte Live-Messwerte je Anschluss benötigen weiterhin passende Register und Gateway-Unterstützung.
+
 ## v1.46.0 – 08.12.2026
 - ELMI AiO 360: Nullregelung des integrierten Speichers direkt im Ladepunkt unter „Energiemanagement“. Der Speicher lädt bei Einspeisung und entlädt bei Netzbezug, damit der Hausanschluss bei etwa 0 kW liegt.
 - Einstellbar: Gesamt-Hauszähler als Referenz, maximale Lade-/Entladeleistung, Sicherheitspuffer, Mindest-Ladestand und Zeitraum (ganztägig oder Zeitfenster, z. B. 22–08 Uhr).

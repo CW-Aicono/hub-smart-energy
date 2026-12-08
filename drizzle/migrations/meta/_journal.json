@@ -673,6 +673,13 @@
       "when": 1796724462410,
       "tag": "0095_elmi_zero_grid_control",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796725659332,
+      "tag": "0096_modbus_wallbox_charging_type",
+      "breakpoints": true
     }
   ]
 }

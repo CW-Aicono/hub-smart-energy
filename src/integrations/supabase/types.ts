@@ -1764,6 +1764,7 @@ export type Database = {
           certificate_type: string | null
           charger_model_id: string | null
           charger_variant: string | null
+          charging_type: string | null
           cheap_charging_schedule: Json | null
           connection_protocol: string
           connector_count: number
@@ -1815,6 +1816,7 @@ export type Database = {
           certificate_type?: string | null
           charger_model_id?: string | null
           charger_variant?: string | null
+          charging_type?: string | null
           cheap_charging_schedule?: Json | null
           connection_protocol?: string
           connector_count?: number
@@ -1865,6 +1867,7 @@ export type Database = {
           certificate_type?: string | null
           charger_model_id?: string | null
           charger_variant?: string | null
+          charging_type?: string | null
           cheap_charging_schedule?: Json | null
           connection_protocol?: string
           connector_count?: number

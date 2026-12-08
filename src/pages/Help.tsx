@@ -102,6 +102,7 @@ const Help = () => {
   ];
 
   const changelog = [
+    { version: "1.47.0", date: "2026-12-08", changes: [{ type: "feature", textKey: "help.changelog1470Feature1" }] },
     { version: "1.46.0", date: "2026-12-08", changes: [{ type: "feature", textKey: "help.changelog1460Feature1" }] },
     { version: "1.45.6", date: "2026-12-07", changes: [{ type: "fix", textKey: "manual.ocppStop1456" }] },
     { version: "1.45.5", date: "2026-11-27", changes: [{ type: "fix", textKey: "manual.catalogAccess1455" }] },

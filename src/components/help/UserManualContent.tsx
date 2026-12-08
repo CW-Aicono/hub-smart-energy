@@ -585,6 +585,13 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
           </section>
 
           <section>
+            <h4 className="font-semibold mb-2">{T("manual.ev.modbusTitle")}</h4>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.ev.modbusSetup")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("modbusW.hostHint")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("modbusW.loxoneHint")}</p>
+          </section>
+
+          <section>
             <h4 className="font-semibold mb-2">{T("manual.ev.detailTitle")}</h4>
             <p className="text-sm text-muted-foreground mb-2">{T("manual.ev.detailText")}</p>
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-4">
