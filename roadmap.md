@@ -1,9 +1,10 @@
 # Roadmap
 
 ## Modbus-Wallbox: System und Anschlüsse (08.12., Leon)
-- [ ] AC/DC-Auswahl und 1, 2 oder mehr physische Anschlüsse beim Anlegen speichern und verknüpfen.
-- [ ] Host-IP eindeutig erklären: direktes Gateway → Ladestation; Loxone → separate Miniserver-Anbindung.
-- [ ] Tests, Handbuch vier Sprachen und Versionshinweise aktualisieren.
+- [x] v1.47.0: AC/DC-Auswahl und 1, 2 oder mehr physische Anschlüsse beim Anlegen speichern und verknüpfen; Migration 0096, bestehende Stationen unverändert.
+- [x] Host-IP eindeutig erklärt: direktes Gateway → Ladestation; Loxone → separate Miniserver-Anbindung.
+- [x] 16 Tests bestanden, einschließlich SQL-Speicherung und Connector-Verknüpfung; Handbuch vier Sprachen und Versionshinweise aktualisiert. Angemeldete Anzeige mit DC und 3 Anschlüssen auf Desktop/Mobil geprüft.
+- [ ] Extern: Live-Deploy (0096 vor der Backend-Funktion) und echter Speichervorgang mit Gateway; Testzugang nicht freigegeben, keine echte Station angelegt.
 
 ## ELMI AiO 360: Nullregelung über Miniserver (08.12., Leon)
 - [x] v1.46.0: Bereich „Integrierter Speicher – Nullregelung“ im Ladepunkt (Energiemanagement): Referenzzähler, Leistungsgrenzen, Zeitfenster, Heartbeat-Schalter, Registertabelle mit Sollwert von Hand. Migration 0095, Regelung im 3-Minuten-Lauf, Handbuch vier Sprachen.

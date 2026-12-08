@@ -189,7 +189,7 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
             <Input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder={t("modbusW.labelPlaceholder")} />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label htmlFor="modbus-system">{t("modbusW.system")} *</Label>
               <Select value={form.charging_type} onValueChange={(v) => {
