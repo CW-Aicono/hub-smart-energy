@@ -21,7 +21,7 @@ export function useLoxoneChargePointLive(chargePoints: LoxoneChargePointRef[]): 
   const ids = Array.from(new Set(loxone.map((cp) => cp.loxone_integration_id).filter(Boolean) as string[])).sort();
   const key = ids.join(",");
 
-  const { data, dataUpdatedAt } = useQuery({
+  const { data, dataUpdatedAt, isPending } = useQuery({
     queryKey: ["loxone-charge-point-snapshots", tenant?.id, key],
     enabled: ids.length > 0 && !!tenant?.id,
     staleTime: 10_000,
@@ -42,6 +42,11 @@ export function useLoxoneChargePointLive(chargePoints: LoxoneChargePointRef[]): 
     const byIntegration = new Map((data ?? []).map((row: any) => [row.location_integration_id, row]));
     const map = new Map<string, LoxoneChargePointLive>();
     for (const cp of loxone) {
+      // Solange der Miniserver-Stand noch lädt, nichts behaupten (weder „offline“ noch der alte OCPP-Zustand).
+      if (isPending && ids.length > 0) {
+        map.set(cp.id, { status: "unknown", online: false, powerKw: null, energyKwh: null, updatedAt: null });
+        continue;
+      }
       const snap: any = cp.loxone_integration_id ? byIntegration.get(cp.loxone_integration_id) : null;
       map.set(cp.id, resolveLoxoneChargePointLive({
         bindings: cp.loxone_bindings as any,
@@ -51,5 +56,5 @@ export function useLoxoneChargePointLive(chargePoints: LoxoneChargePointRef[]): 
     }
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, dataUpdatedAt, refs]);
+  }, [data, dataUpdatedAt, isPending, refs]);
 }
