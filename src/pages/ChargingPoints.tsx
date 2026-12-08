@@ -787,6 +787,9 @@ const ChargingPoints = () => {
                                     {lx.powerKw !== null && (
                                       <span className="ml-2 text-xs font-medium">{fmtKw(lx.powerKw)}</span>
                                     )}
+                                    {lx.powerKw === null && lx.gridKw !== null && (
+                                      <span className="ml-2 text-xs text-muted-foreground">{t("lxCp.gridShort" as any)} {fmtKw(lx.gridKw)}</span>
+                                    )}
                                     <span className="ml-2 text-xs text-muted-foreground">Loxone</span>
                                   </>
                                 ) : (

@@ -1,5 +1,9 @@
 # Roadmap
 
+## Loxone-Station: Online per Heartbeat-Rückmeldung, „Lädt“ nur mit Fahrzeug (08.12., Leon)
+- [x] v1.50.0: Netzleistung statt Ladeleistung bei Stationen mit Speicher; „Lädt“ nur laut Fahrzeugstatus bzw. Leistung ins Fahrzeug; „Online“ nur mit passender Heartbeat-Rückmeldung (Zählerwert).
+- [ ] Wartet auf Nutzer: in Loxone Fahrzeug-/Ladestatus und Ladeleistung je Ladepunkt aus der ELMI-Registerliste einpflegen und zuordnen; Heartbeat-Eingang analog anlegen, Signal „Zählerwert“ wählen, Rückmeldung zuordnen.
+
 ## ELMI: Sollwert-Umrechnung, Heartbeat-Takt, „all“-Fix (08.12., Leon)
 - [x] v1.49.0: AICONO rechnet kW × Faktor (ELMI 10000); Heartbeat alle 10 s als Impuls/Zähler aus AICONO; keine „all“-Abfrage mehr an Texteingänge und Heartbeat-Eingang. Migration 0098.
 - [ ] Wartet auf Nutzer: Heartbeat-Eingang im Miniserver als digitalen (Impuls) oder analogen (Zähler) virtuellen Eingang anlegen – aktuell ist er ein Texteingang; danach Test mit echter ELMI.

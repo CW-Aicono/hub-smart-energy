@@ -163,6 +163,28 @@ export const HEARTBEAT_INTERVAL_MS = 10_000;
  */
 export function heartbeatCommand(mode: string | null | undefined, nowMs: number): string | null {
   if (mode === "enable") return null;
-  if (mode === "counter") return String((Math.floor(nowMs / HEARTBEAT_INTERVAL_MS) % 9999) + 1);
+  if (mode === "counter") return String(heartbeatCounter(nowMs));
   return "pulse";
+}
+
+/** Zählerwert 1…9999 des Heartbeats zum Zeitpunkt nowMs (ändert sich alle 10 s). */
+export function heartbeatCounter(nowMs: number): number {
+  return (Math.floor(nowMs / HEARTBEAT_INTERVAL_MS) % 9999) + 1;
+}
+
+/** Wie alt eine Heartbeat-Rückmeldung höchstens sein darf (Lesezyklus des Miniservers eingerechnet). */
+export const HEARTBEAT_ACK_MAX_AGE_MS = 60_000;
+
+/**
+ * Prüft, ob die von der Station zurückgemeldete Zahl ein Zählerwert ist, den AICONO
+ * in den letzten 60 s vor dem Ablesezeitpunkt gesendet hat. Nur dann kommt der
+ * Heartbeat wirklich in den gesendeten Abständen bei der Station an.
+ */
+export function isHeartbeatAckFresh(ackValue: unknown, readAtMs: number): boolean {
+  const v = typeof ackValue === "number" ? ackValue : Number(String(ackValue ?? "").replace(",", "."));
+  if (!Number.isFinite(v) || !Number.isInteger(v) || !Number.isFinite(readAtMs)) return false;
+  for (let age = 0; age <= HEARTBEAT_ACK_MAX_AGE_MS; age += HEARTBEAT_INTERVAL_MS) {
+    if (heartbeatCounter(readAtMs - age) === v) return true;
+  }
+  return false;
 }

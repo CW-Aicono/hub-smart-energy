@@ -4,12 +4,19 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { useLoxoneSensors } from "@/hooks/useLoxoneSensors";
 import { isEnergyUnit, isPowerUnit } from "@/lib/loxoneChargePoint";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export interface LoxoneSourceValue {
   integrationId: string;
   powerSensorId: string;
   energySensorId: string;
+  powerKind?: string;
+  vehiclePowerSensorId?: string;
+  vehicleStatusSensorId?: string;
+  chargingValues?: string;
+  connectedValues?: string;
+  heartbeatAckSensorId?: string;
 }
 
 interface Props {
@@ -19,12 +26,14 @@ interface Props {
   value: LoxoneSourceValue;
   onChange: (value: LoxoneSourceValue, integrationLocationId?: string) => void;
   disabled?: boolean;
+  /** Zusätzliche Zuordnungen (Fahrzeug, Heartbeat) anzeigen – in der Detailansicht der Station. */
+  extended?: boolean;
 }
 
 const AUTO = "__auto__";
 
 /** Auswahl von Miniserver und Sensoren für Ladeleistung und Zählerstand. */
-export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled }: Props) {
+export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled, extended }: Props) {
   const { t: tr } = useTranslation();
   const t = (k: string) => tr(k as any);
 
@@ -100,6 +109,65 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
               </SelectContent>
             </Select>
           </div>
+          {extended && (
+            <>
+              <div>
+                <Label>{t("lxCp.powerKind")}</Label>
+                <Select value={value.powerKind === "grid" ? "grid" : "charging"} disabled={disabled} onValueChange={(v) => onChange({ ...value, powerKind: v })}>
+                  <SelectTrigger aria-label={t("lxCp.powerKind")}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="charging">{t("lxCp.kindCharging")}</SelectItem>
+                    <SelectItem value="grid">{t("lxCp.kindGrid")}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">{t("lxCp.kindHint")}</p>
+              </div>
+              <div>
+                <Label>{t("lxCp.vehiclePower")}</Label>
+                <Select value={value.vehiclePowerSensorId || AUTO} disabled={disabled} onValueChange={(id) => onChange({ ...value, vehiclePowerSensorId: id === AUTO ? "" : id })}>
+                  <SelectTrigger aria-label={t("lxCp.vehiclePower")}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={AUTO}>{t("lxCp.notAssigned")}</SelectItem>
+                    {powerSensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>{t("lxCp.vehicleStatus")}</Label>
+                <Select value={value.vehicleStatusSensorId || AUTO} disabled={disabled} onValueChange={(id) => onChange({ ...value, vehicleStatusSensorId: id === AUTO ? "" : id })}>
+                  <SelectTrigger aria-label={t("lxCp.vehicleStatus")}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={AUTO}>{t("lxCp.notAssigned")}</SelectItem>
+                    {sensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">{t("lxCp.vehicleStatusHint")}</p>
+              </div>
+              {value.vehicleStatusSensorId && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="lx-charging-values">{t("lxCp.chargingValues")}</Label>
+                    <Input id="lx-charging-values" value={value.chargingValues ?? ""} placeholder="3" disabled={disabled} onChange={(e) => onChange({ ...value, chargingValues: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label htmlFor="lx-connected-values">{t("lxCp.connectedValues")}</Label>
+                    <Input id="lx-connected-values" value={value.connectedValues ?? ""} placeholder="2,4" disabled={disabled} onChange={(e) => onChange({ ...value, connectedValues: e.target.value })} />
+                  </div>
+                </div>
+              )}
+              <div>
+                <Label>{t("lxCp.heartbeatAck")}</Label>
+                <Select value={value.heartbeatAckSensorId || AUTO} disabled={disabled} onValueChange={(id) => onChange({ ...value, heartbeatAckSensorId: id === AUTO ? "" : id })}>
+                  <SelectTrigger aria-label={t("lxCp.heartbeatAck")}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={AUTO}>{t("lxCp.notAssigned")}</SelectItem>
+                    {sensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">{t("lxCp.heartbeatAckHint")}</p>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

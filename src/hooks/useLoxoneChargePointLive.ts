@@ -44,7 +44,7 @@ export function useLoxoneChargePointLive(chargePoints: LoxoneChargePointRef[]): 
     for (const cp of loxone) {
       // Solange der Miniserver-Stand noch lädt, nichts behaupten (weder „offline“ noch der alte OCPP-Zustand).
       if (isPending && ids.length > 0) {
-        map.set(cp.id, { status: "unknown", online: false, powerKw: null, energyKwh: null, updatedAt: null });
+        map.set(cp.id, { status: "unknown", online: false, powerKw: null, gridKw: null, energyKwh: null, updatedAt: null, heartbeatOk: null });
         continue;
       }
       const snap: any = cp.loxone_integration_id ? byIntegration.get(cp.loxone_integration_id) : null;

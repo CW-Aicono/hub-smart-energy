@@ -32,6 +32,10 @@ export function LoxoneLiveValues({ live }: { live: LoxoneChargePointLive | undef
       <div>
         <p className="text-sm text-muted-foreground">{t("lxCp.power")}</p>
         <p className="text-2xl font-bold">{num(live?.powerKw ?? null, 1)} kW</p>
+        {live?.gridKw != null && (
+          <p className="text-xs text-muted-foreground">{t("lxCp.gridPower")}: {num(live.gridKw, 1)} kW</p>
+        )}
+        {live?.heartbeatOk === false && <p className="text-xs text-destructive">{t("lxCp.heartbeatMissing")}</p>}
       </div>
       <div>
         <p className="text-sm text-muted-foreground">{t("lxCp.energy")}</p>
@@ -62,8 +66,15 @@ export default function LoxoneLiveSourceCard({ chargePoint: cp, live, canEdit }:
       integrationId: cp.loxone_integration_id ?? "",
       powerSensorId: cp.loxone_bindings?.power_sensor_id ?? "",
       energySensorId: cp.loxone_bindings?.energy_sensor_id ?? "",
+      powerKind: cp.loxone_bindings?.power_kind ?? "charging",
+      vehiclePowerSensorId: cp.loxone_bindings?.vehicle_power_sensor_id ?? "",
+      vehicleStatusSensorId: cp.loxone_bindings?.vehicle_status_sensor_id ?? "",
+      chargingValues: cp.loxone_bindings?.charging_values ?? "",
+      connectedValues: cp.loxone_bindings?.connected_values ?? "",
+      heartbeatAckSensorId: cp.loxone_bindings?.heartbeat_ack_sensor_id ?? "",
     });
-  }, [cp.id, cp.data_source, cp.loxone_integration_id, cp.loxone_bindings?.power_sensor_id, cp.loxone_bindings?.energy_sensor_id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cp.id, cp.data_source, cp.loxone_integration_id, JSON.stringify(cp.loxone_bindings ?? {})]);
 
   if (!canEdit && cp.data_source !== "loxone") return null;
 
@@ -79,6 +90,12 @@ export default function LoxoneLiveSourceCard({ chargePoint: cp, live, canEdit }:
       loxone_bindings: {
         ...(value.powerSensorId ? { power_sensor_id: value.powerSensorId } : {}),
         ...(value.energySensorId ? { energy_sensor_id: value.energySensorId } : {}),
+        ...(value.powerKind === "grid" ? { power_kind: "grid" } : {}),
+        ...(value.vehiclePowerSensorId ? { vehicle_power_sensor_id: value.vehiclePowerSensorId } : {}),
+        ...(value.vehicleStatusSensorId ? { vehicle_status_sensor_id: value.vehicleStatusSensorId } : {}),
+        ...(value.vehicleStatusSensorId && value.chargingValues?.trim() ? { charging_values: value.chargingValues.trim().slice(0, 100) } : {}),
+        ...(value.vehicleStatusSensorId && value.connectedValues?.trim() ? { connected_values: value.connectedValues.trim().slice(0, 100) } : {}),
+        ...(value.heartbeatAckSensorId ? { heartbeat_ack_sensor_id: value.heartbeatAckSensorId } : {}),
       },
     } as any).eq("id", cp.id).eq("tenant_id", cp.tenant_id);
     setBusy(false);
@@ -112,7 +129,7 @@ export default function LoxoneLiveSourceCard({ chargePoint: cp, live, canEdit }:
             </div>
             {source === "loxone" && (
               <>
-                <LoxoneSourceFields tenantId={cp.tenant_id} locationId={cp.location_id} value={value} onChange={(v) => setValue(v)} />
+                <LoxoneSourceFields tenantId={cp.tenant_id} locationId={cp.location_id} value={value} onChange={(v) => setValue(v)} extended />
                 <p className="text-xs text-muted-foreground">{t("lxCp.stationHint")}</p>
               </>
             )}

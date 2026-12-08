@@ -5,7 +5,12 @@ export function validateWallboxConfiguration(input: { charging_type?: unknown; c
       && Number.isSafeInteger(input.connector_count) && input.connector_count >= 1));
 }
 
-const BINDING_KEYS = ["power_sensor_id", "energy_sensor_id"];
+const BINDING_KEYS = [
+  "power_sensor_id", "energy_sensor_id",
+  // power_kind: "charging" (Sensor misst die Ladeleistung) oder "grid" (Netzleistung einer Station mit Speicher)
+  "power_kind", "vehicle_power_sensor_id", "vehicle_status_sensor_id",
+  "charging_values", "connected_values", "heartbeat_ack_sensor_id",
+];
 
 /** Miniserver sensor ids of a Loxone-connected station: only known keys, short strings or null. */
 export function validateLoxoneBindings(input: unknown): boolean {

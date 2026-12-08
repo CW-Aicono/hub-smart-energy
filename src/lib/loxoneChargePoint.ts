@@ -1,10 +1,25 @@
 import type { ChargePointStatusKey } from "./chargePointStatus";
+import { isHeartbeatAckFresh } from "../../supabase/functions/_shared/elmiAio";
 
 /** Zuordnung der Miniserver-Sensoren einer über Loxone angebundenen Ladestation. */
 export interface LoxoneBindings {
   power_sensor_id?: string | null;
   energy_sensor_id?: string | null;
+  /** "charging": der Leistungssensor misst die Ladeleistung. "grid": Netzleistung der Station (mit Speicher). */
+  power_kind?: string | null;
+  /** Leistung, die wirklich ins Fahrzeug geht. */
+  vehicle_power_sensor_id?: string | null;
+  /** Statuswert der Station: Fahrzeug angeschlossen / lädt. */
+  vehicle_status_sensor_id?: string | null;
+  /** Statuswerte für „lädt“ bzw. „Fahrzeug angeschlossen“, durch Komma getrennt. */
+  charging_values?: string | null;
+  connected_values?: string | null;
+  /** Rückmeldung des Heartbeats aus der Station. */
+  heartbeat_ack_sensor_id?: string | null;
 }
+
+export const DEFAULT_CHARGING_VALUES = "3";
+export const DEFAULT_CONNECTED_VALUES = "2,4";
 
 export interface LoxoneSensorValue {
   id: string;
@@ -18,8 +33,13 @@ export interface LoxoneSensorValue {
 export interface LoxoneChargePointLive {
   status: ChargePointStatusKey;
   online: boolean;
+  /** Ladeleistung ins Fahrzeug; null, wenn nur die Netzleistung bekannt ist. */
   powerKw: number | null;
+  /** Netzleistung der Station (Bezug inkl. Speicher und Standby), nur bei power_kind "grid". */
+  gridKw: number | null;
   energyKwh: number | null;
+  /** false = Heartbeat-Rückmeldung zugeordnet, kommt aber nicht passend zurück. */
+  heartbeatOk: boolean | null;
   updatedAt: string | null;
 }
 
@@ -59,7 +79,10 @@ export function sensorEnergyKwh(sensor: LoxoneSensorValue | undefined): number |
 
 /**
  * Live-Zustand einer Ladestation aus dem zuletzt gespeicherten Miniserver-Stand.
- * Ohne zugeordneten Leistungssensor: nicht eingerichtet. Ohne aktuellen Stand: offline.
+ * - Online: aktueller Stand; ist eine Heartbeat-Rückmeldung zugeordnet, zusätzlich nur,
+ *   wenn sie einen in den letzten 60 s gesendeten Zählerwert zeigt.
+ * - Lädt: laut Statuswert der Station, sonst laut Leistung ins Fahrzeug. Die Netzleistung
+ *   einer Station mit Speicher (Standby, Speicherladung) sagt nichts über ein Fahrzeug.
  */
 export function resolveLoxoneChargePointLive(input: {
   bindings: LoxoneBindings | null | undefined;
@@ -67,22 +90,49 @@ export function resolveLoxoneChargePointLive(input: {
   fetchedAt: string | null | undefined;
   now?: number;
 }): LoxoneChargePointLive {
+  const b = input.bindings ?? {};
   const updatedAt = input.fetchedAt ?? null;
-  const none = { online: false, powerKw: null, energyKwh: null, updatedAt };
-  const powerId = input.bindings?.power_sensor_id;
-  if (!powerId) return { ...none, status: "unconfigured" };
+  const none = { online: false, powerKw: null, gridKw: null, energyKwh: null, updatedAt, heartbeatOk: null };
+  const primaryId = b.power_sensor_id || b.vehicle_power_sensor_id || b.vehicle_status_sensor_id;
+  if (!primaryId) return { ...none, status: "unconfigured" };
 
-  const age = updatedAt ? (input.now ?? Date.now()) - Date.parse(updatedAt) : NaN;
+  const readAt = updatedAt ? Date.parse(updatedAt) : NaN;
+  const age = (input.now ?? Date.now()) - readAt;
   const sensors = input.sensors ?? [];
-  const power = sensors.find((s) => s.id === powerId);
-  if (!(age <= LOXONE_STALE_MS) || !power || String(power.status ?? "").toLowerCase() === "offline") {
+  const find = (id?: string | null) => (id ? sensors.find((s) => s.id === id) : undefined);
+  const primary = find(primaryId);
+  if (!(age <= LOXONE_STALE_MS) || !primary || String(primary.status ?? "").toLowerCase() === "offline") {
     return { ...none, status: "offline" };
   }
 
-  const powerKw = sensorPowerKw(power);
-  const energyId = input.bindings?.energy_sensor_id;
-  const energyKwh = sensorEnergyKwh(energyId ? sensors.find((s) => s.id === energyId) : power);
-  const status: ChargePointStatusKey =
-    powerKw === null ? "unknown" : powerKw >= LOXONE_CHARGING_MIN_KW ? "charging" : "available";
-  return { status, online: true, powerKw, energyKwh, updatedAt };
+  const heartbeatOk = b.heartbeat_ack_sensor_id
+    ? isHeartbeatAckFresh(find(b.heartbeat_ack_sensor_id)?.rawValue, readAt)
+    : null;
+  if (heartbeatOk === false) return { ...none, status: "offline", heartbeatOk };
+
+  const isGrid = b.power_kind === "grid";
+  const measured = sensorPowerKw(find(b.power_sensor_id));
+  const vehicleKw = b.vehicle_power_sensor_id ? sensorPowerKw(find(b.vehicle_power_sensor_id)) : null;
+  const powerKw = b.vehicle_power_sensor_id ? vehicleKw : isGrid ? null : measured;
+  const gridKw = isGrid ? measured : null;
+  const energyKwh = sensorEnergyKwh(find(b.energy_sensor_id) ?? find(b.power_sensor_id));
+
+  let status: ChargePointStatusKey;
+  const statusValue = b.vehicle_status_sensor_id ? toNumber(find(b.vehicle_status_sensor_id)?.rawValue) : null;
+  if (b.vehicle_status_sensor_id) {
+    status = statusValue === null ? "unknown"
+      : parseValues(b.charging_values, DEFAULT_CHARGING_VALUES).includes(statusValue) ? "charging"
+      : parseValues(b.connected_values, DEFAULT_CONNECTED_VALUES).includes(statusValue) ? "preparing"
+      : "available";
+  } else if (b.vehicle_power_sensor_id || !isGrid) {
+    status = powerKw === null ? "unknown" : powerKw >= LOXONE_CHARGING_MIN_KW ? "charging" : "available";
+  } else {
+    // Nur Netzleistung bekannt: ohne Fahrzeug-Wert wird kein Ladevorgang behauptet.
+    status = "available";
+  }
+  return { status, online: true, powerKw, gridKw, energyKwh, updatedAt, heartbeatOk };
+}
+
+function parseValues(text: string | null | undefined, fallback: string): number[] {
+  return String(text || fallback).split(/[;,\s]+/).map((v) => Number(v)).filter((n) => Number.isFinite(n));
 }

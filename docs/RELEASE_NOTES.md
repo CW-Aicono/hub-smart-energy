@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.50.0 – 08.12.2026
+- Ladestationen über Loxone: „Lädt“ erscheint nur noch, wenn wirklich ein Fahrzeug lädt (Fahrzeug-/Ladestatus oder Leistung ins Fahrzeug).
+- Stationen mit eigenem Speicher (z. B. ELMI AiO 360): Der Zählerwert wird als Netzleistung der Station angezeigt, nicht mehr als Ladeleistung. Standby und Speicherladung gelten nicht als Laden.
+- „Online“ kann an die Heartbeat-Rückmeldung der Station gebunden werden.
+
 ## v1.49.0 – 08.12.2026
 - ELMI AiO 360: Sollwerte werden weiterhin in kW eingegeben. AICONO rechnet sie vor dem Senden an den Miniserver selbst um (Einstellung „Umrechnung Sollwert“, ELMI: 10 kW → 100000).
 - Heartbeat: AICONO sendet den Lebenspuls jetzt alle 10 s selbst – wahlweise als Impuls, als Zählerwert oder wie bisher nur als Freigabe.
