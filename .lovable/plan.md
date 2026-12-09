@@ -34,20 +34,21 @@ Pro Standort (nichts fest vorgegeben):
 Pro Speicher:
 
 - **PV-Überschussladen des Akkus** ein/aus,
-- **Ladeleistung außerhalb des Zeitfensters** in kW (für Netzladen),
+- **Netzladen außerhalb des Zeitfensters:** wahlweise feste Ladeleistung in kW oder „maximal verfügbare Leistung des Hausanschlusses“,
 - Messstelle Hausanschluss = der bereits gewählte Referenzzähler.
 
 ### Betriebsarten außerhalb des Zeitfensters
 
 | Situation | Sollwert an 1200 |
 |---|---|
-| PV-Überschuss aktiviert und Einspeisung vorhanden | nur Überschuss: Einspeisung minus Puffer |
-| PV-Überschuss deaktiviert | eingestellte Ladeleistung aus dem Netz |
+| PV-Überschuss aktiviert, Einspeisung vorhanden | nur Überschuss: Einspeisung minus Puffer |
+| PV-Überschuss aktiviert, keine Einspeisung | 0 kW – kein Strom aus dem Netz |
+| PV-Überschuss deaktiviert | Netzladen mit fester Ladeleistung oder maximal verfügbarer Leistung, je nach Auswahl |
 | Fahrzeug angeschlossen und lädt | maximal verfügbare Netzleistung zur Station; Akku unterstützt, wird nicht geladen |
 | Akku voll (echter SOC) | 0 kW |
 | Kein frischer Wert der Messstelle oder der Grenze 1074 | 0 kW |
 
-Offen und per Rückfrage geklärt: Verhalten bei aktiviertem PV-Überschuss ohne Einspeisung sowie der Fahrzeugvorrang innerhalb des Nullregelungs-Zeitfensters.
+Noch offen: der Fahrzeugvorrang innerhalb des Nullregelungs-Zeitfensters.
 
 ### Verfügbare Leistung und Sicherungsschutz
 
@@ -56,7 +57,7 @@ Jeder Ladesollwert wird auf das Minimum folgender Werte begrenzt:
 1. **Hausanschluss:** Sicherungsleistung minus aktueller Bezug an der Messstelle ohne Speicheranteil minus Sicherheitsabstand,
 2. **Stations-Vorsicherung:** Sicherungsleistung minus Sicherheitsabstand,
 3. **Register 1074** (verfügbare Ladeleistung der ELMI),
-4. im Netzlade-Modus zusätzlich die eingestellte Ladeleistung.
+4. im Netzlade-Modus mit fester Vorgabe zusätzlich die eingestellte Ladeleistung.
 
 \[
 P_\text{max}=\min\big(P_\text{Haus}-P_\text{Bezug ohne Speicher}-P_\text{Abstand};\;P_\text{Station}-P_\text{Abstand};\;P_{1074}\big)
