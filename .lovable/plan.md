@@ -1,6 +1,6 @@
 # ELMI AiO 360 – Nullregelung, Laden außerhalb des Zeitfensters und Verlauf
 
-Der Plan umfasst drei Teile: (A) Laden des Akkus außerhalb des Nullregelungs-Zeitfensters mit Sicherungsschutz, (B) die dafür zwingende SOC-Korrektur, (C) eine nachvollziehbare Regel-Historie. Das Verhalten **innerhalb** des Nullregelungs-Zeitfensters bleibt unverändert.
+Der Plan umfasst drei Teile: (A) Laden des Akkus außerhalb des Nullregelungs-Zeitfensters mit Sicherungsschutz, (B) die dafür zwingende SOC-Korrektur, (C) eine nachvollziehbare Regel-Historie. Innerhalb des Nullregelungs-Zeitfensters ändert sich nur eines: Eine laufende Fahrzeugladung hat Vorrang.
 
 ## 1. Ist-Stand (geprüft am 09.12.2026)
 
@@ -48,7 +48,7 @@ Pro Speicher:
 | Akku voll (echter SOC) | 0 kW |
 | Kein frischer Wert der Messstelle oder der Grenze 1074 | 0 kW |
 
-Noch offen: der Fahrzeugvorrang innerhalb des Nullregelungs-Zeitfensters.
+**Fahrzeug hat immer Vorrang:** Sobald ein Auto lädt, gilt die Fahrzeugregel auch innerhalb des Nullregelungs-Zeitfensters; die Nullregelung pausiert so lange und setzt danach wieder ein.
 
 ### Verfügbare Leistung und Sicherungsschutz
 
@@ -112,7 +112,7 @@ Im Reiter **Energiemanagement** entsteht **„Regelverlauf“** mit Datumsfilter
 ## 6. Tests und Prüfung
 
 - Rechentests: beide Sicherungen einzeln begrenzend, steigender Hausverbrauch, fehlende Sicherungsangabe, fehlender Messwert, PV-Überschuss mit und ohne Einspeisung, Netzladen, Fahrzeugladung, voller Akku, alter SOC.
-- Unverändertes Verhalten innerhalb des Zeitfensters als eigener Test.
+- Unverändertes Verhalten innerhalb des Zeitfensters ohne Fahrzeug sowie Fahrzeugvorrang im Zeitfenster als eigene Tests.
 - Historie: Lauf- und Modusprotokolle, nicht störende Schreibfehler, 1078-Zuordnung, Tenant-Trennung, Aufbewahrung, CSV-Schutz.
 - Browserprüfung an deiner ELMI über mindestens einen Regelzyklus; Netzladen zuerst mit kleiner Ladeleistung.
 - Vor-Ort-Prüfung durch dich: Fahrzeug anstecken, Erkennung und Leistungsnachführung im Regelverlauf kontrollieren.
