@@ -38,8 +38,9 @@ Umsetzung:
 2. **Eine Quelle für ELMI:** Bei ELMI-Speichern kommt der SOC ausschließlich aus der Registerzuordnung 1004. Weder Datenannahme noch Miniserver-Synchronisation dürfen eine eingetragene SOC-Zuordnung überschreiben; die Ersatzsuche nach einem Speicher ohne Zähler entfällt. Mit Tests für beide Stellen.
 3. **Migration (idempotent):** nur für ELMI-Speicher, leitet die Zuordnung aus der Registertabelle ab (keine feste Sensor-ID) und leert gespeicherten SOC und Zeitstempel, damit die falschen 100 % nicht weitergelten.
 4. **Höchstalter 15 Minuten:** Ein fehlender oder älterer SOC gilt als unbekannt – dann kein Laden und kein Entladen aus der Automatik. Heute erlaubt ein fehlender SOC beides. Tests: fehlender SOC, 6 Minuten alter SOC (gültig), 16 Minuten alter SOC (unbekannt).
-5. Speicher anderer Hersteller behalten die automatische SOC-Erkennung, solange keine Zuordnung eingetragen ist.
-6. Handtests mit Entladen bleiben bis zur Prüfung dieser Korrektur ausgesetzt.
+5. **Andere Hersteller:** Die automatische SOC-Erkennung bleibt, solange keine Zuordnung eingetragen ist. Die Ersatzsuche „Speicher ohne Zähler“ greift nur noch, wenn am Standort **genau ein** Speicher steht; bei zwei oder mehr wird nichts zugeordnet. Mit Test.
+6. **Ein Schreibweg für den ELMI-SOC:** Die Miniserver-Synchronisation schreibt den Wert aus Register 1004 in den gespeicherten SOC und erneuert den Zeitstempel spätestens alle 5 Minuten, auch bei unverändertem Wert. Die Datenannahme der Gateways schreibt bei ELMI-Speichern keinen SOC mehr. Mit Test.
+7. Handtests mit Entladen bleiben bis zur Prüfung dieser Korrektur ausgesetzt.
 
 ## 3. Teil C – Regel-Historie
 
@@ -73,11 +74,12 @@ Im Reiter **Energiemanagement** entsteht **„Regelverlauf“** mit Datumsfilter
 - SOC: Tests aus Teil B, dazu voller Akku und Mindest-Ladestand; nach zwei Synchronisationsläufen zeigt die Zuordnung weiter auf 1004.
 - Historie: Lauf- und Modusprotokolle, nicht störende Schreibfehler, Resolver-Gleichheit, 1078-Zuordnung, Tenant-Trennung, Aufbewahrung, CSV-Schutz.
 - Browserprüfung an deiner ELMI über mindestens einen Regelzyklus: echter SOC (ca. 60 %) wird verwendet, Verlauf füllt sich.
+- SOC-Zeitstempel mindestens eine Stunde beobachten: Er darf nie älter als 15 Minuten werden, sonst pausiert die Automatik zeitweise.
 - Handtests mit Entladen erst nach bestandener SOC-Prüfung.
 
 ## 6. Dokumentation und Auslieferung
 
-Handbuch und Versionshistorie in vier Sprachen, CHANGELOG, RELEASE_NOTES, nächste MINOR-Version, Roadmap-Datei und Roadmap-Board (Teil A als „Wartet auf Nutzer“). Der separate Live-Deploy bleibt ausstehend; dort muss die Datenbankänderung zuerst laufen.
+Handbuch und Versionshistorie in vier Sprachen, CHANGELOG, RELEASE_NOTES, nächste MINOR-Version, Roadmap-Datei und Roadmap-Board (Teil A als „Wartet auf Nutzer“). Die geprüfte ELMI liegt in der Staging-Datenbank; dort wirkt die Korrektur sofort. Der separate Live-Deploy bleibt ausstehend; dort muss die Datenbankänderung zuerst laufen.
 
 ## 7. Zurückgestellt: Teil A – Laden außerhalb des Zeitfensters
 
