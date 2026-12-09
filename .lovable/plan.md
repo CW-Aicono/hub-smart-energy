@@ -70,11 +70,13 @@ Gibt es keinen verwertbaren Wert, wird sofort **0 kW** gesendet und der Status l
 
 ## 4. Berechnung des Sollwerts
 
-Zuerst wird herausgerechnet, wie hoch Bezug oder Einspeisung **ohne den bereits laufenden Speicher** wären:
+Zuerst wird aus dem letzten **Sollwert** geschätzt, wie hoch Bezug oder Einspeisung **ohne den Speicher** wären. Die tatsächliche Speicherleistung aus Register 1024 wird dafür derzeit nicht verwendet:
 
 \[
 P_\text{ohne Speicher} = P_\text{Referenzzähler} - P_\text{letzter Sollwert}
 \]
+
+**Restrisiko Netzentladung:** Weicht die echte Speicherleistung vom letzten Sollwert ab, kann die Schätzung falsch sein. Beispiel: letzter Sollwert −8 kW, tatsächlich 0 kW, Referenzzähler 10 kW. Die Rechnung nimmt 18 kW Grundbezug an und setzt mit 2 kW Puffer −16 kW; real wären etwa 6 kW Einspeisung möglich. Deshalb ist „Netzentladung gesperrt“ nur als Regelungsziel, nicht als garantierte physische Schutzfunktion zu verstehen.
 
 Mit deinen aktuellen Einstellungen gilt anschließend:
 
@@ -118,6 +120,8 @@ Der tatsächliche Wert kann zwischen Zählerablesung und Anzeige bereits wieder 
 | Kein aktueller Referenzwert | 0 kW, Status „Kein aktueller Wert vom Referenzzähler“ |
 | SOC mindestens 100 % | kein automatisches Laden |
 | SOC höchstens 10 % | kein automatisches Entladen |
+| SOC alt | Das Alter (`soc_updated_at`) wird derzeit nicht geprüft; selbst ein beliebig alter Wert wird verwendet |
+| Register 1052 meldet offline | Sollwerte werden trotzdem weiter gesendet; die Regelung pausiert nur beim AICONO-Heartbeat-Schalter |
 | Register 1074 fehlt, ist offline oder älter als 5 Minuten | automatisches Laden wird auf 0 kW begrenzt |
 | Register 1076 fehlt, ist offline oder älter als 5 Minuten | automatisches Entladen wird auf 0 kW begrenzt |
 | Miniserver oder Sollwert-Eingang fehlt | kein Sollwertversand, Status „Miniserver-Eingang fehlt“ |
@@ -133,7 +137,8 @@ Die Auswertung erfolgt in deutscher Ortszeit. Bei **22:00–08:00 Uhr** ist 22:0
 
 - AICONO sendet im Zählermodus **18 Werte im 10-Sekunden-Abstand**, damit der Zeitraum bis zum nächsten 3-Minuten-Lauf abgedeckt ist.
 - Die ELMI erwartet eine Änderung mindestens alle **30 Sekunden**.
-- Register 1052 muss einen Zählerwert zurückmelden, der innerhalb der letzten **60 Sekunden** gesendet wurde; 0 gilt als offline.
+- Register 1052 muss für die Online-Anzeige einen Zählerwert zurückmelden, der innerhalb der letzten **60 Sekunden** gesendet wurde; 0 gilt als offline.
+- **Diese Rückmeldung pausiert die Nullregelung derzeit nicht.** Der Regler berücksichtigt nur, ob der Heartbeat in AICONO eingeschaltet ist.
 - Beim Ausschalten wird der Heartbeat-Eingang sofort und nach weiteren 3 Sekunden erneut auf 0 gesetzt.
 - Ein kurzzeitiger Verbindungsfehler wird nach **500 ms** wiederholt.
 - Eine sichtbare Heartbeat-Warnung entsteht erst nach **zwei aufeinanderfolgenden fehlgeschlagenen Takten**; ein erfolgreicher Takt setzt die Fehlerzählung zurück.
