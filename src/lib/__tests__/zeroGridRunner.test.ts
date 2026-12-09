@@ -20,9 +20,14 @@ const storage = {
   heartbeat_enabled: true, heartbeat_control_uuid: "test-heartbeat", heartbeat_mode: "counter",
 };
 function adminFixture() {
-  const update = vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ error: null }) }));
+  // update(...).eq(...) und die Laufsperre update(...).eq(...).or(...).select(...) liefern beide ein Ergebnis.
+  const update = vi.fn(() => {
+    const chain: any = { eq: vi.fn(() => chain), or: vi.fn(() => chain), select: vi.fn(() => chain), maybeSingle: vi.fn(() => chain),
+      then: (resolve: (v: unknown) => unknown) => Promise.resolve({ data: [{ id: storage.id }], error: null }).then(resolve) };
+    return chain;
+  });
   const q = {
-    select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     then: (resolve: (v: unknown) => unknown) => Promise.resolve({ data: [storage], error: null }).then(resolve),
     update,
   };

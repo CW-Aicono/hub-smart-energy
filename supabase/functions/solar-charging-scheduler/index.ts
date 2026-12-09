@@ -1,3 +1,4 @@
+import { isOcppControlled } from "../_shared/chargePointControl.ts";
 import { fetchStoragePowerLimits, storageSetpointFactor } from "../_shared/elmiRegisterSettings.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -302,10 +303,11 @@ async function dispatchPvSurplus(
   // Load CP metadata for capability + connection state
   const { data: cps } = await admin
     .from("charge_points")
-    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw")
+    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source")
     .in("id", cpIds);
 
-  for (const cp of cps ?? []) {
+  // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
+  for (const cp of (cps ?? []).filter(isOcppControlled)) {
     const targetW = perCp.get(cp.id) ?? null;
     const targetAmps = targetW && targetW > 0 ? kwToAmps(targetW / 1000) : null;
 

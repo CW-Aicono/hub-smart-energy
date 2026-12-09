@@ -1,3 +1,4 @@
+import { triggerFastEmsRuns } from "../_shared/storageEmsTrigger.ts";
 import { isInternalCaller } from "../_shared/internalAuth.ts";
 import { socSyncPlans } from "../_shared/storageSoc.ts";
 import { saveLoxoneChargePointOnline } from "../_shared/loxoneChargePointOnline.ts";
@@ -384,6 +385,12 @@ async function writeSensorSnapshot(
       await saveLoxoneChargePointOnline(supabase, locationIntegrationId, payload.sensors ?? [], row.fetched_at as string);
     } catch (e) {
       console.warn("[snapshot] charge point online state failed:", e instanceof Error ? e.message : e);
+    }
+    // Schnelle Reaktion des Energiemanagements (Fahrzeug steckt an, Hausanschluss über der Grenze) – im Hintergrund.
+    if ((payload.status ?? "fresh") === "fresh") {
+      const fast = triggerFastEmsRuns(supabase, locationIntegrationId, payload.sensors ?? []);
+      // deno-lint-ignore no-explicit-any
+      (globalThis as any).EdgeRuntime?.waitUntil?.(fast);
     }
     // Sensor-Verlauf: Rohwerte in sensor_readings_raw persistieren
     const { persistSensorHistory } = await import("../_shared/sensorHistory.ts");

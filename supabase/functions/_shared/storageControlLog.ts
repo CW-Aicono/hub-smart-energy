@@ -6,8 +6,10 @@ import type { MeterPowerReading } from "./meterPower.ts";
  * Geschrieben wird erst nach dem Sollwertversand; ein Fehler hier darf weder
  * den Sollwert noch den Heartbeat beeinflussen – deshalb wirft nichts in dieser Datei.
  */
-export type ControlLogEvent = "run" | "mode_auto" | "mode_manual" | "manual_setpoint";
-export type LimitingFactor = "charge_limit" | "discharge_limit" | "soc_full" | "soc_min" | "soc_unknown" | "min_power" | "grid_export_guard" | "import_guard";
+/** fast = Sofort-Regellauf nach Fahrzeugwechsel oder Grenzüberschreitung. */
+export type ControlLogEvent = "run" | "fast" | "mode_auto" | "mode_manual" | "manual_setpoint";
+export type LimitingFactor = "charge_limit" | "discharge_limit" | "soc_full" | "soc_min" | "soc_unknown" | "min_power" | "grid_export_guard" | "import_guard"
+  | "house_fuse" | "station_limit" | "target_soc";
 export type AckState = "confirmed" | "deviating";
 
 /** Rückmeldung 1078 gilt frühestens nach 30 s und höchstens 10 min nach dem Senden als Antwort. */
@@ -86,17 +88,28 @@ export function diagnosticsFromSensors(
 
 const NO_DIAGNOSTICS: StorageDiagnostics = { fetchedAt: null, inverterKw: null, inverterSource: null, heartbeatAck: null, setpointAckRaw: null };
 
-export async function fetchStorageDiagnostics(admin: Admin, s: ControlLogStorage): Promise<StorageDiagnostics> {
+/** Letzter Miniserver-Snapshot des Speichers; wirft nie. */
+export async function fetchStorageSnapshot(admin: Admin, s: ControlLogStorage): Promise<{ sensors: LoxoneSensorValue[]; fetchedAt: string | null }> {
   try {
-    if (!s.tenant_id || !s.setpoint_integration_id) return NO_DIAGNOSTICS;
+    if (!s.tenant_id || !s.setpoint_integration_id) return { sensors: [], fetchedAt: null };
     const { data } = await admin.from("gateway_sensor_snapshots")
       .select("sensors, fetched_at")
       .eq("tenant_id", s.tenant_id)
       .eq("location_integration_id", s.setpoint_integration_id)
       .eq("source", "loxone-api")
       .maybeSingle();
-    if (!Array.isArray(data?.sensors)) return NO_DIAGNOSTICS;
-    return diagnosticsFromSensors(s.register_bindings, data.sensors, data.fetched_at ?? null);
+    return { sensors: Array.isArray(data?.sensors) ? data.sensors : [], fetchedAt: data?.fetched_at ?? null };
+  } catch (e) {
+    console.warn("[storage-control-log] snapshot:", (e as Error).message);
+    return { sensors: [], fetchedAt: null };
+  }
+}
+
+export async function fetchStorageDiagnostics(admin: Admin, s: ControlLogStorage): Promise<StorageDiagnostics> {
+  try {
+    const snap = await fetchStorageSnapshot(admin, s);
+    if (!snap.fetchedAt && snap.sensors.length === 0) return NO_DIAGNOSTICS;
+    return diagnosticsFromSensors(s.register_bindings, snap.sensors, snap.fetchedAt);
   } catch (e) {
     console.warn("[storage-control-log] diagnostics:", (e as Error).message);
     return NO_DIAGNOSTICS;
@@ -147,7 +160,14 @@ export interface ControlLogEntry {
   prevSetpointKw: number | null;
   setpointKw: number | null;
   sentRaw: number | null;
-  limiting?: LimitingFactor | null;
+  limiting?: LimitingFactor | string | null;
+  /** Betriebsart des gemeinsamen Reglers (vehicle_priority, zero_grid, charge_plan, pv_surplus, idle). */
+  mode?: string | null;
+  vehicleCharging?: boolean | null;
+  /** Netzleistung der Station aus 1070/1072 (Diagnose). */
+  stationGridKw?: number | null;
+  /** Maximal verfügbare Netzleistung nach Hausanschluss und Stations-Obergrenze. */
+  capKw?: number | null;
   maxChargeKw?: number | null;
   maxDischargeKw?: number | null;
   /** Der in der Regelung verwendete Ladestand; null = unbekannt. */
@@ -185,6 +205,10 @@ export function controlLogRow(s: ControlLogStorage, e: ControlLogEntry, now: Dat
     heartbeat_ack: e.diagnostics?.heartbeatAck ?? null,
     diagnostics_at: e.diagnostics?.fetchedAt ?? null,
     send_error: e.sendError ?? null,
+    mode: e.mode ?? null,
+    vehicle_charging: e.vehicleCharging ?? null,
+    station_grid_kw: e.stationGridKw ?? null,
+    cap_kw: e.capKw ?? null,
   };
 }
 

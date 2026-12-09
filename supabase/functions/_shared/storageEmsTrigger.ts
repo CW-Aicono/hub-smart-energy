@@ -1,0 +1,39 @@
+import { resolveMeterPower } from "./meterPower.ts";
+import { availableGridKw, needsFastRun, vehicleChargingFromSensors } from "./storageEms.ts";
+import type { LoxoneSensorValue } from "./loxoneChargePointLive.ts";
+import { fetchHouseFuseA, runZeroGridStorages } from "./zeroGrid.ts";
+
+/**
+ * Schnelle Reaktion: nach jeder Messwert-Lieferung des Miniservers prüfen, ob ein Anschluss
+ * auf „lädt“ gewechselt hat (oder zurück) oder der Hausanschluss über der Grenze liegt.
+ * Dann sofort ein Regellauf für diesen Speicher – derselbe Regler, dieselbe Sperre. Wirft nie.
+ */
+// deno-lint-ignore no-explicit-any
+export async function triggerFastEmsRuns(admin: any, locationIntegrationId: string, sensors: LoxoneSensorValue[], now = new Date()): Promise<void> {
+  try {
+    const { data: storages } = await admin.from("energy_storages")
+      .select("id, tenant_id, location_id, charge_point_id, register_bindings, last_setpoint_kw, zero_ref_meter_id, station_limit_a, ems_margin_kw, ems_vehicle_charging")
+      .eq("setpoint_integration_id", locationIntegrationId)
+      .eq("control_mode", "zero_grid")
+      .eq("status", "active");
+    for (const s of storages ?? []) {
+      const vehicleCharging = vehicleChargingFromSensors(s.register_bindings, sensors);
+      const lastSetpointKw = Number(s.last_setpoint_kw ?? 0);
+      let cap = null;
+      // Grenzprüfung nur, wenn gerade Netzleistung zur Station fließt.
+      if (lastSetpointKw > 0 && s.station_limit_a && s.zero_ref_meter_id) {
+        const houseFuseA = await fetchHouseFuseA(admin, s);
+        const reference = houseFuseA ? await resolveMeterPower(admin, s.zero_ref_meter_id) : null;
+        if (reference && reference.kw !== null) {
+          cap = availableGridKw({ houseFuseA, stationLimitA: Number(s.station_limit_a), marginKw: Number(s.ems_margin_kw ?? 2), gridKw: reference.kw, currentSetpointKw: lastSetpointKw });
+        }
+      }
+      const reason = needsFastRun({ vehicleCharging, storedVehicleCharging: s.ems_vehicle_charging, lastSetpointKw, cap });
+      if (!reason) continue;
+      console.log(`[ems-fast] storage ${s.id}: ${reason}`);
+      await runZeroGridStorages(admin, now, { storageId: s.id, event: "fast" });
+    }
+  } catch (e) {
+    console.warn("[ems-fast]", (e as Error).message);
+  }
+}

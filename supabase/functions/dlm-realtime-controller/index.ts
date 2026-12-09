@@ -1,3 +1,4 @@
+import { isOcppControlled } from "../_shared/chargePointControl.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 // K6 — Dynamic DLM Realtime Controller
 //
@@ -128,11 +129,13 @@ async function processLocation(cfg: any): Promise<any> {
   // CPs am Standort — bevorzugt gefiltert auf DLM-Device-IDs, sonst alle CPs.
   let cpsQuery = admin
     .from("charge_points")
-    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw")
+    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source")
     .eq("location_id", cfg.location_id);
   if (chargePointIds.length > 0) cpsQuery = cpsQuery.in("id", chargePointIds);
-  const { data: cps } = await cpsQuery;
-  if (!cps || cps.length === 0) {
+  const { data: cpRows } = await cpsQuery;
+  // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
+  const cps = (cpRows ?? []).filter(isOcppControlled);
+  if (cps.length === 0) {
     return { location_id: cfg.location_id, status: "no_cps", non_cp_skipped: nonCpSkipped };
   }
 

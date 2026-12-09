@@ -14,3 +14,5 @@ export function heartbeatFailureState(previousFailures: number, error: string | 
   const failures = error ? previousFailures + 1 : 0;
   return { failures, visibleError: failures >= HEARTBEAT_FAILURE_THRESHOLD ? "heartbeat_connection_failed" : null };
 }
+/** Absolute Sollwerte (Register 1200) sind wiederholbar: derselbe Sofort-Wiederholversuch wie beim Heartbeat. */
+export const sendSetpointWithRetry = sendHeartbeatWithRetry;

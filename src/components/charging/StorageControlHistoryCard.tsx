@@ -129,6 +129,9 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                               <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-sm">
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.source")}</dt><dd>{label("source", e.ref_source) || "–"}{e.ref_measured_at && ` · ${berlinDateTime(e.ref_measured_at)}`}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.limiting")}</dt><dd>{label("limit", e.limiting) || t("ctlLog.limit.none")}</dd></div>
+                                <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.mode")}</dt><dd>{label("mode", e.mode ?? null) || "–"}{e.vehicle_charging != null && ` · ${label("vehicle", e.vehicle_charging ? "yes" : "no")}`}</dd></div>
+                                <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.cap")}</dt><dd>{kw(e.cap_kw ?? null)}</dd></div>
+                                <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.stationGrid")}</dt><dd>{kw(e.station_grid_kw ?? null)}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.limits")}</dt><dd>{kw(e.max_charge_kw)} / {kw(e.max_discharge_kw)}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.inverter")}</dt><dd>{kw(e.inverter_kw)}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.inverterSource")}</dt><dd className="break-all">{e.inverter_source ? `${e.inverter_source} · ${berlinDateTime(e.inverter_at)}` : "–"}</dd></div>

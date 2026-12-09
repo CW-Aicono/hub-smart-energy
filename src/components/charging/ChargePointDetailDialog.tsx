@@ -1,5 +1,6 @@
 import { CHARGE_POINT_STATUS_META, getChargePointStatusMeta } from "@/lib/chargePointStatusPresentation";
 import { useTranslation } from "@/hooks/useTranslation";
+import { usesStationEnergyManagement } from "@/lib/chargePointConnection";
 import { useState, useRef } from "react";
 import { ChargePoint } from "@/hooks/useChargePoints";
 import { useChargePointConnectors } from "@/hooks/useChargePointConnectors";
@@ -431,7 +432,14 @@ export default function ChargePointDetailDialog({
 
           {/* Energy Tab */}
           <TabsContent value="energy" className="mt-4">
-            {isInGroup ? (
+            {usesStationEnergyManagement(cp as any) ? (
+              <div className="p-4 border rounded-lg bg-muted/30">
+                <p className="text-sm text-muted-foreground flex items-center gap-2">
+                  <InfoIcon className="h-4 w-4 shrink-0" />
+                  {t("ems.dialogHint" as any)}
+                </p>
+              </div>
+            ) : isInGroup ? (
               <div className="p-4 border rounded-lg bg-muted/30 space-y-2">
                 <p className="text-sm font-medium flex items-center gap-2">
                   <InfoIcon className="h-4 w-4 text-muted-foreground" />

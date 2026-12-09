@@ -51,7 +51,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOcppMeterValue } from "@/hooks/useOcppMeterValue";
 import { useChargePointConnectors } from "@/hooks/useChargePointConnectors";
 import { ConnectorStatusGrid } from "@/components/charging/ConnectorStatusGrid";
-import { visibleChargePointTabs } from "@/lib/chargePointConnection";
+import { visibleChargePointTabs, usesStationEnergyManagement } from "@/lib/chargePointConnection";
 import { useChargePointStability } from "@/hooks/useChargePointStability";
 import { useChargePointDailyUptime } from "@/hooks/useChargePointDailyUptime";
 import OcppLogViewer from "@/components/charging/OcppLogViewer";
@@ -1385,7 +1385,8 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
             <TabsContent value="energy" className="mt-6 space-y-6">
               <LoxoneLiveSourceCard chargePoint={cp as any} live={loxoneLive} canEdit={!!isAdmin} />
               <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />
-              {cpGroup ? (
+              {/* ELMI über Modbus: die OCPP-Energiekarten wirken dort nicht; es gilt die gemeinsame Karte der Station. */}
+              {usesStationEnergyManagement(cp as any) ? null : cpGroup ? (
                 <Card>
                   <CardContent className="py-8">
                     <div className="flex flex-col items-center gap-3 text-center">

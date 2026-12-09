@@ -1,5 +1,14 @@
 # Versionshinweise
 
+## v1.57.0 – 09.12.2026
+- Neu für ELMI-Stationen über Modbus: Karte „Energiemanagement Speicher und Station“. Leistungsbegrenzung, Ladeplan, PV-Überschussladen und Vorrang arbeiten mit der Nullregelung in einem Regler zusammen.
+- Leistungsbegrenzung: Hausanschluss-Sicherung und Stations-Obergrenze in Ampere sowie ein Sicherheitsabstand. Kein Wert für die Station liegt über der kleinsten Grenze.
+- Ladeplan: Akku laden von Uhrzeit bis Uhrzeit, auch je Wochentag, mit fester oder maximal verfügbarer Leistung bis zum Ziel-Ladestand. PV-Überschussladen lädt nur mit Überschuss. Beides zusammen ist gesperrt.
+- Vorrang „Speicher“ oder „Fahrzeug“: Bei Fahrzeugvorrang lädt der Akku das Auto, das Netz kommt mit der maximal verfügbaren Leistung dazu.
+- Stationen ohne Batteriespeicher lassen sich einstellen; dort gelten Leistungsbegrenzung und PV-Überschussladen für das Fahrzeug.
+- Die bisherigen vier Energiefunktionen für OCPP-Ladestationen erscheinen bei diesen Stationen nicht mehr. OCPP-Ladestationen bleiben unverändert.
+- Hinweis: AICONO reagiert im Minutentakt. Ein Schutz je Phase im Miniserver bleibt empfohlen.
+
 ## v1.56.0 – 09.12.2026
 - Neu: „Regelverlauf“ beim ELMI-Speicher. Jeder Regellauf, Moduswechsel und Handbefehl wird mit Referenzwert, Sollwert, gesendetem Wert, Ist-Leistung, Ladestand und Rückmeldung der Station festgehalten. Zeitraum wählbar, CSV-Export, Aufbewahrung 90 Tage.
 - Der Ladestand der ELMI kommt jetzt ausschließlich aus Register 1004. Fehlt er oder ist er älter als 15 Minuten, pausiert die Automatik („Pausiert (SOC unbekannt)“).

@@ -750,6 +750,13 @@
       "when": 1796809613514,
       "tag": "0106_storage_control_log_inverter_source",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796814899648,
+      "tag": "0107_storage_ems_settings",
+      "breakpoints": true
     }
   ]
 }

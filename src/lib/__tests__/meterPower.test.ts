@@ -25,7 +25,9 @@ function fixture(extra: Record<string, Row[]> = {}) {
       ilike: vi.fn((key: string, pattern: string) => { rows = rows.filter(r => String(r[key]).toLowerCase().startsWith(pattern.replace(/%$/, "").toLowerCase())); return q; }),
       order: vi.fn((key: string, opts?: { ascending?: boolean }) => { rows.sort((a, b) => String(a[key]).localeCompare(String(b[key])) * (opts?.ascending === false ? -1 : 1)); return q; }),
       limit: vi.fn((n: number) => { rows = rows.slice(0, n); return q; }),
-      update: vi.fn((patch: Row) => { updates.push(patch); return q; }),
+      or: vi.fn(() => q),
+      // Die Laufsperre (nur ems_lock_until) zählt nicht als Sollwert-Speicherung.
+      update: vi.fn((patch: Row) => { if (!(Object.keys(patch).length === 1 && "ems_lock_until" in patch)) updates.push(patch); return q; }),
       maybeSingle: vi.fn(async () => ({ data: rows[0] ?? null, error: null })),
       then: (resolve: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(resolve),
     };

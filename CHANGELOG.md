@@ -1,5 +1,15 @@
 # Änderungsprotokoll (intern)
 
+## v1.57.0 – 09.12.2026
+- Gemeinsames Energiemanagement für ELMI über Modbus (Leon, freigegebener Plan): neue reine Entscheidung `_shared/storageEms.ts` (`decideEms`) mit fester Reihenfolge Leistungsbegrenzung → Fahrzeugvorrang → Nullregelung → Ladeplan → PV-Überschuss → 0 kW; `zeroGrid.ts` ruft sie in jedem Regellauf auf, die Nullregelung selbst (`computeZeroGridSetpoint`) bleibt unverändert und wird nur beim Laden auf die Sicherungen begrenzt.
+- Grundlage Register 1200 (Leon + Anleitung v1.4): Netzleistung der Station. Ohne Auto lädt/entlädt der Akku; mit Auto kommt der Wert zusätzlich zur Akkuleistung ins Fahrzeug. Fahrzeug lädt = Status 3 an 1308/1358, ersatzweise Ladeleistung ≥ 1 kW bei Status 0.
+- Leistungsbegrenzung: `locations.grid_fuse_a` (Hausanschluss), `energy_storages.station_limit_a` (eigenes Feld, unabhängig von 1074), `ems_margin_kw`; dreiphasig 400 V; kleinster Wert aus Hausanschluss-Reserve, Stations-Obergrenze und 1074. Ohne Sicherungen kein Laden über Ladeplan/PV/Fahrzeugvorrang.
+- Einstellungen nur über `storage-control` (`action: "ems_settings"`), gleiche Prüfung `validateEmsSettings` in Oberfläche und Server; DB-Check sperrt Ladeplan + PV-Überschuss gleichzeitig. Migration 0107 (wiederholbar).
+- Laufsperre `ems_lock_until` (ein Schreiber für 1200, übersprungene Läufe als „locked“ im Verlauf); Sollwertversand mit Sofort-Wiederholversuch; Sofort-Regellauf aus `loxone-api` nach jeder Messwert-Lieferung bei Fahrzeugwechsel oder Grenzüberschreitung (`storageEmsTrigger.ts`).
+- OCPP-Dienste (dlm-scheduler, dlm-realtime-controller, power-limit-scheduler, cheap-charging-scheduler, solar-charging-scheduler) überspringen Modbus-Ladepunkte über `isOcppControlled`; Oberfläche blendet die vier OCPP-Karten bei ELMI über Modbus aus (`usesStationEnergyManagement`).
+- Regelverlauf zusätzlich mit Betriebsart, Fahrzeugstatus, Netzleistung der Station (1070/1072) und maximal verfügbarer Leistung; neue Karte `StorageEmsCard` mit Tagesübersicht und Option „ohne Speicher“.
+- Nicht enthalten: Günstig-Laden (nur Entwurf), OCPP-Variante, Schutz je Phase (bleibt Empfehlung für den Miniserver). Fahrzeugvorrang und Station ohne Speicher sind an keiner echten Station geprüft.
+
 ## v1.56.0 – 09.12.2026
 - SOC-Korrektur (Leon, Plan Teil B): Ursache war ein von `loxone-api` automatisch angelegter Zweitspeicher, der sich Register 1004 als SOC nahm; die ELMI bekam ersatzweise 1006 (SOH). Neu `_shared/storageSoc.ts`: ELMI-SOC ausschließlich aus `register_bindings.soc_pct` (Schreibweg Miniserver-Synchronisation, Zeitstempel je Lauf), `gateway-ingest` schreibt bei ELMI keinen SOC, überschreibt keine eingetragene Zuordnung, Ersatzsuche „Speicher ohne Zähler“ nur bei genau einem Speicher am Standort; neben einer ELMI keine automatische Suche für andere Speicher. Höchstalter 15 Minuten (`effectiveSocPct`), neuer Zustand `soc_unknown`.
 - Akkuschutz (Ergänzungen 1/3): Ladesperre bei Netzbezug mit positivem letzten Sollwert (senkt nur); `clampManualSetpointKw` sperrt Entladen bei SOC ≤ Mindest-Ladestand oder unbekanntem SOC und Laden ab 100 %; Mindestleistung im Handbetrieb weiter ausgenommen.

@@ -1,3 +1,4 @@
+import { isOcppControlled } from "../_shared/chargePointControl.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 // Power-Limit-Scheduler — runs every few minutes via pg_cron.
 // Reads each connected charge point's effective power-limit schedule (CP-level
@@ -221,12 +222,14 @@ async function processChargePoint(cp: any, groupSettings: Record<string, unknown
 
 async function run(): Promise<{ processed: number; results: DispatchResult[] }> {
   // Fetch all charge points (we filter ws_connected per CP)
-  const { data: cps, error } = await admin
+  const { data: cpRows, error } = await admin
     .from("charge_points")
-    .select("id, tenant_id, ocpp_id, group_id, power_limit_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw");
+    .select("id, tenant_id, ocpp_id, group_id, power_limit_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source");
 
   if (error) throw new Error(`fetch charge_points: ${error.message}`);
-  if (!cps || cps.length === 0) return { processed: 0, results: [] };
+  // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
+  const cps = (cpRows ?? []).filter(isOcppControlled);
+  if (cps.length === 0) return { processed: 0, results: [] };
 
   // Pre-fetch group energy_settings
   const groupIds = Array.from(new Set(cps.map((c: any) => c.group_id).filter(Boolean)));

@@ -1,5 +1,11 @@
 # Shared control rules
 
+- Decide the station setpoint (register 1200) only in `storageEms.ts` (`decideEms`), called from `zeroGrid.ts` under the per-storage run lock; zero-grid maths stays in `elmiAio.ts` and settings are saved only through `storage-control` with `validateEmsSettings` — one writer and one rule set for UI, server and control.
+
+- Every positive station setpoint is capped by `availableGridKw` (house fuse reserve, station limit, register limit) and new charging modes send 0 kW without configured fuses or a current meter value — fuse limits must never depend on which mode is active.
+
+- OCPP control services filter charge points with `isOcppControlled`; Modbus stations are controlled only by the station energy management — two controllers on one station must not exist.
+
 - Resolve ELMI register limits and fixed send scaling through `elmiRegisterSettings.ts` in automatic, manual and PV commands; absent live limits fail closed per direction — hidden inputs must never leave stale manual power limits active.
 
 - Resolve Loxone reference-meter power through `meterPower.ts` from a fresh, tenant/integration-scoped exact-sensor snapshot before legacy sources; keep live freshness separate from history-bucket tolerance — avoids aggregation gaps without extending OCPP freshness or retaining setpoints on missing data.

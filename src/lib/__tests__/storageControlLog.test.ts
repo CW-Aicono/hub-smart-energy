@@ -33,7 +33,9 @@ function fixture(opts: { failLog?: boolean; storagePatch?: Row } = {}) {
       eq: vi.fn((k: string, v: unknown) => { rows = rows.filter((r) => r[k] === v); return q; }),
       gte: vi.fn((k: string, v: string) => { rows = rows.filter((r) => r[k] >= v); return q; }),
       order: vi.fn(() => q), limit: vi.fn(() => q), ilike: vi.fn(() => q),
-      update: vi.fn((patch: Row) => { if (table === "energy_storages") updates.push(patch); return q; }),
+      or: vi.fn(() => q),
+      // Die Laufsperre (nur ems_lock_until) zählt nicht als Sollwert-Speicherung.
+      update: vi.fn((patch: Row) => { if (table === "energy_storages" && !(Object.keys(patch).length === 1 && "ems_lock_until" in patch)) updates.push(patch); return q; }),
       insert: vi.fn(async (row: Row) => {
         if (table === "storage_control_log") {
           if (opts.failLog) throw new Error("history table unavailable");
@@ -152,8 +154,9 @@ describe("history row and export", () => {
   it("exports German numbers and leaves formula protection to safeCell", () => {
     const e = { created_at: now.toISOString(), event: "run", state: "active", ref_kw: 20.5, ref_source: "snapshot", ref_measured_at: null, ref_age_s: 90, prev_setpoint_kw: 0, setpoint_kw: -18.5, sent_raw: -185000, limiting: null, inverter_kw: null, inverter_source: null, inverter_at: null, max_charge_kw: 10, max_discharge_kw: 30, soc_pct: 60, soc_stored_pct: 60, soc_updated_at: null, heartbeat_enabled: true, heartbeat_ack: null, ack_state: null, ack_raw: null, ack_at: null, send_error: "=HYPERLINK(1)" } as ControlLogEntry;
     const [row] = controlLogCsvRows([e], (_g, k) => k ?? "");
-    expect(row.slice(0, 4)).toEqual(["09.12.2026, 11:00:00", "run", "active", "20,50"]);
-    expect(row[8]).toBe("-18,5");
+    // Spalten: Zeit, Ereignis, Betriebsart, Zustand, Fahrzeug, Referenzwert …
+    expect(row.slice(0, 6)).toEqual(["09.12.2026, 11:00:00", "run", "", "active", "", "20,50"]);
+    expect(row[10]).toBe("-18,5");
     expect(safeCell(String(row[row.length - 1]))).toBe("'=HYPERLINK(1)");
     expect(ackKey(e)).toBe("unclear");
   });

@@ -5352,7 +5352,15 @@ export type Database = {
           current_soc_pct: number | null
           device_template: string | null
           efficiency_pct: number
+          ems_charge_plan: NonNullable<Json>
+          ems_last_mode: string | null
+          ems_lock_until: string | null
+          ems_margin_kw: number
+          ems_priority: string
+          ems_pv_surplus: boolean
+          ems_vehicle_charging: boolean | null
           gateway_device_id: string | null
+          has_battery: boolean
           heartbeat_ack_seen_at: string | null
           heartbeat_control_uuid: string | null
           heartbeat_enabled: boolean
@@ -5376,6 +5384,7 @@ export type Database = {
           setpoint_send_factor: number
           soc_sensor_uuid: string | null
           soc_updated_at: string | null
+          station_limit_a: number | null
           status: string
           tenant_id: string
           updated_at: string
@@ -5398,7 +5407,15 @@ export type Database = {
           current_soc_pct?: number | null
           device_template?: string | null
           efficiency_pct?: number
+          ems_charge_plan?: NonNullable<Json>
+          ems_last_mode?: string | null
+          ems_lock_until?: string | null
+          ems_margin_kw?: number
+          ems_priority?: string
+          ems_pv_surplus?: boolean
+          ems_vehicle_charging?: boolean | null
           gateway_device_id?: string | null
+          has_battery?: boolean
           heartbeat_ack_seen_at?: string | null
           heartbeat_control_uuid?: string | null
           heartbeat_enabled?: boolean
@@ -5422,6 +5439,7 @@ export type Database = {
           setpoint_send_factor?: number
           soc_sensor_uuid?: string | null
           soc_updated_at?: string | null
+          station_limit_a?: number | null
           status?: string
           tenant_id: string
           updated_at?: string
@@ -5443,7 +5461,15 @@ export type Database = {
           current_soc_pct?: number | null
           device_template?: string | null
           efficiency_pct?: number
+          ems_charge_plan?: NonNullable<Json>
+          ems_last_mode?: string | null
+          ems_lock_until?: string | null
+          ems_margin_kw?: number
+          ems_priority?: string
+          ems_pv_surplus?: boolean
+          ems_vehicle_charging?: boolean | null
           gateway_device_id?: string | null
+          has_battery?: boolean
           heartbeat_ack_seen_at?: string | null
           heartbeat_control_uuid?: string | null
           heartbeat_enabled?: boolean
@@ -5467,6 +5493,7 @@ export type Database = {
           setpoint_send_factor?: number
           soc_sensor_uuid?: string | null
           soc_updated_at?: string | null
+          station_limit_a?: number | null
           status?: string
           tenant_id?: string
           updated_at?: string
@@ -7666,6 +7693,7 @@ export type Database = {
           description: string | null
           energy_sources: string[] | null
           federal_state: string | null
+          grid_fuse_a: number | null
           grid_limit_kw: number | null
           gross_floor_area: number | null
           heating_type: string | null
@@ -7707,6 +7735,7 @@ export type Database = {
           description?: string | null
           energy_sources?: string[] | null
           federal_state?: string | null
+          grid_fuse_a?: number | null
           grid_limit_kw?: number | null
           gross_floor_area?: number | null
           heating_type?: string | null
@@ -7747,6 +7776,7 @@ export type Database = {
           description?: string | null
           energy_sources?: string[] | null
           federal_state?: string | null
+          grid_fuse_a?: number | null
           grid_limit_kw?: number | null
           gross_floor_area?: number | null
           heating_type?: string | null
@@ -14546,6 +14576,7 @@ export type Database = {
           ack_at: string | null
           ack_raw: number | null
           ack_state: string | null
+          cap_kw: number | null
           created_at: string
           diagnostics_at: string | null
           event: string
@@ -14558,6 +14589,7 @@ export type Database = {
           limiting: string | null
           max_charge_kw: number | null
           max_discharge_kw: number | null
+          mode: string | null
           prev_setpoint_kw: number | null
           ref_age_s: number | null
           ref_kw: number | null
@@ -14570,14 +14602,17 @@ export type Database = {
           soc_stored_pct: number | null
           soc_updated_at: string | null
           state: string
+          station_grid_kw: number | null
           storage_id: string
           tenant_id: string
+          vehicle_charging: boolean | null
         }
         ComputedFields: never
         Insert: {
           ack_at?: string | null
           ack_raw?: number | null
           ack_state?: string | null
+          cap_kw?: number | null
           created_at?: string
           diagnostics_at?: string | null
           event?: string
@@ -14590,6 +14625,7 @@ export type Database = {
           limiting?: string | null
           max_charge_kw?: number | null
           max_discharge_kw?: number | null
+          mode?: string | null
           prev_setpoint_kw?: number | null
           ref_age_s?: number | null
           ref_kw?: number | null
@@ -14602,13 +14638,16 @@ export type Database = {
           soc_stored_pct?: number | null
           soc_updated_at?: string | null
           state: string
+          station_grid_kw?: number | null
           storage_id: string
           tenant_id: string
+          vehicle_charging?: boolean | null
         }
         Update: {
           ack_at?: string | null
           ack_raw?: number | null
           ack_state?: string | null
+          cap_kw?: number | null
           created_at?: string
           diagnostics_at?: string | null
           event?: string
@@ -14621,6 +14660,7 @@ export type Database = {
           limiting?: string | null
           max_charge_kw?: number | null
           max_discharge_kw?: number | null
+          mode?: string | null
           prev_setpoint_kw?: number | null
           ref_age_s?: number | null
           ref_kw?: number | null
@@ -14633,8 +14673,10 @@ export type Database = {
           soc_stored_pct?: number | null
           soc_updated_at?: string | null
           state?: string
+          station_grid_kw?: number | null
           storage_id?: string
           tenant_id?: string
+          vehicle_charging?: boolean | null
         }
         Relationships: [
           {

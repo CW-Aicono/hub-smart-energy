@@ -1,3 +1,4 @@
+import { isOcppControlled } from "../_shared/chargePointControl.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 // DLM Scheduler — Dynamic Load Management (Group-Scope Soft-Limit)
 //
@@ -159,11 +160,13 @@ async function processGroup(group: any): Promise<DispatchResult> {
   const readingKw = await fetchLatestMeterPowerKw(String(dlm.reference_meter_id));
   if (readingKw === null) return { scope: "group", scope_id: group.id, status: "no_data" };
 
-  const { data: cps } = await admin
+  const { data: cpRows } = await admin
     .from("charge_points")
-    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw")
+    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source")
     .eq("group_id", group.id);
-  if (!cps || cps.length === 0) return { scope: "group", scope_id: group.id, status: "no_charge_points" };
+  // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
+  const cps = (cpRows ?? []).filter(isOcppControlled);
+  if (cps.length === 0) return { scope: "group", scope_id: group.id, status: "no_charge_points" };
 
   if (readingKw < limitKw * HYSTERESIS_FACTOR) {
     const r = await applyOrClearDlm(cps, null);

@@ -1,11 +1,20 @@
 # Roadmap
 
+## ELMI: gemeinsames Energiemanagement (09.12., Leon)
+- [x] v1.57.0: ein Regler für Register 1200 (Leistungsbegrenzung → Fahrzeugvorrang → Nullregelung → Ladeplan → PV-Überschuss), Karte „Energiemanagement Speicher und Station“ mit Pflichtangaben je Bereich und Tagesübersicht, Option „ohne Speicher“, Laufsperre, Sollwert-Wiederholversuch, Sofort-Regellauf, Regelverlauf mit Betriebsart/Fahrzeug/Grenze. Vier OCPP-Karten bei ELMI über Modbus ausgeblendet, OCPP-Dienste überspringen Modbus-Ladepunkte. Migration 0107.
+- [x] Geprüft: 591 Tests grün; angemeldete Ansicht der ELMI auf Desktop und Mobil (Karte, Sperren, Pflichtangaben; nichts gespeichert). Station stand auf „Manuell“, daher kein automatischer Regellauf mit dem neuen Regler beobachtet.
+- [ ] Wartet auf Nutzer: Sicherungen eintragen, Ladeplan und PV-Überschussladen ohne Fahrzeug testen; danach Vorrang mit echtem Fahrzeug an A und B.
+- [ ] Wartet auf Nutzer: Station ohne Speicher für den ersten Test nennen (Verhalten von Register 1200 dort ungeprüft).
+- [ ] Wartet auf Nutzer: § 14a-Vorgabe des Netzbetreibers und dynamischer Stromtarif (Voraussetzung für Günstig-Laden).
+- [ ] Offen (Vorschlag): Günstig-Laden als Variante des Ladeplans; Schutz je Phase im Miniserver; OCPP-Variante erst nach Nachweis.
+- [ ] Extern: Live-Deploy v1.57.0 (Migration 0107 zuerst, dann acht Funktionen); bisher nur Staging.
+
 ## ELMI: SOC-Korrektur, Akkuschutz und Regelverlauf (09.12., Leon)
 - [x] v1.56.0 Teil B: SOC nur aus Register 1004, Höchstalter 15 Minuten, Zustand „Pausiert (SOC unbekannt)“; Datenannahme und Miniserver-Synchronisation überschreiben keine Zuordnung mehr; Ersatzsuche nur bei genau einem Speicher. Migrationen 0104/0105.
 - [x] Ergänzungen: Ladesperre bei Netzbezug, Akkuschutz auch im Handbetrieb, Herkunft/Abrufzeit von 1024 im Verlauf (Migration 0106); zweiter Speicher „Speicher Zentrale ESB“ in Staging gelöscht.
 - [x] Teil C: Regelverlauf mit Zeitraum-Filter, Details und CSV; Aufbewahrung 90 Tage.
 - [ ] Wartet auf Nutzer: SOC-Zeitstempel eine Stunde beobachten (nie älter als 15 Minuten); Handtests mit Entladen erst danach.
-- [ ] Wartet auf Nutzer: Teil A (Laden außerhalb des Zeitfensters, Fahrzeugvorrang) – Bedeutung von Register 1200 bei Fahrzeugladung von ELMI bestätigen lassen; danach neuer Plan mit Prüfung je Phase, Pflicht-Ist-Leistung 1024, Live-Werten ≤ 60 s und Laufsperre. Vorgaben: Vorsicherungen pro Standort in Ampere (dreiphasig 400 V), PV-Überschuss ohne Netzstrom, sonst feste oder maximal verfügbare Ladeleistung, Fahrzeug hat Vorrang und Akku unterstützt.
+- [x] Teil A in v1.57.0 gebaut (siehe oben); frühere Notiz: Bedeutung von Register 1200 bei Fahrzeugladung von ELMI bestätigen lassen; danach neuer Plan mit Prüfung je Phase, Pflicht-Ist-Leistung 1024, Live-Werten ≤ 60 s und Laufsperre. Vorgaben: Vorsicherungen pro Standort in Ampere (dreiphasig 400 V), PV-Überschuss ohne Netzstrom, sonst feste oder maximal verfügbare Ladeleistung, Fahrzeug hat Vorrang und Akku unterstützt.
 - [ ] Extern: Live-Deploy v1.56.0 (Migrationen 0104–0106 zuerst, dann Funktionen); bisher nur Staging.
 
 ## Referenzzähler: aktuelle Datenbasis (09.12., Leon)
