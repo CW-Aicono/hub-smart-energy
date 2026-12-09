@@ -1,3 +1,4 @@
+import { fetchStoragePowerLimits, storageSetpointFactor } from "../_shared/elmiRegisterSettings.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import { getCorsHeaders } from "../_shared/cors.ts";
@@ -17,7 +18,7 @@ import { toMiniserverSetpoint } from "../_shared/elmiAio.ts";
 async function dispatchStorageSetpoint(admin: any, config: any, gridKw: number, evCharging: boolean) {
   const { data: s } = await admin
     .from("energy_storages")
-    .select("id, tenant_id, device_template, control_mode, allow_self_discharge, min_setpoint_kw, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, setpoint_send_factor")
+    .select("id, tenant_id, device_template, register_bindings, control_mode, allow_self_discharge, min_setpoint_kw, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, setpoint_send_factor")
     .eq("id", config.storage_id)
     .eq("tenant_id", config.tenant_id)
     .maybeSingle();
@@ -30,13 +31,14 @@ async function dispatchStorageSetpoint(admin: any, config: any, gridKw: number, 
   const forceDischarge = coupled && evCharging;
 
   const current = Number(s.last_setpoint_kw ?? 0);
+  const limits = await fetchStoragePowerLimits(admin, s);
   const target = computeStorageSetpointKw({
     gridKw,
     currentSetpointKw: current,
     bufferKw: Number(config.safety_buffer_w ?? 0) / 1000,
     minKw: Number(s.min_setpoint_kw ?? 5),
-    maxChargeKw: Number(s.max_charge_kw ?? 0),
-    maxDischargeKw: Number(s.max_discharge_kw ?? 0),
+    maxChargeKw: limits.maxChargeKw,
+    maxDischargeKw: limits.maxDischargeKw,
     socPct: s.current_soc_pct != null ? Number(s.current_soc_pct) : null,
     allowSelfDischarge: forceDischarge || !!s.allow_self_discharge,
     minSocPct: forceDischarge ? 0 : 5,
@@ -52,7 +54,7 @@ async function dispatchStorageSetpoint(admin: any, config: any, gridKw: number, 
         action: "executeCommand",
         locationIntegrationId: s.setpoint_integration_id,
         controlUuid: s.setpoint_control_uuid,
-        commandValue: String(toMiniserverSetpoint(target, s.setpoint_send_factor)),
+        commandValue: String(toMiniserverSetpoint(target, storageSetpointFactor(s))),
       }),
     });
     const body = await resp.json().catch(() => ({}));

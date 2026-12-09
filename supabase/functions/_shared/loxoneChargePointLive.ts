@@ -22,6 +22,7 @@ export interface LoxoneBindings {
 
 /** Mit der Ladestation verknüpfter Speicher: seine Registertabelle liefert fehlende Zuordnungen. */
 export interface LinkedStorageRef {
+  device_template?: string | null;
   cp_power_unit?: string | null;
   setpoint_integration_id?: string | null;
   heartbeat_mode?: string | null;
@@ -205,11 +206,11 @@ export function resolveLoxoneChargePointLive(input: {
   const isGrid = b.power_kind === "grid";
   const measured = sensorPowerKw(find(b.power_sensor_id));
   const hasVehiclePower = src.vehiclePowerIds.length > 0;
-  const regUnit = input.storage?.cp_power_unit;
+  const regUnit = input.storage?.device_template === "elmi_aio" ? "kW" : input.storage?.cp_power_unit;
   const readVehiclePower = (id: string) => {
     const sensor = find(id);
     const isRegister = [input.storage?.register_bindings?.cp_a_power_w, input.storage?.register_bindings?.cp_b_power_w].includes(id);
-    return sensorPowerKw(sensor) ?? (sensor && isRegister && isPowerUnit(regUnit) ? convert(sensor.rawValue, regUnit, POWER_FACTORS) : null);
+    return (sensor && isRegister && input.storage?.device_template === "elmi_aio" ? convert(sensor.rawValue, "kW", POWER_FACTORS) : sensorPowerKw(sensor)) ?? (sensor && isRegister && isPowerUnit(regUnit) ? convert(sensor.rawValue, regUnit, POWER_FACTORS) : null);
   };
   const vehicleValues = src.vehiclePowerIds.map((id) => readVehiclePower(id)).filter((v): v is number => v !== null);
   const vehicleKw = vehicleValues.length ? vehicleValues.reduce((a, v) => a + v, 0) : null;

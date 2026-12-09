@@ -26,7 +26,7 @@ export function useLinkedStorages(chargePointIds: string[]): Map<string, LinkedS
     queryFn: async () => {
       const { data, error } = await supabase
         .from("energy_storages")
-        .select("charge_point_id, setpoint_integration_id, heartbeat_mode, heartbeat_ack_seen_at, register_bindings, cp_power_unit")
+        .select("charge_point_id, setpoint_integration_id, heartbeat_mode, heartbeat_ack_seen_at, register_bindings, cp_power_unit, device_template")
         .eq("tenant_id", tenant!.id)
         .in("charge_point_id", key.split(","));
       if (error) throw error;

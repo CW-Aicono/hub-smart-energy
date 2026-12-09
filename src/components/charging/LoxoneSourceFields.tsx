@@ -28,6 +28,7 @@ interface Props {
   disabled?: boolean;
   /** Zusätzliche Zuordnungen (Fahrzeug, Heartbeat) anzeigen – in der Detailansicht der Station. */
   extended?: boolean;
+  hideOptional?: boolean;
   /** Diese Werte kommen ohne Auswahl aus der Registertabelle des verknüpften Speichers. */
   auto?: { heartbeatAck: boolean; vehicleStatus: boolean; vehiclePower: boolean };
 }
@@ -35,7 +36,7 @@ interface Props {
 const AUTO = "__auto__";
 
 /** Auswahl von Miniserver und Sensoren für Ladeleistung und Zählerstand. */
-export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled, extended, auto }: Props) {
+export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled, extended, auto, hideOptional }: Props) {
   const { t: tr } = useTranslation();
   const t = (k: string) => tr(k as any);
 
@@ -124,6 +125,7 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
                 </Select>
                 <p className="text-xs text-muted-foreground mt-1">{t("lxCp.kindHint")}</p>
               </div>
+              {!hideOptional && <>
               <div>
                 <Label>{t("lxCp.vehiclePower")}</Label>
                 <Select value={value.vehiclePowerSensorId || AUTO} disabled={disabled} onValueChange={(id) => onChange({ ...value, vehiclePowerSensorId: id === AUTO ? "" : id })}>
@@ -171,6 +173,7 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
                 {auto?.heartbeatAck && !value.heartbeatAckSensorId && <p className="text-xs text-primary mt-1">{t("lxCp.autoHintHeartbeat")}</p>}
                 <p className="text-xs text-muted-foreground mt-1">{t("lxCp.heartbeatAckHint")}</p>
               </div>
+              </>}
             </>
           )}
         </div>

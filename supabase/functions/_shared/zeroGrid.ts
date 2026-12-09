@@ -1,3 +1,4 @@
+import { fetchStoragePowerLimits, storageSetpointFactor } from "./elmiRegisterSettings.ts";
 import { fetchLatestMeterPowerKw } from "./meterPower.ts";
 import { berlinMinutesOfDay, computeZeroGridSetpoint, toMiniserverSetpoint } from "./elmiAio.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
@@ -11,7 +12,7 @@ import { sendLoxoneValue } from "./loxoneCommand.ts";
 export async function runZeroGridStorages(admin: any, now = new Date(), opts: { storageId?: string } = {}): Promise<any[]> {
   let q = admin
     .from("energy_storages")
-    .select("id, tenant_id, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid")
+    .select("id, tenant_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid")
     .eq("control_mode", "zero_grid")
     .eq("status", "active");
   // Einzelner Speicher: sofortiger Regellauf beim Umschalten auf Automatik.
@@ -41,13 +42,14 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
 
       const gridKw = s.zero_ref_meter_id ? await fetchLatestMeterPowerKw(admin, s.zero_ref_meter_id) : null;
       const current = Number(s.last_setpoint_kw ?? 0);
+      const limits = await fetchStoragePowerLimits(admin, s, now);
       const { setpointKw, state } = computeZeroGridSetpoint({
         gridKw,
         currentSetpointKw: current,
         bufferKw: Number(s.zero_buffer_kw ?? 0),
         minKw: Number(s.min_setpoint_kw ?? 5),
-        maxChargeKw: Number(s.max_charge_kw ?? 0),
-        maxDischargeKw: Number(s.max_discharge_kw ?? 0),
+        maxChargeKw: limits.maxChargeKw,
+        maxDischargeKw: limits.maxDischargeKw,
         socPct: s.current_soc_pct != null ? Number(s.current_soc_pct) : null,
         minSocPct: Number(s.min_soc_pct ?? 5),
         scheduleMode: s.zero_schedule_mode === "window" ? "window" : "always",
@@ -57,7 +59,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         heartbeatOk: !s.heartbeat_control_uuid || !!s.heartbeat_enabled,
       });
 
-      const sendError = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, toMiniserverSetpoint(setpointKw, s.setpoint_send_factor));
+      const sendError = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, toMiniserverSetpoint(setpointKw, storageSetpointFactor(s)));
       await admin.from("energy_storages").update({
         ...patch,
         last_setpoint_kw: sendError ? current : setpointKw,

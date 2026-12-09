@@ -103,4 +103,19 @@ describe("zero-grid full source-to-command flow", () => {
     expect(sendLoxoneValue).toHaveBeenCalledWith("integration", "setpoint", 0);
     expect(updates[0].last_setpoint_kw).toBe(0);
   });
+  it.each([[ -50, 10, 100000 ], [ 50, -30, -300000 ]])("ELMI uses live 1074/1076 limits and fixed factor for grid %s kW", async (grid, expected, raw) => {
+    const registers = { ...snapshot(grid), sensors: [...snapshot(grid).sensors, { id: "1074", rawValue: 10, unit: "kW" }, { id: "1076", rawValue: 30, unit: "kW" }] };
+    const elmi = { ...storage, tenant_id: "tenant", device_template: "elmi_aio", max_charge_kw: 99, max_discharge_kw: 99, setpoint_send_factor: 1, register_bindings: { available_charge_w: "1074", available_discharge_w: "1076" } };
+    const { admin } = fixture({ energy_storages: [elmi], gateway_sensor_snapshots: [registers] });
+    expect((await runZeroGridStorages(admin, now))[0].setpoint_kw).toBe(expected);
+    expect(sendLoxoneValue).toHaveBeenCalledWith("integration", "setpoint", raw);
+  });
+  it.each(["stale", "other tenant", "missing sensor"])("does not use %s ELMI limits or fall back to manual limits", async reason => {
+    const registers = { ...snapshot(50), sensors: [...snapshot(50).sensors, { id: "1074", rawValue: 10, unit: "kW" }, { id: reason === "missing sensor" ? "other" : "1076", rawValue: 30, unit: "kW" }] };
+    if (reason === "stale") registers.fetched_at = atAge(6);
+    if (reason === "other tenant") registers.tenant_id = "other";
+    const elmi = { ...storage, tenant_id: "tenant", device_template: "elmi_aio", register_bindings: { available_charge_w: "1074", available_discharge_w: "1076" } };
+    const { admin } = fixture({ energy_storages: [elmi], gateway_sensor_snapshots: [registers], meter_power_readings_5min: [{ meter_id: "meter", power_avg: 50, bucket: atAge(1) }] });
+    expect((await runZeroGridStorages(admin, now))[0].setpoint_kw).toBe(0);
+  });
 });

@@ -1,3 +1,4 @@
+import { fetchStoragePowerLimits, storageSetpointFactor } from "../_shared/elmiRegisterSettings.ts";
 import { z } from "https://esm.sh/zod@3.23.8";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { resolveCaller, canAdminTenant, serviceClient, jsonResponse } from "../_shared/authz.ts";
@@ -39,7 +40,7 @@ Deno.serve(async (req) => {
 
     const { data: s } = await svc
       .from("energy_storages")
-      .select("id, tenant_id, control_mode, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id, setpoint_send_factor, heartbeat_mode")
+      .select("id, tenant_id, device_template, register_bindings, control_mode, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id, setpoint_send_factor, heartbeat_mode")
       .eq("id", body.storageId)
       .maybeSingle();
     if (!s || !(await canAdminTenant(svc, caller, s.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
@@ -110,11 +111,12 @@ Deno.serve(async (req) => {
 
     const current = Number(s.last_setpoint_kw ?? 0);
     const gridKw = s.zero_ref_meter_id ? await fetchLatestMeterPowerKw(svc, s.zero_ref_meter_id) : null;
+    const limits = await fetchStoragePowerLimits(svc, s);
     const applied = clampManualSetpointKw({
       requestedKw: body.kw, gridKw, currentSetpointKw: current,
-      maxChargeKw: Number(s.max_charge_kw ?? 0), maxDischargeKw: Number(s.max_discharge_kw ?? 0),
+      maxChargeKw: limits.maxChargeKw, maxDischargeKw: limits.maxDischargeKw,
     });
-    const sentValue = toMiniserverSetpoint(applied, Number(s.setpoint_send_factor ?? 1));
+    const sentValue = toMiniserverSetpoint(applied, storageSetpointFactor(s));
     const err = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, sentValue);
     await svc.from("energy_storages").update({
       last_setpoint_kw: err ? current : applied,

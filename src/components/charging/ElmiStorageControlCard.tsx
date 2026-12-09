@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BatteryCharging, HeartPulse, Lock, Send } from "lucide-react";
+import { elmiPowerLimits, isElmiStorage, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 import { ELMI_READ_REGISTERS, ELMI_WRITE_REGISTERS, elmiRegisterFormat } from "@/lib/elmiRegisters";
 
 interface Props {
@@ -50,6 +51,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   });
   const storage = storages.find((s) => s.charge_point_id === cp.id) ?? null;
   const candidates = storages.filter((s) => !s.charge_point_id && (!s.location_id || !cp.location_id || s.location_id === cp.location_id));
+  const fixedElmi = isElmi || isElmiStorage(storage);
   const locationId = storage?.location_id ?? cp.location_id ?? undefined;
 
   const [linkId, setLinkId] = useState("");
@@ -71,9 +73,9 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       setpoint_integration_id: storage.setpoint_integration_id ?? "",
       setpoint_control_uuid: storage.setpoint_control_uuid ?? "",
       heartbeat_control_uuid: storage.heartbeat_control_uuid ?? "",
-      setpoint_send_factor: Number(storage.setpoint_send_factor ?? 1),
+      setpoint_send_factor: storageSetpointFactor(storage),
       heartbeat_mode: storage.heartbeat_mode ?? "pulse",
-      cp_power_unit: storage.cp_power_unit ?? "",
+      cp_power_unit: fixedElmi ? "kW" : storage.cp_power_unit ?? "",
       register_bindings: { ...(storage.register_bindings ?? {}) },
     });
     // Formular nur bei anderem Speicher oder nach dem Speichern neu füllen, nicht bei jedem Statusabruf.
@@ -87,7 +89,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       const { data, error } = await supabase
         .from("location_integrations")
         .select("id, custom_name, integrations(name, type)")
-        .eq("location_id", locationId!);
+        .eq("location_id", locationId ?? "");
       if (error) throw error;
       return (data ?? []).filter((r: any) => String(r.integrations?.type ?? "").toLowerCase().includes("loxone"));
     },
@@ -156,7 +158,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       fail(t("elmiCtl.missingForZero"));
       return false;
     }
-    const factor = Number(String(form.setpoint_send_factor).replace(",", "."));
+    const factor = fixedElmi ? 10000 : Number(String(form.setpoint_send_factor).replace(",", "."));
     if (!Number.isFinite(factor) || factor <= 0 || factor > 1_000_000) { fail(t("elmiCtl.factor")); return false; }
     setBusy(true);
     const { error } = await supabase.from("energy_storages").update({
@@ -166,14 +168,13 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       zero_window_end: form.zero_window_end || "08:00",
       zero_buffer_kw: Math.max(0, Number(form.zero_buffer_kw) || 0),
       min_soc_pct: Math.min(100, Math.max(0, Number(form.min_soc_pct) || 0)),
-      max_charge_kw: Math.max(0, Number(form.max_charge_kw) || 0),
-      max_discharge_kw: Math.max(0, Number(form.max_discharge_kw) || 0),
+      ...(!fixedElmi ? { max_charge_kw: Math.max(0, Number(form.max_charge_kw) || 0), max_discharge_kw: Math.max(0, Number(form.max_discharge_kw) || 0) } : {}),
       setpoint_integration_id: form.setpoint_integration_id || null,
       setpoint_control_uuid: form.setpoint_control_uuid.trim() || null,
       heartbeat_control_uuid: form.heartbeat_control_uuid.trim() || null,
       setpoint_send_factor: factor,
       heartbeat_mode: form.heartbeat_mode,
-      cp_power_unit: ["W", "kW"].includes(form.cp_power_unit) ? form.cp_power_unit : null,
+      cp_power_unit: fixedElmi ? "kW" : ["W", "kW"].includes(form.cp_power_unit) ? form.cp_power_unit : null,
       register_bindings: form.register_bindings,
     } as any).eq("id", storage.id).eq("tenant_id", storage.tenant_id);
     setBusy(false);
@@ -225,6 +226,8 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   };
   const hbSaved = !!storage.heartbeat_control_uuid && !!storage.setpoint_integration_id;
   const currentPct = storage.current_soc_pct;
+  const limits = elmiPowerLimits(storage, sensors);
+  const limitText = (v: number | null) => v === null ? "–" : `${num(v)} kW`;
 
   return (
     <Card>
@@ -240,8 +243,8 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.soc")}</p><p className="font-semibold">{live("soc_pct") ?? (currentPct != null ? `${num(currentPct, 0)} %` : "–")}</p></div>
           <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.lastSetpoint")}</p><p className="font-semibold">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW` : "–"}</p><p className="text-xs text-muted-foreground">{when(storage.last_setpoint_at)}</p></div>
-          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxCharge")}</p><p className="font-semibold">{num(storage.max_charge_kw)} kW</p>{live("available_charge_w") && <p className="text-xs text-muted-foreground">{t("elmiCtl.fromStation")}: {live("available_charge_w")}</p>}</div>
-          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxDischarge")}</p><p className="font-semibold">{num(storage.max_discharge_kw)} kW</p>{live("available_discharge_w") && <p className="text-xs text-muted-foreground">{t("elmiCtl.fromStation")}: {live("available_discharge_w")}</p>}</div>
+          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxCharge")}</p><p className="font-semibold">{fixedElmi ? limitText(limits.maxChargeKw) : `${num(storage.max_charge_kw)} kW`}</p>{!fixedElmi && live("available_charge_w") && <p className="text-xs text-muted-foreground">{t("elmiCtl.fromStation")}: {live("available_charge_w")}</p>}</div>
+          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxDischarge")}</p><p className="font-semibold">{fixedElmi ? limitText(limits.maxDischargeKw) : `${num(storage.max_discharge_kw)} kW`}</p>{!fixedElmi && live("available_discharge_w") && <p className="text-xs text-muted-foreground">{t("elmiCtl.fromStation")}: {live("available_discharge_w")}</p>}</div>
         </div>
         {storage.last_setpoint_error && <p className="text-sm text-destructive">{t("elmiCtl.lastError")}: {storage.last_setpoint_error}</p>}
 
@@ -266,10 +269,10 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
             </div>
           </div>
           <div className="grid md:grid-cols-2 gap-3">
-            <div><Label htmlFor="elmi-factor">{t("elmiCtl.factor")}</Label>
+            {!fixedElmi && <div><Label htmlFor="elmi-factor">{t("elmiCtl.factor")}</Label>
               <Input id="elmi-factor" type="number" min={0} step="any" value={form.setpoint_send_factor} onChange={(e) => set({ setpoint_send_factor: e.target.value })} disabled={!canEdit} />
               <p className="text-xs text-muted-foreground mt-1">{t("elmiCtl.factorHint")}</p>
-            </div>
+            </div>}
             <div><Label>{t("elmiCtl.hbMode")}</Label>
               <Select value={form.heartbeat_mode} onValueChange={(v) => set({ heartbeat_mode: v })} disabled={!canEdit}>
                 <SelectTrigger aria-label={t("elmiCtl.hbMode")}><SelectValue /></SelectTrigger>
@@ -339,8 +342,8 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
             )}
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div><Label htmlFor="elmi-maxc">{t("elmiCtl.maxCharge")} (kW)</Label><Input id="elmi-maxc" type="number" min={0} step="0.1" value={form.max_charge_kw} onChange={(e) => set({ max_charge_kw: e.target.value })} disabled={!canEdit} /></div>
-            <div><Label htmlFor="elmi-maxd">{t("elmiCtl.maxDischarge")} (kW)</Label><Input id="elmi-maxd" type="number" min={0} step="0.1" value={form.max_discharge_kw} onChange={(e) => set({ max_discharge_kw: e.target.value })} disabled={!canEdit} /></div>
+            {!fixedElmi && <><div><Label htmlFor="elmi-maxc">{t("elmiCtl.maxCharge")} (kW)</Label><Input id="elmi-maxc" type="number" min={0} step="0.1" value={form.max_charge_kw} onChange={(e) => set({ max_charge_kw: e.target.value })} disabled={!canEdit} /></div>
+            <div><Label htmlFor="elmi-maxd">{t("elmiCtl.maxDischarge")} (kW)</Label><Input id="elmi-maxd" type="number" min={0} step="0.1" value={form.max_discharge_kw} onChange={(e) => set({ max_discharge_kw: e.target.value })} disabled={!canEdit} /></div></>}
             <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" type="number" min={0} step="0.1" value={form.zero_buffer_kw} onChange={(e) => set({ zero_buffer_kw: e.target.value })} disabled={!canEdit} /></div>
             <div><Label htmlFor="elmi-soc">{t("elmiCtl.minSoc")} (%)</Label><Input id="elmi-soc" type="number" min={0} max={100} value={form.min_soc_pct} onChange={(e) => set({ min_soc_pct: e.target.value })} disabled={!canEdit} /></div>
           </div>
@@ -351,13 +354,13 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">{t("elmiCtl.secRegisters")}</h3>
           <p className="text-xs text-muted-foreground">{t("elmiCtl.registersHint")}</p>
-          <div className="max-w-sm">
+          {!fixedElmi && <div className="max-w-sm">
             <Label>{t("cpLive.unit")}</Label>
             <Select value={form.cp_power_unit || NONE} disabled={!canEdit} onValueChange={(v) => set({ cp_power_unit: v === NONE ? "" : v })}>
               <SelectTrigger aria-label={t("cpLive.unit")}><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value={NONE}>{t("elmiCtl.notAssigned")}</SelectItem><SelectItem value="W">W</SelectItem><SelectItem value="kW">kW</SelectItem></SelectContent>
             </Select>
-          </div>
+          </div>}
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -423,7 +426,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
                       </div>
                     ) : "–"}
                   </TableCell>
-                  <TableCell className="text-right font-medium">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * Number(storage.setpoint_send_factor ?? 1), 3)})` : "–"}</TableCell>
+                  <TableCell className="text-right font-medium">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * storageSetpointFactor(storage), 3)})` : "–"}</TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.heartbeat}</TableCell>

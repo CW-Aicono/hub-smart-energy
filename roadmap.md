@@ -281,6 +281,9 @@
 - [x] Vestel Gemini Lastmanagement-Register (v1.37.1)
 - [ ] HA-Add-on (ha-addons-Repo): Bridge-Änderungen übernehmen (dlm_only, Failsafe, Alive)
 
+## ELMI automatische Registereinstellungen (09.12.)
+- [x] Register 1074/1076 als automatische Leistungsgrenzen; Einheit kW und Sollwertfaktor 10000 fest; optionale Quellen ausgeblendet, Registerautomatik erhalten; 91 Tests und Handbuch DE/EN/ES/NL, angemeldete ELMI und Regellauf geprüft (v1.55.0). Separate Live-Installation nicht ausgerollt.
+
 ## OCPP Verbindungsabbrüche MENNEKES (07.12.)
 - [x] StopTransaction immer bestätigen, Session-Abfrage tolerant gegen Doppelzeilen (v1.45.6)
 - [ ] Live: Ladeserver `ocpp-live` neu bauen + App-Deploy v1.45.6, danach Stationslog prüfen (wartet auf Nutzer)

@@ -1,5 +1,10 @@
 # Änderungsprotokoll (intern)
 
+## v1.55.0 – 09.12.2026
+- ELMI-Lade-/Entladegrenzen aus den frischen, tenant-/integrationsgebundenen Registerquellen 1074/1076 statt manueller Einstellungen. Gemeinsamer Resolver für Nullregelung, Handbefehle und PV-Speichersteuerung; fehlende/ungültige Grenzen sperren die jeweilige Richtung, gültige Null bleibt erhalten.
+- ELMI-Sollwertfaktor fest 10000 in allen Sendepfaden und beim Speichern; Ausgangseinheit A/B fest kW. Eingabefelder für Grenzen, Faktor, A/B-Einheit und optionale Fahrzeug-/Heartbeat-Zuordnungen ausgeblendet; Registerautomatik bleibt aktiv. Andere Speicher und OCPP unverändert. Handbuch in DE/EN/ES/NL aktualisiert.
+- Verifikation: 91 Tests grün; angemeldete ELMI in Desktop-/Mobilansicht mit 10/30 kW aus den Registerquellen und ohne ausgeblendete Felder. Drei Edge Functions deployed; automatischer Regellauf 08:51:02 mit -30 kW, active und ohne Sendefehler. Preview-Build OK. Kein manueller Testbefehl an die echte Station gesendet, separate Hetzner-Live-Installation nicht ausgerollt.
+
 ## v1.54.1 – 09.12.2026
 - Lösung 1 (Leon): `meterPower.ts` bevorzugt frische Loxone-Snapshots (5 Minuten, exakte Sensor-ID, Tenant/Integration, online, bekannte Leistungseinheit, ungerundeter Rohwert). Vorzeichen und echte Null bleiben erhalten; keine zusätzlichen Miniserver-Anfragen.
 - Separate Historientoleranz 12 Minuten für 5-Minuten-Buckets/Rohhistorie; Gateway- und OCPP-Frische bleiben bei 5 Minuten. Gemeinsame Verbraucher: Nullregelung, manueller Export-Clamp, PV-Überschuss und DLM. Keine Sollwert-Haltefunktion, kein geänderter Regelalgorithmus/Abfragetakt. Handbuch DE/EN/ES/NL und Help-Version aktualisiert.

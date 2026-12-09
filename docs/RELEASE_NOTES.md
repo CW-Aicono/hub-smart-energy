@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.55.0 – 09.12.2026
+- ELMI übernimmt maximale Lade- und Entladeleistung automatisch aus Register 1074/1076; die manuellen Eingabefelder entfallen. Die aktuellen Grenzen bleiben in der Statusanzeige sichtbar.
+- Anschlussleistungen A/B werden direkt in kW gelesen; die Einheitenwahl entfällt. Sollwerte werden mit dem festen Faktor 10.000 gesendet, ohne zusätzliches Eingabefeld.
+- Optionale Fahrzeug- und Heartbeat-Zuordnungen sind ausgeblendet; die Registertabelle liefert ihre Werte weiterhin automatisch. Ohne aktuelle gültige Leistungsgrenze wird in der betreffenden Richtung nicht geladen beziehungsweise entladen.
+
 ## v1.54.1 – 09.12.2026
 - Die Regelung nutzt für Loxone-Referenzzähler zuerst den aktuellen Miniserver-Wert statt des 5-Minuten-Verlaufs. Historische Ersatzwerte werden bis zwölf Minuten berücksichtigt, um Lücken durch verzögertes Speichern zu vermeiden.
 - Der 3-Minuten-Regelzyklus bleibt unverändert. Ohne gültigen Messwert gilt weiterhin der Schutz-Sollwert 0 kW; ein alter Sollwert wird nicht gehalten.

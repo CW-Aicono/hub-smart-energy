@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTranslation } from "@/hooks/useTranslation";
 import { toast } from "@/hooks/use-toast";
+import { isElmiStorage } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 import { resolveLoxoneSources, type LoxoneChargePointLive } from "@/lib/loxoneChargePoint";
 import { useLinkedStorages } from "@/hooks/useLoxoneChargePointLive";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -138,7 +139,7 @@ export default function LoxoneLiveSourceCard({ chargePoint: cp, live, canEdit }:
             </div>
             {source === "loxone" && (
               <>
-                <LoxoneSourceFields tenantId={cp.tenant_id} locationId={cp.location_id} value={value} onChange={(v) => setValue(v)} extended auto={auto} />
+                <LoxoneSourceFields tenantId={cp.tenant_id} locationId={cp.location_id} value={value} onChange={(v) => setValue(v)} extended hideOptional={isElmiStorage(linkedStorage)} auto={auto} />
                 <p className="text-xs text-muted-foreground">{t("lxCp.stationHint")}</p>
               </>
             )}
