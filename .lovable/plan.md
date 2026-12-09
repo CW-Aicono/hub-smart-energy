@@ -1,0 +1,178 @@
+# Nullregelung der ELMI AiO 360 – Funktions- und Prüfleitfaden
+
+Diese Übersicht beschreibt den aktuell gebauten Stand und dient als Prüfprotokoll. **Es sind keine Code- oder Konfigurationsänderungen vorgesehen.** Die abweichende SOC-Zuordnung wird entsprechend deiner Entscheidung nur dokumentiert.
+
+## 1. Ziel der Funktion
+
+Die Nullregelung soll den Netzanschluss möglichst bei **0 kW** halten:
+
+- **Netzbezug:** Der Speicher entlädt und reduziert den Bezug.
+- **Einspeisung/PV-Überschuss:** Der Speicher lädt und reduziert die Einspeisung.
+- **Entladen ins öffentliche Netz:** gesperrt.
+- **Vorzeichen des Sollwerts:** positiv = laden, negativ = entladen.
+- **Vorzeichen am Referenzzähler:** positiv = Netzbezug, negativ = Einspeisung.
+
+Die Nullregelung ist eine eigene Betriebsart und läuft unabhängig von der PV-Überschussladung der Fahrzeuge. Beim Umschalten auf „Automatik“ ersetzt sie einen vorherigen Handwert sofort durch einen neu berechneten Sollwert.
+
+## 2. Aktuelle Einstellungen deiner ELMI
+
+Stand der Prüfung: 09.12.2026, etwa 10:00 Uhr deutscher Zeit.
+
+| Einstellung | Aktueller Wert |
+|---|---:|
+| Betriebsart | Automatik / Nullregelung |
+| Zeitraum | Ganztägig, 24/7 |
+| Referenzzähler | Leistung Gebäudeanschluss_Shelly Pro3EM |
+| Sicherheitspuffer | 2 kW |
+| Mindestleistung der Station | 5 kW |
+| Mindest-Ladestand | 10 % |
+| Max. Ladeleistung, Register 1074 | 10 kW |
+| Max. Entladeleistung, Register 1076 | 30 kW |
+| Sollwert-Umrechnung | fest 10.000 |
+| Heartbeat | aktiv, Zählerwert alle 10 s |
+| Heartbeat-Rückmeldung | Register 1052 |
+| Netzentladung | gesperrt |
+
+### Wichtiger Befund vor den SOC-Tests
+
+Die Registertabelle ordnet **SOC = Register 1004** und **SOH = Register 1006** richtig zu. Das separate, für die Regelung gespeicherte SOC-Feld verweist dagegen derzeit auf **Register 1006 (SOH)**.
+
+Deshalb gilt aktuell:
+
+- tatsächlicher SOC aus Register 1004: **60 %**,
+- SOH aus Register 1006: **100 %**,
+- intern für die Regelung gespeicherter Ladestand: **100 %**.
+
+Die Regelung kann deshalb bei Einspeisung den Speicher fälschlich als voll behandeln und das Laden auf 0 kW setzen. Die Tests „voller Speicher“ und „Mindest-Ladestand“ sind mit dieser Zuordnung nicht aussagekräftig.
+
+## 3. Ablauf eines Regellaufs
+
+1. Der Regler läuft **alle 3 Minuten**; beim Einschalten der Automatik erfolgt zusätzlich ein Sofortlauf.
+2. Er prüft Miniserver und Sollwert-Eingang.
+3. Er liest den Referenzzähler.
+4. Er liest die aktuellen Leistungsgrenzen aus Register 1074 und 1076.
+5. Er berücksichtigt den zuletzt erfolgreich gesendeten Speicher-Sollwert.
+6. Er berechnet den neuen Sollwert und sendet ihn an den Miniserver.
+7. Der Miniserver schreibt den Wert in **Register 1200**.
+8. Die Karte zeigt Status, letzten erfolgreichen Sollwert, Zeitpunkt und gegebenenfalls den Sendefehler.
+
+### Datenquellen und Frische des Referenzzählers
+
+In dieser Reihenfolge wird gelesen:
+
+1. frischer, exakt zugeordneter Miniserver-Snapshot: höchstens **5 Minuten** alt,
+2. aktuelle Gateway-Rohwerte: höchstens **5 Minuten** alt,
+3. historische 5-Minuten- oder Rohmesswerte: höchstens **12 Minuten** alt.
+
+Gibt es keinen verwertbaren Wert, wird sofort **0 kW** gesendet und der Status lautet **„Kein aktueller Wert vom Referenzzähler“**. Es gibt derzeit bewusst keine Funktion, die den vorherigen Sollwert über diesen Zeitraum hinaus festhält.
+
+## 4. Berechnung des Sollwerts
+
+Zuerst wird herausgerechnet, wie hoch Bezug oder Einspeisung **ohne den bereits laufenden Speicher** wären:
+
+\[
+P_\text{ohne Speicher} = P_\text{Referenzzähler} - P_\text{letzter Sollwert}
+\]
+
+Mit deinen aktuellen Einstellungen gilt anschließend:
+
+### Bei Einspeisung
+
+\[
+P_\text{Soll} = +\min\left(|P_\text{ohne Speicher}| - 2\,\text{kW};\ 10\,\text{kW}\right)
+\]
+
+Ist das Ergebnis vor der Begrenzung kleiner als **5 kW**, wird **0 kW** gesendet. Ab **100 % SOC** wird nicht geladen.
+
+### Bei Netzbezug
+
+\[
+P_\text{Soll} = -\min\left(P_\text{ohne Speicher} - 2\,\text{kW};\ 30\,\text{kW}\right)
+\]
+
+Ist das Ergebnis vor der Begrenzung kleiner als **5 kW**, wird **0 kW** gesendet. Bei **10 % SOC oder weniger** wird nicht entladen.
+
+Durch Puffer und Mindestleistung entsteht bei deiner Konfiguration praktisch eine Ruhezone: Bei weniger als **7 kW** Bezug oder Einspeisung ohne Speicher wird normalerweise 0 kW gesendet. Genau 7 kW ergeben rechnerisch 5 kW.
+
+### Rechenbeispiele mit letztem Sollwert 0 kW
+
+| Netz ohne Speicher | Erwarteter Sollwert | Wert an Register 1200 |
+|---:|---:|---:|
+| 6 kW Bezug | 0 kW | 0 |
+| 12 kW Bezug | −10 kW | −100.000 |
+| 40 kW Bezug | −30 kW, Begrenzung durch 1076 | −300.000 |
+| 6 kW Einspeisung | 0 kW | 0 |
+| 12 kW Einspeisung | +10 kW | +100.000 |
+| 20 kW Einspeisung | +10 kW, Begrenzung durch 1074 | +100.000 |
+
+Der tatsächliche Wert kann zwischen Zählerablesung und Anzeige bereits wieder abweichen. Deshalb immer denselben Regelzeitpunkt vergleichen.
+
+## 5. Schutz- und Sonderfälle
+
+| Situation | Erwartetes Verhalten |
+|---|---|
+| Heartbeat aus und Heartbeat-Eingang zugeordnet | 0 kW, Status „Pausiert (Heartbeat aus)“ |
+| Außerhalb des Zeitfensters | 0 kW, Status „Pausiert (außerhalb Zeitfenster)“ |
+| Kein aktueller Referenzwert | 0 kW, Status „Kein aktueller Wert vom Referenzzähler“ |
+| SOC mindestens 100 % | kein automatisches Laden |
+| SOC höchstens 10 % | kein automatisches Entladen |
+| Register 1074 fehlt, ist offline oder älter als 5 Minuten | automatisches Laden wird auf 0 kW begrenzt |
+| Register 1076 fehlt, ist offline oder älter als 5 Minuten | automatisches Entladen wird auf 0 kW begrenzt |
+| Miniserver oder Sollwert-Eingang fehlt | kein Sollwertversand, Status „Miniserver-Eingang fehlt“ |
+| Sendefehler | Status „Fehler bei der Übertragung“; der letzte erfolgreiche Sollwert bleibt als „Letzter Sollwert“ gespeichert |
+
+Der Status **„Aktiv (regelt)“** bedeutet, dass der Regellauf erfolgreich war. Er kann auch zusammen mit **0 kW** auftreten, zum Beispiel innerhalb der Ruhezone, bei vollem Speicher oder bei einer fehlenden Leistungsgrenze.
+
+### Zeitfenster
+
+Die Auswertung erfolgt in deutscher Ortszeit. Bei **22:00–08:00 Uhr** ist 22:00 Uhr aktiv, 03:00 Uhr aktiv und 08:00 Uhr bereits pausiert. Start gleich Ende bedeutet ganztägig.
+
+## 6. Heartbeat und Online-Prüfung
+
+- AICONO sendet im Zählermodus **18 Werte im 10-Sekunden-Abstand**, damit der Zeitraum bis zum nächsten 3-Minuten-Lauf abgedeckt ist.
+- Die ELMI erwartet eine Änderung mindestens alle **30 Sekunden**.
+- Register 1052 muss einen Zählerwert zurückmelden, der innerhalb der letzten **60 Sekunden** gesendet wurde; 0 gilt als offline.
+- Beim Ausschalten wird der Heartbeat-Eingang sofort und nach weiteren 3 Sekunden erneut auf 0 gesetzt.
+- Ein kurzzeitiger Verbindungsfehler wird nach **500 ms** wiederholt.
+- Eine sichtbare Heartbeat-Warnung entsteht erst nach **zwei aufeinanderfolgenden fehlgeschlagenen Takten**; ein erfolgreicher Takt setzt die Fehlerzählung zurück.
+
+## 7. Handbetrieb
+
+- Das Umschalten auf **„Manuell“** stoppt die Automatik und sendet zunächst **0 kW**.
+- Ein selbst gesendeter Wert schaltet die Automatik ebenfalls aus und bleibt bis zum nächsten Handwert oder bis zur Rückkehr zur Automatik bestehen.
+- Positives Laden wird durch Register 1074 begrenzt.
+- Manuelles Entladen wird durch Register 1076 und den aktuellen Netzbezug ohne Speicher begrenzt; bei Einspeisung oder fehlendem Zählerwert ist Entladen nicht erlaubt.
+- Im Handbetrieb werden weder die 5-kW-Mindestleistung noch die SOC-Grenzen der Automatik angewendet. Deshalb Handsollwerte nur kontrolliert und im sicheren Betriebsbereich testen.
+
+## 8. Empfohlene Prüfreihenfolge
+
+1. **Grunddaten:** Referenzzähler, 1074, 1076, SOC/SOH, Heartbeat und letzten Sollwert notieren.
+2. **Automatik:** Auf „Manuell“ und danach wieder auf „Automatik“ schalten. Erwartung: zuerst 0 kW, dann sofort ein neu berechneter Sollwert.
+3. **Skalierung:** „Letzter Sollwert × 10.000“ mit dem Wert in Register 1078 nach der nächsten Loxone-Aktualisierung vergleichen. Beispiel: −26,8 kW entsprechen −268.000.
+4. **Entladen:** Bei mehr als 7 kW Bezug ohne Speicher und ausreichendem SOC prüfen, ob der Sollwert negativ ist und der Netzbezug im folgenden Messwert sinkt.
+5. **Laden:** Bei mehr als 7 kW Einspeisung ohne Speicher und SOC unter 100 % prüfen, ob der Sollwert positiv ist und die Einspeisung sinkt. Wegen des aktuellen SOC-Befunds ist dieser Test derzeit eingeschränkt.
+6. **Leistungsgrenzen:** Prüfen, ob der Sollwert betragsmäßig nie über den frischen Werten aus 1074 beziehungsweise 1076 liegt.
+7. **Ruhezone:** Unter 7 kW Abweichung ohne Speicher sollte 0 kW gesendet werden.
+8. **Zeitfenster:** Nur im Wartungsbetrieb ein kurzes Testfenster setzen; außerhalb müssen 0 kW und der entsprechende Status erscheinen. Danach 24/7 wiederherstellen.
+9. **Heartbeat:** Ausschalten und 0 kW beziehungsweise „Pausiert (Heartbeat aus)“ prüfen; nach etwa 30 s lokale ELMI-Strategie beobachten. Anschließend einschalten und wechselnde Werte in 1052 prüfen.
+10. **Datenausfall/Sendefehler:** Nur in einer Testumgebung oder kontrollierten Wartungssituation auslösen; keinen produktiven Referenzzähler gefährden.
+
+## 9. Protokoll für jeden Test
+
+Je Regellauf notieren:
+
+- Datum und deutsche Uhrzeit,
+- Referenzzähler in kW,
+- letzter Sollwert vor dem Lauf in kW,
+- SOC aus 1004 und intern angezeigter Ladestand,
+- Werte aus 1074 und 1076,
+- berechneter und tatsächlich angezeigter neuer Sollwert,
+- Rückmeldung 1078 nach der Loxone-Aktualisierung,
+- Status und gegebenenfalls Fehlertext,
+- Referenzzähler nach dem Eingriff.
+
+**Wichtig für die Auswertung:** Die Nullregelung schreibt derzeit keine eigene Historie in das PV-Überschussprotokoll. Der sichtbare Nachweis erfolgt über die Speicher-Karte sowie die Loxone-/ELMI-Register; für wiederholbare Langzeitprüfungen fehlt somit eine spezifische Nullregelungs-Historie.
+
+## Technische Grundlage
+
+Geprüft wurden die aktuelle Regelung in `_shared/zeroGrid.ts`, `_shared/elmiAio.ts`, `_shared/meterPower.ts`, `_shared/elmiRegisterSettings.ts`, `storage-control`, `storageHeartbeat.ts`, der 3-Minuten-Scheduler und die Speicher-Karte. Die vorhandenen Rechen- und Sicherheitstests bestätigen die oben genannten Grundregeln; die Datenbankwerte und aktuellen Loxone-Rückmeldungen deiner ELMI wurden zusätzlich gegengeprüft.
