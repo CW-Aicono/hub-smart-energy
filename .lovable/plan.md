@@ -12,19 +12,28 @@
 - Register 1070/1072 messen die Netzleistung der Station. Das ist der passende Ist-Wert zu 1200.
 - Register 1024: Laden positiv, Entladen negativ.
 - Fahrzeug lädt = Status 3 an Anschluss A (1308) oder B (1358).
-- Ohne Heartbeat lädt die Station laut Anleitung nach 5 Minuten mit 50 kW bis 80 %, wenn der Ladestand unter 30 % fällt.
+- Ohne Verbindung wechselt die Station auf ihren eigenen EMS-Plan; das wird hier nicht behandelt.
 
 Damit ist der Fahrzeugvorrang baubar. Offen bleibt nur der Nachweis mit einem echten Fahrzeug.
 
 ## So arbeiten die Funktionen zusammen
 
-### Bausteine
-- **Nullregelung:** bleibt wie heute.
-- **Ladeplan (neu):** „Lade von Uhrzeit bis Uhrzeit“, mehrere Fenster und Wochentage, Leistung „fest“ oder „maximal verfügbar“, Ziel-Ladestand.
-- **PV-Überschussladen:** Der Akku lädt nur mit Überschuss am Hausanschluss, nie mit Netzstrom.
-- **Ladeplan und PV-Überschussladen schließen sich aus.** Der Schalter des anderen ist gesperrt und nennt den Grund; der Server lehnt die Kombination ebenfalls ab.
-- **Vorrang:** „Speicher“ oder „Fahrzeug“.
-- **Leistungsbegrenzung:** immer aktiv, nicht abschaltbar.
+### Bereiche und Pflichtangaben
+Jede Funktion hat einen eigenen Bereich. Ohne ihre Pflichtangaben lässt sie sich nicht einschalten; der Bereich zeigt, was fehlt.
+
+| Bereich | Pflichtangaben | Ohne Speicher |
+|---|---|---|
+| Leistungsbegrenzung (immer aktiv) | Hausanschluss-Sicherung (A), Stations-Obergrenze (A, von Hand), Zähler am Hausanschluss | ja |
+| Nullregelung | wie heute: Referenzzähler, Zeitfenster, Mindest-Ladestand | ausgeblendet |
+| Ladeplan | mindestens ein Zeitfenster, Leistung „fest“ (mit Wert) oder „maximal verfügbar“ | ausgeblendet |
+| PV-Überschussladen | Zähler am Hausanschluss | ja |
+| Günstig-Laden (Entwurf unten) | dynamischer Tarif, Preisgrenze oder Stundenzahl | ausgeblendet |
+| Vorrang | Auswahl „Speicher“ oder „Fahrzeug“ | entfällt |
+
+- Ladeplan und PV-Überschussladen schließen sich aus. Der Schalter des anderen ist gesperrt und nennt den Grund; der Server lehnt die Kombination ebenfalls ab.
+- Ein Ladeplan-Fenster im Nullregelungs-Zeitfenster wird abgelehnt.
+- Der vorhandene Mindest-Ladestand gilt überall, auch wenn der Akku ein Fahrzeug unterstützt. Der Batterieschutz hat Vorrang vor allem anderen.
+- Die Stations-Obergrenze ist ein eigenes Feld in AICONO und unabhängig von Register 1074.
 
 ### Reihenfolge im Regler
 Es gilt die erste zutreffende Zeile.
@@ -42,40 +51,52 @@ Es gilt die erste zutreffende Zeile.
 ### Leistungsbegrenzung
 Maximal verfügbare Leistung = kleinster Wert aus:
 - Hausanschluss-Sicherung minus Bezug des Gebäudes ohne Station minus Sicherheitsabstand
-- Stations-Vorsicherung minus Sicherheitsabstand
+- Stations-Obergrenze minus Sicherheitsabstand
 - Register 1074
 - eingestellte Ladeleistung (bei „fest“)
 
 Beide Sicherungen sind pro Standort in Ampere einstellbar, Umrechnung dreiphasig mit 400 V (63 A ≈ 43,6 kW). Ohne eingetragene Sicherungen lässt sich kein Laden aktivieren.
 
-### Meine Vorschläge
-1. **Schnelle Reaktion bei Fahrzeugstart:** Die Miniserver-Synchronisation löst sofort einen Regellauf aus, wenn A oder B auf „lädt“ wechselt oder der Hausanschluss die Grenze erreicht. Der Wert wird nur gesenkt, nie erhöht.
-2. **1074 als zweite Sicherheitsebene:** Den Wert in der ELMI-Weboberfläche auf die Stations-Vorsicherung stellen. AICONO warnt, wenn 1074 über der eingetragenen Sicherung liegt.
-3. **Verhalten ohne Internet prüfen:** Die 50 kW der Offline-Strategie müssen zur Sicherung passen; sonst in der ELMI-Weboberfläche anpassen. AICONO zeigt dazu einen Hinweis.
-4. **Kein Überschneiden:** Ein Ladeplan-Fenster im Nullregelungs-Zeitfenster wird abgelehnt.
-5. **Akku-Reserve bei Fahrzeugvorrang** und **Ziel-Ladestand im Ladeplan**, damit Platz für PV bleibt.
-6. **Tagesübersicht:** Zeitstrahl über 24 Stunden mit Nullregelung, Ladeplan und der aktiven Betriebsart samt Grund.
-7. **Probebetrieb:** Neue Betriebsarten rechnen zuerst nur mit und schreiben „hätte gesendet“ in den Regelverlauf.
-8. **Günstig-Laden** wird später eine Variante des Ladeplans („lade in den günstigsten Stunden“), sobald ein dynamischer Tarif feststeht.
+### Schnelle Reaktion
+Bei jeder Messwert-Lieferung des Miniservers (etwa alle 2 Minuten) prüft AICONO:
+- Wechsel an Anschluss A oder B auf „lädt“ oder zurück: sofort neu rechnen.
+- Hausanschluss über der Grenze: Wert für 1200 sofort senken.
 
 Restrisiko: Die Cloud reagiert in Minuten, nicht in Sekunden, und prüft Leistung statt Strom je Phase. Ein Schutz je Phase im Miniserver bleibt die Empfehlung.
+
+### Tagesübersicht
+Zeitstrahl über 24 Stunden mit Nullregelung, Ladeplan und der aktiven Betriebsart samt Grund.
+
+### Station ohne Speicher
+- Beim Anlegen einer ELMI über Modbus ist wählbar: „mit Speicher“ oder „ohne Speicher“.
+- Ohne Speicher zeigt die Karte nur Leistungsbegrenzung und PV-Überschussladen für das Fahrzeug.
+- Register 1200 gibt dann die Netzleistung für das Fahrzeug vor. Das ist aus der Anleitung abgeleitet und an keiner Station ohne Speicher geprüft; der erste Test dort entscheidet.
+
+### Entwurf Günstig-Laden (nicht Teil dieses Baus)
+- Eine Variante des Ladeplans: statt fester Uhrzeiten „lade in den günstigsten Stunden“ innerhalb eines erlaubten Zeitraums, bis zum Ziel-Ladestand.
+- Pflichtangaben: dynamischer Tarif am Standort, Preisgrenze oder Anzahl Stunden.
+- Zusammenspiel: wie der Ladeplan auf Rang 5; schließt PV-Überschussladen aus; nie im Nullregelungs-Zeitfenster; Leistungsbegrenzung und Akkuschutz gelten; während des Ladens wird nicht entladen; ein ladendes Fahrzeug mit Vorrang „Fahrzeug“ unterbricht es.
+- Bau erst, wenn der Tarif feststeht.
 
 ## Umsetzung (v1.57.0, nur Staging)
 1. Die vier OCPP-Karten bei ELMI über Modbus durch eine Karte „Energiemanagement Speicher und Station“ ersetzen. OCPP-Stationen bleiben unverändert.
 2. Die vier OCPP-Dienste überspringen Modbus-Ladepunkte ausdrücklich.
-3. Einstellungen: Sicherungen und Sicherheitsabstand pro Standort; Ladeplan, PV-Überschussladen, Vorrang, Akku-Reserve pro Speicher; alle Sperren auch im Server.
+3. Einstellungen nach der Tabelle „Bereiche und Pflichtangaben“; alle Sperren und Pflichtangaben prüft auch der Server.
 4. Eine gemeinsame, getestete Berechnung nach der Tabelle oben; die Nullregelung wird darin unverändert aufgerufen.
 5. Sperre je Speicher: genau ein Schreiber für 1200. Sollwert-Senden mit Sofort-Wiederholversuch.
 6. Fahrzeugerkennung aus Status A/B; Regelverlauf zusätzlich mit Betriebsart, Fahrzeugstatus, Netzleistung der Station (1070/1072) und der angewandten Grenze.
-7. Sofort-Regellauf nach Vorschlag 1.
-8. Probebetrieb als Schalter je Betriebsart; scharf erst nach deiner Freigabe.
+7. Sofort-Regellauf nach „Schnelle Reaktion“.
+8. Auswahl „mit Speicher“ oder „ohne Speicher“ beim Anlegen.
+9. Alle neuen Funktionen sind in Staging sofort scharf, sobald du sie einschaltest; nichts wird automatisch aktiviert.
 
-## Reihenfolge beim Scharfschalten
-1. Ladeplan und PV-Überschussladen des Akkus ohne Fahrzeug.
-2. Vorrang „Speicher“ und „Fahrzeug“ nach einem Test mit echtem Fahrzeug und Auswertung des Regelverlaufs.
+Geltungsbereich: nur die ELMI-Vorlage über Modbus. OCPP-Stationen bleiben unverändert. Eine OCPP-Variante kommt erst, wenn ein Test zeigt, dass die Station per OCPP dasselbe tut.
+
+## Testreihenfolge für dich
+1. Ladeplan und PV-Überschussladen ohne Fahrzeug.
+2. Vorrang „Speicher“ und „Fahrzeug“ mit einem echten Fahrzeug an A und B; der Regelverlauf zeigt jeden Schritt.
 
 ## Prüfung
-- Tests je Rang, darunter: Ladeplan und PV-Laden nicht gleichzeitig speicherbar; Ladeplan nur im Fenster und bis zum Ziel-Ladestand; PV ohne Überschuss 0 kW; Vorrang „Fahrzeug“ pausiert die Betriebsart, „Speicher“ nicht; Ergebnis nie über der kleinsten Grenze; Akkuschutz schlägt alles; Nullregelung rechnet wie bisher.
+- Tests je Rang, darunter: Ladeplan und PV-Laden nicht gleichzeitig speicherbar; fehlende Pflichtangabe verhindert das Einschalten; ohne Speicher sind Nullregelung, Ladeplan und Günstig-Laden nicht aktivierbar; Ladeplan nur im Fenster und bis zum Ziel-Ladestand; PV ohne Überschuss 0 kW; Vorrang „Fahrzeug“ pausiert die Betriebsart, „Speicher“ nicht; Ergebnis nie über der kleinsten Grenze; Akkuschutz schlägt alles; Nullregelung rechnet wie bisher.
 - Angemeldete Prüfung an der ELMI auf Desktop und Mobil, Gegenprüfung an einer OCPP-Station.
 
 ## Technische Details
@@ -87,11 +108,12 @@ Restrisiko: Die Cloud reagiert in Minuten, nicht in Sekunden, und prüft Leistun
 
 ## Nicht Bestandteil
 - Kein Live-Deploy.
-- Kein Günstig-Laden ohne dynamischen Tarif.
+- Günstig-Laden (nur Entwurf).
+- OCPP-Variante.
 - Keine Änderung der ELMI-eigenen Einstellungen (Weboberfläche).
 
 ## Offen bei dir
 - Test mit einem echten Fahrzeug an A und B.
-- 1074 und Offline-Strategie in der ELMI-Weboberfläche prüfen.
 - Vorgabe des Netzbetreibers nach § 14a: vorhanden und wie kommt das Signal an.
 - Dynamischer Stromtarif: ja oder nein.
+- Eine Station ohne Speicher für den ersten Test nennen.
