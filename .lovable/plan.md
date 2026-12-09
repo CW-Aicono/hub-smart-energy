@@ -74,7 +74,19 @@ Einschränkung, die ich bewusst einbaue: In der Duldungszeit werden die 5 kW nur
 - Das gilt für alle drei Rechnungen: verfügbare Leistung unter den Sicherungen, Nullregelung und PV-Überschuss.
 - Der letzte Sollwert ist nur Ersatz: wenn 1070/1072 nicht zugeordnet sind, der Wert fehlt oder nicht aus derselben aktuellen Miniserver-Lieferung wie der Hausanschluss stammt.
 - Der Regelverlauf zeigt je Lauf, welche Quelle benutzt wurde.
-- Erster Schritt der Umsetzung, vor jeder Änderung am Regler: Aus dem vorhandenen Regelverlauf deiner ELMI vergleiche ich gemessene Stationsleistung und gesendeten Sollwert (Vorzeichen, Größe, Verzögerung). Passen die Werte nicht zusammen, bleibt der Sollwert die Quelle und ich melde dir das Ergebnis, statt umzustellen.
+Ergebnis der Vorprüfung (Regelverlauf deiner ELMI, 59 Läufe von heute 13:15 bis 15:24 Uhr):
+
+| Punkt | Ergebnis |
+|---|---|
+| Vorzeichen bei Netzbezug (1070) | stimmt in allen 49 Läufen mit positivem Sollwert |
+| Größe bei Netzbezug | mittlere Abweichung 0,6 kW bei rund 26 kW; im Leerlauf zeigt die Station etwa 0,3 kW Eigenbedarf |
+| Verzögerung | Der Wert kommt mit der Miniserver-Lieferung (etwa alle 2 Minuten). 11 Läufe rechneten mit derselben Lieferung wie der Lauf davor |
+| Fehler der heutigen Rechnung | In 2 dieser Läufe war der Sollwert schon 0, die Messung zeigte noch 27 kW. Der Regler hielt die 27 kW für Gebäudebezug und sperrte das Laden einen Lauf lang wegen „Hausanschluss". Mit der gemessenen Stationsleistung passiert das nicht |
+| Abgabe / Entladen (1072) | keine Daten – im geprüften Zeitraum wurde nie entladen |
+
+Folge für die Umsetzung:
+- Bei Netzbezug der Station (Laden, Fahrzeug) wird sofort auf die gemessene Stationsleistung umgestellt.
+- Für die Entladerichtung bleibt der letzte Sollwert die Quelle, bis eine Nacht mit Nullregelung dasselbe Bild für 1072 zeigt. Das prüfe ich nach der ersten Nacht und melde es dir; die Umstellung dieser Richtung ist dann ein einzelner Schalter im Code mit eigenem Test.
 
 ## 4. Übernahme der heutigen Einstellungen
 
