@@ -28,11 +28,13 @@ const num = (v: number | null, digits: number) =>
 export function LoxoneLiveValues({ live }: { live: LoxoneChargePointLive | undefined }) {
   const { t: tr } = useTranslation();
   const t = (k: string) => tr(k as any);
+  const connectorValues = Object.values(live?.connectors ?? {});
+  const connectorTotal = connectorValues.length && connectorValues.every((c) => c.powerKw !== null) ? connectorValues.reduce((sum, c) => sum + (c.powerKw ?? 0), 0) : null;
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div>
         <p className="text-sm text-muted-foreground">{t("lxCp.power")}</p>
-        <p className="text-2xl font-bold">{num(live?.powerKw ?? null, 1)} kW</p>
+        <p className="text-2xl font-bold">{num(live?.powerKw ?? connectorTotal, 1)} kW</p>
         {live?.gridKw != null && (
           <p className="text-xs text-muted-foreground">{t("lxCp.gridPower")}: {num(live.gridKw, 1)} kW</p>
         )}

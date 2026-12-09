@@ -1,5 +1,14 @@
 # Roadmap
 
+## Heartbeat und Live-Ladeleistung je Anschluss (09.12., Leon)
+- [x] Sofort-Retry nach 500 ms, Fehlermeldung erst nach zwei fehlgeschlagenen Takten; keine Änderung der Online-Sicherheitsregel.
+- [x] Echte Ladeleistung je Anschluss in Übersicht und Detail, OCPP und Loxone; Netzleistung bleibt getrennt.
+- [x] Tests, angemeldete Kontrolle, Handbuch in vier Sprachen und v1.54.0.
+- [x] Bestätigte Loxone-Ausgangseinheit kW (1306/1356) sichtbar separat speichern (Migration 0103); keine erneute Skalierung.
+
+- [ ] Extern: Live-Deploy v1.54.0 einschließlich Migrationen 0102/0103 und Funktionen; Zugriff auf den Live-Server fehlt.
+- Prüfumfang: 71 Tests, angemeldete ELMI-/OCPP-Ansichten Desktop/Mobil, Einheit kW aus Datenbank. Reale aktive Fahrzeugladung und echte Netzunterbrechung nicht ausgelöst. Aktuelle ELMI-Statusregister A/B liefern 0 (Unknown).
+
 ## Modbus-Ladepunkt von OCPP trennen (09.12., Leon)
 - [x] v1.53.0: Ein Knopf „Ladepunkt hinzufügen“ mit Verbindungsart OCPP/Modbus; Modbus-Ladepunkte ohne OCPP-Reiter und -Felder; Statistik und Warnungen nach Heartbeat; Zählerstand Bezug (MrC) und Lieferung (MrD); Register 1002, 1048, 1050, 1054, 1056, 1064, 1080, 1082, 1202 samt Zuordnungen entfernt. Migration 0101.
 - [ ] Extern: Live-Deploy (Migration 0101 zuerst, dann `loxone-api`).

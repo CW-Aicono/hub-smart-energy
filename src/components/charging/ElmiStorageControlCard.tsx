@@ -73,11 +73,12 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       heartbeat_control_uuid: storage.heartbeat_control_uuid ?? "",
       setpoint_send_factor: Number(storage.setpoint_send_factor ?? 1),
       heartbeat_mode: storage.heartbeat_mode ?? "pulse",
+      cp_power_unit: storage.cp_power_unit ?? "",
       register_bindings: { ...(storage.register_bindings ?? {}) },
     });
     // Formular nur bei anderem Speicher oder nach dem Speichern neu füllen, nicht bei jedem Statusabruf.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storage?.id, storage?.heartbeat_control_uuid, storage?.setpoint_control_uuid, storage?.setpoint_send_factor, storage?.heartbeat_mode]);
+  }, [storage?.id, storage?.heartbeat_control_uuid, storage?.setpoint_control_uuid, storage?.setpoint_send_factor, storage?.heartbeat_mode, storage?.cp_power_unit]);
 
   const { data: integrations = [] } = useQuery({
     queryKey: ["storage-loxone-integrations", locationId],
@@ -172,6 +173,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       heartbeat_control_uuid: form.heartbeat_control_uuid.trim() || null,
       setpoint_send_factor: factor,
       heartbeat_mode: form.heartbeat_mode,
+      cp_power_unit: ["W", "kW"].includes(form.cp_power_unit) ? form.cp_power_unit : null,
       register_bindings: form.register_bindings,
     } as any).eq("id", storage.id).eq("tenant_id", storage.tenant_id);
     setBusy(false);
@@ -219,7 +221,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   // Werte der Station aus den zugeordneten Miniserver-Werten der Registertabelle.
   const live = (key: string) => {
     const s = sensorById.get(storage.register_bindings?.[key] ?? "");
-    return s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : null;
+    return s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit || ((key === "cp_a_power_w" || key === "cp_b_power_w") ? form.cp_power_unit ?? "" : "")}`.trim() : null;
   };
   const hbSaved = !!storage.heartbeat_control_uuid && !!storage.setpoint_integration_id;
   const currentPct = storage.current_soc_pct;
@@ -285,7 +287,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
               <Label className="flex items-center gap-1.5"><HeartPulse className="h-4 w-4" />{t("elmiCtl.heartbeat")}</Label>
               <p className="text-xs text-muted-foreground">
                 {!hbSaved ? t("elmiCtl.hbNeedsInput")
-                  : storage.heartbeat_last_error ? <span className="text-destructive">{t("elmiCtl.lastError")}: {storage.heartbeat_last_error}</span>
+                  : storage.heartbeat_last_error ? <span className="text-destructive">{t("elmiCtl.lastError")}: {t("cpLive.heartbeatError")}</span>
                   : `${storage.heartbeat_enabled ? t("elmiCtl.hbStateOn") : t("elmiCtl.hbStateOff")} · ${t("elmiCtl.hbConfirmed")}: ${when(storage.heartbeat_last_sent_at)}`}
               </p>
               <p className="text-xs text-muted-foreground">{t("elmiCtl.hbHint")}</p>
@@ -349,6 +351,13 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">{t("elmiCtl.secRegisters")}</h3>
           <p className="text-xs text-muted-foreground">{t("elmiCtl.registersHint")}</p>
+          <div className="max-w-sm">
+            <Label>{t("cpLive.unit")}</Label>
+            <Select value={form.cp_power_unit || NONE} disabled={!canEdit} onValueChange={(v) => set({ cp_power_unit: v === NONE ? "" : v })}>
+              <SelectTrigger aria-label={t("cpLive.unit")}><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value={NONE}>{t("elmiCtl.notAssigned")}</SelectItem><SelectItem value="W">W</SelectItem><SelectItem value="kW">kW</SelectItem></SelectContent>
+            </Select>
+          </div>
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -389,7 +398,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
                           </Select>
                         </TableCell>
                         <TableCell className="text-right font-medium">
-                          {s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : "–"}
+                          {s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit || ((r.key === "cp_a_power_w" || r.key === "cp_b_power_w") ? form.cp_power_unit ?? "" : "")}`.trim() : "–"}
                         </TableCell>
                       </TableRow>
                     </Fragment>

@@ -1,3 +1,5 @@
+import { fmtKw, fmtNum } from "@/lib/formatCharging";
+import type { ConnectorLivePower } from "@/lib/chargePointLivePower";
 import { CHARGE_POINT_STATUS_META, getChargePointStatusMeta } from "@/lib/chargePointStatusPresentation";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useState, useRef } from "react";
@@ -39,6 +41,8 @@ function isPongFresh(lastWsPongAt: string | null | undefined): boolean {
 
 interface Props {
   connectors: ChargePointConnector[];
+  livePower?: Record<number, ConnectorLivePower>;
+  viaLoxone?: boolean;
   selectedConnectorId?: number | null;
   onSelectConnector?: (connectorId: number) => void;
   selectable?: boolean;
@@ -50,7 +54,7 @@ interface Props {
   onReorder?: (reordered: ChargePointConnector[]) => void;
 }
 
-export function ConnectorStatusGrid({ connectors, selectedConnectorId, onSelectConnector, selectable = false, wsConnected = true, lastHeartbeat = null, lastWsPongAt = null, editable = false, onReorder }: Props) {
+export function ConnectorStatusGrid({ connectors, selectedConnectorId, onSelectConnector, selectable = false, wsConnected = true, lastHeartbeat = null, lastWsPongAt = null, editable = false, onReorder, livePower = {}, viaLoxone = false }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -115,9 +119,10 @@ export function ConnectorStatusGrid({ connectors, selectedConnectorId, onSelectC
 
   return (
     <TooltipProvider delayDuration={150}>
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(connectors.length, 4)}, 1fr)` }}>
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
         {connectors.map((c, index) => {
-          const effectiveStatus = normalizeConnectorStatus(c.status, wsConnected);
+          const effectiveStatus = normalizeConnectorStatus(livePower[c.connector_id]?.status ?? c.status, wsConnected);
+          const live = livePower[c.connector_id];
           const cfg = getChargePointStatusMeta(effectiveStatus);
           const Icon = cfg.icon;
           const isSelected = selectedConnectorId === c.connector_id;
@@ -195,7 +200,15 @@ export function ConnectorStatusGrid({ connectors, selectedConnectorId, onSelectC
                 </div>
               )}
               <p className="text-[10px] text-muted-foreground">{t(cfg.labelKey)}</p>
-              <p className="text-[10px] text-muted-foreground">{c.connector_type} · {c.max_power_kw} kW</p>
+              <p className="text-[10px] text-muted-foreground">{c.connector_type} · {fmtKw(c.max_power_kw)}</p>
+              <p className="text-sm font-semibold mt-2" aria-label={`${connectorDisplayName(c)} ${t("cpLive.power" as any)}`}>
+                {live?.estimated ? "≈ " : ""}{wsConnected && live?.powerKw != null ? fmtKw(live.powerKw) : "— kW"}
+              </p>
+              {live?.estimated && <p className="text-[10px] text-muted-foreground">{t("cpLive.estimated" as any)}</p>}
+              {wsConnected && live?.currentByPhase && <p className="text-[10px] text-muted-foreground break-words">
+                {Object.entries(live.currentByPhase).map(([phase, value]) => `${phase || "I"}: ${fmtNum(value, 1)} A`).join(" · ")}
+              </p>}
+              {!viaLoxone && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div
@@ -232,6 +245,7 @@ export function ConnectorStatusGrid({ connectors, selectedConnectorId, onSelectC
                   </div>
                 </TooltipContent>
               </Tooltip>
+              )}
             </div>
           );
         })}

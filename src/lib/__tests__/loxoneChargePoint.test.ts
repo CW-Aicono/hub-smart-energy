@@ -173,3 +173,38 @@ describe("Ladestation über Loxone Miniserver", () => {
     });
   });
 });
+
+
+describe("ELMI connector A/B identity", () => {
+  const input = {
+    bindings: { power_kind: "grid", power_sensor_id: "grid" },
+    fetchedAt: fresh, now,
+    storage: { register_bindings: { cp_a_power_w: "a", cp_b_power_w: "b", cp_a_status: "as", cp_b_status: "bs" } },
+    sensors: [{ id: "grid", rawValue: 1.5, unit: "kW" }, { id: "a", rawValue: 11000, unit: "W" }, { id: "b", rawValue: 0, unit: "W" }, { id: "as", rawValue: 3 }, { id: "bs", rawValue: 1 }],
+  };
+  it("shows A charging at 11 kW and B available at 0 kW, not the 1.5 kW grid power", () => {
+    const live = resolveLoxoneChargePointLive(input);
+    expect(live.connectors?.[1]).toEqual({ status: "charging", powerKw: 11 });
+    expect(live.connectors?.[2]).toEqual({ status: "available", powerKw: 0 });
+    expect(live.gridKw).toBe(1.5);
+  });
+  it("does not shift connector B into A when A has no assignment", () => {
+    const live = resolveLoxoneChargePointLive({ ...input, storage: { register_bindings: { cp_b_power_w: "b", cp_b_status: "bs" } } });
+    expect(live.connectors?.[1]).toBeUndefined();
+    expect(live.connectors?.[2]?.powerKw).toBe(0);
+  });
+  it("does not invent scaling for unit-less non-zero register readings", () => {
+    const live = resolveLoxoneChargePointLive({ ...input, sensors: input.sensors.map((s) => s.id === "a" ? { ...s, unit: "" } : s) });
+    expect(live.connectors?.[1]?.powerKw).toBeNull();
+  });
+});
+
+
+it("uses the explicitly confirmed kW unit for unit-less ELMI A/B outputs (10 means 10 kW)", () => {
+  const live = resolveLoxoneChargePointLive({ bindings: { power_kind: "grid", power_sensor_id: "grid" }, fetchedAt: fresh, now,
+    storage: { cp_power_unit: "kW", register_bindings: { cp_a_power_w: "a", cp_b_power_w: "b" } },
+    sensors: [{ id: "grid", rawValue: 1.5, unit: "kW" }, { id: "a", rawValue: 10, unit: "" }, { id: "b", rawValue: 22, unit: "" }] });
+  expect(live.connectors?.[1]?.powerKw).toBe(10);
+  expect(live.connectors?.[2]?.powerKw).toBe(22);
+  expect(live.powerKw).toBe(32);
+});

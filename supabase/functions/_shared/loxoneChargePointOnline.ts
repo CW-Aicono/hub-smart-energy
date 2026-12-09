@@ -27,7 +27,7 @@ export async function saveLoxoneChargePointOnline(
 
   const { data: storages } = await supabase
     .from("energy_storages")
-    .select("charge_point_id, setpoint_integration_id, heartbeat_mode, heartbeat_ack_seen_at, register_bindings")
+    .select("charge_point_id, setpoint_integration_id, heartbeat_mode, heartbeat_ack_seen_at, register_bindings, cp_power_unit")
     .in("charge_point_id", points.map((p: any) => p.id));
   const storageByPoint = new Map((storages ?? []).map((s: any) => [s.charge_point_id, s]));
 

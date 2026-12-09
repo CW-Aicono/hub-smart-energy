@@ -1,3 +1,4 @@
+import { useChargePointLivePower } from "@/hooks/useChargePointLivePower";
 import { CHARGE_POINT_STATUS_META } from "@/lib/chargePointStatusPresentation";
 import { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -169,15 +170,16 @@ const ChargingPoints = () => {
   );
 
   const loxoneLive = useLoxoneChargePointLive(chargePoints as any);
+  const livePower = useChargePointLivePower(chargePoints);
 
-  const getActiveSession = (cpId: string) => activeSessions.find((s) => s.charge_point_id === cpId);
+
 
   // Liefert pro Stecker den aufbereiteten Status (inkl. aktiver Sessions pro connector_id)
   const getConnectorStatuses = (cp: ChargePoint): { connectorId: number; status: string }[] => {
     // Über Loxone angebundene Station: Zustand kommt aus den Miniserver-Sensoren, nicht aus OCPP.
     const lx = loxoneLive.get(cp.id);
     if (lx) {
-      return Array.from({ length: Math.max(1, cp.connector_count || 1) }, (_, i) => ({ connectorId: i + 1, status: lx.status }));
+      return Array.from({ length: Math.max(1, cp.connector_count || 1) }, (_, i) => ({ connectorId: i + 1, status: !lx.online ? lx.status : lx.connectors?.[i + 1]?.status ?? (cp.connector_count === 1 ? lx.status : "unknown") }));
     }
     const wsOnline = cp.ws_connected !== false;
     const connectors = connectorsByChargePoint.get(cp.id) ?? [];
@@ -791,7 +793,7 @@ const ChargingPoints = () => {
                         {filteredChargePoints.map((cp) => {
                           const effectiveStatus = getEffectiveStatus(cp);
                           const cfg = statusConfig[effectiveStatus as keyof typeof statusConfig] || statusConfig.offline;
-                          const activeSession = getActiveSession(cp.id);
+
                           const perConnectorStatuses = getConnectorStatuses(cp);
                           const occupiedCount = perConnectorStatuses.filter((c) => c.status === "charging").length;
                           const totalConnectors = perConnectorStatuses.length;
@@ -807,29 +809,20 @@ const ChargingPoints = () => {
                                 />
                               </TableCell>
                               <TableCell>
-                                {lx ? (
-                                  <>
-                                    <Badge variant={cfg.variant}>{t(cfg.labelKey as any)}</Badge>
-                                    {lx.powerKw !== null && (
-                                      <span className="ml-2 text-xs font-medium">{fmtKw(lx.powerKw)}</span>
-                                    )}
-                                    {lx.powerKw === null && lx.gridKw !== null && (
-                                      <span className="ml-2 text-xs text-muted-foreground">{t("lxCp.gridShort" as any)} {fmtKw(lx.gridKw)}</span>
-                                    )}
-                                    <span className="ml-2 text-xs text-muted-foreground">Loxone</span>
-                                  </>
-                                ) : (
-                                <StatusLiveDataHover chargePointId={cp.id}>
-                                  <Badge variant={cfg.variant} className="cursor-help">
-                                    {t(cfg.labelKey as any)}
-                                  </Badge>
-                                </StatusLiveDataHover>
-                                )}
-                                {!lx && activeSession && effectiveStatus !== "available" && (
-                                  <span className="ml-2 text-xs text-muted-foreground">
-                                    {fmtKwh(activeSession.energy_kwh, 1)}
-                                  </span>
-                                )}
+                                <div className="space-y-1.5 min-w-[150px]">
+                                  {perConnectorStatuses.map(({ connectorId, status }) => {
+                                    const meta = statusConfig[status as keyof typeof statusConfig] || statusConfig.unknown;
+                                    const reading = lx ? lx.connectors?.[connectorId] : livePower[cp.id]?.[connectorId];
+                                    const kw = reading?.powerKw ?? (lx && totalConnectors === 1 ? lx.powerKw : null);
+                                    const online = lx ? lx.online : cp.ws_connected !== false;
+                                    return <div key={connectorId} className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-xs font-medium">#{connectorId}</span>
+                                      <Badge variant={meta.variant}>{t(meta.labelKey as any)}</Badge>
+                                      <span className="text-xs font-semibold">{!lx && reading && "estimated" in reading && reading.estimated ? "≈ " : ""}{online && kw !== null ? fmtKw(kw) : "— kW"}</span>
+                                    </div>;
+                                  })}
+                                  {lx?.gridKw !== null && lx?.gridKw !== undefined && <p className="text-xs text-muted-foreground">{t("lxCp.gridShort" as any)} {fmtKw(lx.gridKw)}</p>}
+                                </div>
                               </TableCell>
 
                               <TableCell>{cp.address || "—"}</TableCell>

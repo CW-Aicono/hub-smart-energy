@@ -1,4 +1,5 @@
 import { HEARTBEAT_ACK_SAVE_MS, HEARTBEAT_INTERVAL_MS, HEARTBEAT_PULSE_MS, heartbeatCommand, heartbeatResetValue } from "./elmiAio.ts";
+import { heartbeatFailureState, sendHeartbeatWithRetry } from "./heartbeatReliability.ts";
 import { readLoxoneValue, sendLoxoneValue } from "./loxoneCommand.ts";
 
 /**
@@ -19,6 +20,7 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
   const beats = opts.beats ?? HEARTBEAT_BEATS_PER_RUN;
   const started = Date.now();
   const lastError = new Map<string, string | null>();
+  const failures = new Map<string, number>();
   const ackSavedAt = new Map<string, number>();
   let sent = 0;
 
@@ -44,7 +46,7 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
     await Promise.all(storages.map(async (s: any) => {
       const cmd = heartbeatCommand(s.heartbeat_mode, Date.now());
       if (cmd === null) return;
-      const err = await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, cmd);
+      let err = await sendHeartbeatWithRetry(() => sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, cmd));
       if (!err) sent++;
       // Impuls: nach kurzer Zeit selbst auf 0 zurücksetzen, sonst bliebe der Eingang dauerhaft auf 1.
       const reset = heartbeatResetValue(s.heartbeat_mode);
@@ -59,14 +61,16 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
             await admin.from("energy_storages").update({ heartbeat_ack_seen_at: new Date().toISOString() }).eq("id", s.id);
           }
         }
-        await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, reset);
+        err = await sendHeartbeatWithRetry(() => sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, reset));
       }
       // Nur beim ersten und letzten Takt sowie bei geändertem Fehlerstand speichern (wenig Schreiblast).
-      const changed = lastError.has(s.id) && lastError.get(s.id) !== err;
-      lastError.set(s.id, err);
+      const state = heartbeatFailureState(failures.get(s.id) ?? 0, err);
+      failures.set(s.id, state.failures);
+      const changed = lastError.has(s.id) && lastError.get(s.id) !== state.visibleError;
+      lastError.set(s.id, state.visibleError);
       if (i === 0 || i === beats - 1 || changed) {
         await admin.from("energy_storages").update({
-          heartbeat_last_error: err,
+          heartbeat_last_error: state.visibleError,
           ...(err ? {} : { heartbeat_last_sent_at: new Date().toISOString() }),
         }).eq("id", s.id);
       }

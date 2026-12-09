@@ -5347,6 +5347,7 @@ export type Database = {
           capacity_kwh: number
           charge_point_id: string | null
           control_mode: string
+          cp_power_unit: string | null
           created_at: string
           current_soc_pct: number | null
           device_template: string | null
@@ -5392,6 +5393,7 @@ export type Database = {
           capacity_kwh?: number
           charge_point_id?: string | null
           control_mode?: string
+          cp_power_unit?: string | null
           created_at?: string
           current_soc_pct?: number | null
           device_template?: string | null
@@ -5436,6 +5438,7 @@ export type Database = {
           capacity_kwh?: number
           charge_point_id?: string | null
           control_mode?: string
+          cp_power_unit?: string | null
           created_at?: string
           current_soc_pct?: number | null
           device_template?: string | null

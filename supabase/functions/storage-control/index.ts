@@ -4,6 +4,7 @@ import { resolveCaller, canAdminTenant, serviceClient, jsonResponse } from "../_
 import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
 import { clampManualSetpointKw, HEARTBEAT_OFF_REPEAT_MS, heartbeatCommand, heartbeatOffValue, toMiniserverSetpoint } from "../_shared/elmiAio.ts";
 import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
+import { sendHeartbeatWithRetry } from "../_shared/heartbeatReliability.ts";
 import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
 import { runZeroGridStorages } from "../_shared/zeroGrid.ts";
 
@@ -53,11 +54,11 @@ Deno.serve(async (req) => {
       if (!body.enabled) {
         await svc.from("energy_storages").update({ heartbeat_enabled: false }).eq("id", s.id);
         const off = heartbeatOffValue(s.heartbeat_mode);
-        const err = await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, off);
+        const err = await sendHeartbeatWithRetry(() => sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, off));
         await svc.from("energy_storages").update({ heartbeat_last_error: err }).eq("id", s.id);
         // Ein Schlag, der beim Ausschalten schon unterwegs war, kann die 0 überschreiben: kurz danach wiederholen.
         const again = new Promise((r) => setTimeout(r, HEARTBEAT_OFF_REPEAT_MS))
-          .then(() => sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, off))
+          .then(() => sendHeartbeatWithRetry(() => sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, off)))
           .catch((e) => console.error("[storage-control] heartbeat off", (e as Error).message));
         // deno-lint-ignore no-explicit-any
         (globalThis as any).EdgeRuntime?.waitUntil?.(again);
@@ -65,11 +66,11 @@ Deno.serve(async (req) => {
       }
       // Einschalten – Freigabe: 1. Impuls/Zähler: sofort senden, danach übernimmt der Takt.
       const first = s.heartbeat_mode === "enable" ? 1 : heartbeatCommand(s.heartbeat_mode, Date.now());
-      const err = first === null ? null : await sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, first);
+      const err = first === null ? null : await sendHeartbeatWithRetry(() => sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, first));
       // Die Einstellung wird auch bei Sendefehler gespeichert: der Regler sendet beim nächsten Lauf erneut.
       await svc.from("energy_storages").update({
         heartbeat_enabled: true,
-        heartbeat_last_error: err,
+        heartbeat_last_error: s.heartbeat_mode === "enable" && err ? "heartbeat_connection_failed" : null,
         ...(err ? {} : { heartbeat_last_sent_at: nowIso }),
       }).eq("id", s.id);
       if (s.heartbeat_mode !== "enable") {

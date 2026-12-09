@@ -22,6 +22,7 @@ export interface LoxoneBindings {
 
 /** Mit der Ladestation verknüpfter Speicher: seine Registertabelle liefert fehlende Zuordnungen. */
 export interface LinkedStorageRef {
+  cp_power_unit?: string | null;
   setpoint_integration_id?: string | null;
   heartbeat_mode?: string | null;
   /** Zuletzt ungleich 0 gelesene Heartbeat-Rückmeldung (nur Signalart „1 / 0“). */
@@ -98,6 +99,7 @@ export interface LoxoneChargePointLive {
   /** false = Heartbeat-Rückmeldung zugeordnet, kommt aber nicht passend zurück. */
   heartbeatOk: boolean | null;
   updatedAt: string | null;
+  connectors?: Record<number, { status: LoxoneChargePointStatus; powerKw: number | null }>;
 }
 
 /** Älter als 10 Minuten gilt der Miniserver-Stand als nicht mehr aktuell. */
@@ -203,7 +205,13 @@ export function resolveLoxoneChargePointLive(input: {
   const isGrid = b.power_kind === "grid";
   const measured = sensorPowerKw(find(b.power_sensor_id));
   const hasVehiclePower = src.vehiclePowerIds.length > 0;
-  const vehicleValues = src.vehiclePowerIds.map((id) => sensorPowerKw(find(id))).filter((v): v is number => v !== null);
+  const regUnit = input.storage?.cp_power_unit;
+  const readVehiclePower = (id: string) => {
+    const sensor = find(id);
+    const isRegister = [input.storage?.register_bindings?.cp_a_power_w, input.storage?.register_bindings?.cp_b_power_w].includes(id);
+    return sensorPowerKw(sensor) ?? (sensor && isRegister && isPowerUnit(regUnit) ? convert(sensor.rawValue, regUnit, POWER_FACTORS) : null);
+  };
+  const vehicleValues = src.vehiclePowerIds.map((id) => readVehiclePower(id)).filter((v): v is number => v !== null);
   const vehicleKw = vehicleValues.length ? vehicleValues.reduce((a, v) => a + v, 0) : null;
   const powerKw = hasVehiclePower ? vehicleKw : isGrid ? null : measured;
   const gridKw = isGrid ? measured : null;
@@ -227,7 +235,25 @@ export function resolveLoxoneChargePointLive(input: {
     // Nur Netzleistung bekannt: ohne Fahrzeug-Wert wird kein Ladevorgang behauptet.
     status = "available";
   }
-  return { status, online: true, powerKw, gridKw, energyKwh, deliveryKwh, offlineReason: null, updatedAt, heartbeatOk };
+  const sameMiniserver = !input.storage?.setpoint_integration_id || !input.integrationId || input.storage.setpoint_integration_id === input.integrationId;
+  const reg = sameMiniserver ? input.storage?.register_bindings ?? {} : {};
+  const connectors: Record<number, { status: LoxoneChargePointStatus; powerKw: number | null }> = {};
+  for (const [index, prefix] of ["a", "b"].entries()) {
+    const powerId = index === 0 && b.vehicle_power_sensor_id ? b.vehicle_power_sensor_id : reg[`cp_${prefix}_power_w`];
+    const statusId = index === 0 && b.vehicle_status_sensor_id ? b.vehicle_status_sensor_id : reg[`cp_${prefix}_status`];
+    if (!powerId && !statusId) continue;
+    const sensor = find(powerId);
+    // Zero is unit-independent; non-zero without a known unit remains unknown (no scaling guesses).
+    const kw = (powerId ? readVehiclePower(powerId) : null) ?? (toNumber(sensor?.rawValue) === 0 ? 0 : null);
+    const value = toNumber(find(statusId)?.rawValue);
+    const state: LoxoneChargePointStatus = value === null
+      ? kw === null ? "unknown" : kw >= LOXONE_CHARGING_MIN_KW ? "charging" : "available"
+      : parseValues(b.charging_values, DEFAULT_CHARGING_VALUES).includes(value) ? "charging"
+      : parseValues(b.connected_values, DEFAULT_CONNECTED_VALUES).includes(value) ? "preparing"
+      : value === 0 ? "unknown" : value === 5 || value === 6 || value === 7 ? "unknown" : "available";
+    connectors[index + 1] = { status: state, powerKw: kw };
+  }
+  return { status, online: true, powerKw, gridKw, energyKwh, deliveryKwh, offlineReason: null, updatedAt, heartbeatOk, connectors };
 }
 
 function parseValues(text: string | null | undefined, fallback: string): number[] {

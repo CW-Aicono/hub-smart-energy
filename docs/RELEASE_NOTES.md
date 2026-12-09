@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.54.0 – 09.12.2026
+- Status und Live-Ladeleistung in kW je Anschluss in Übersicht und Details; vorhandene OCPP-Phasenströme werden angezeigt. Netzleistung bleibt separat. Fehlende oder unklare Werte werden nicht erfunden.
+- Kurzzeitig abgebrochene Heartbeat-Übertragungen werden nach 500 ms erneut versucht; Warnung erst nach zwei fehlgeschlagenen Takten, verständliche Meldung statt Netzwerkdetails. Online-Prüfung und Speichersteuerung unverändert.
+- Für ELMI werden vorhandene A/B-Registerzuordnungen genutzt; keine doppelte Pflege. Die Ausgangseinheit W/kW lässt sich über der Registertabelle speichern; bei Leons ELMI ist das bestätigte kW bereits hinterlegt.
+
 ## v1.53.0 – 09.12.2026
 - „Ladepunkt hinzufügen“ fragt zuerst die Verbindungsart ab: OCPP oder Modbus. Der separate Knopf „Modbus-Wallbox“ entfällt.
 - Modbus-Ladepunkte zeigen keine OCPP-Reiter (OCPP-Log, Wartung, Eichrecht, Zugangssteuerung) und keine OCPP-ID/Passwort mehr. OCPP-Ladepunkte bleiben unverändert.

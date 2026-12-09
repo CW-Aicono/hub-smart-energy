@@ -1,3 +1,5 @@
+import { useChargePointLivePower } from "@/hooks/useChargePointLivePower";
+import { totalConnectorPower } from "@/lib/chargePointLivePower";
 import { CHARGE_POINT_STATUS_META } from "@/lib/chargePointStatusPresentation";
 import { canUnlockConnector } from "@/lib/chargerTemplates";
 import { useState, useMemo, useRef, useEffect } from "react";
@@ -139,6 +141,7 @@ const ChargePointDetail = () => {
   const cp = chargePoints.find((c) => c.id === id);
   const currentPhotoUrl = photoPreviewUrl || cp?.photo_url || null;
   const liveData = useOcppLiveData(cp?.id);
+  const ocppConnectorPower = useChargePointLivePower(cp ? [cp] : []);
   const loxoneLive = useLoxoneChargePointLive(cp ? [cp as any] : []).get(cp?.id ?? "");
   const { capabilities: ocppCapabilities, loading: capsLoading } = useOcppCapabilities(cp?.id);
   const probeTriggeredRef = useRef(false);
@@ -732,6 +735,16 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                       <CardContent className="p-6"><LoxoneLiveValues live={loxoneLive} /></CardContent>
                     </Card>
                   )}
+                  {!loxoneLive && (
+                    <div className="border-b border-border pb-4">
+                      <p className="text-sm text-muted-foreground">{t("cpLive.total" as any)}</p>
+                      <p className="text-2xl font-semibold">{(() => {
+                        const kw = cpOnline ? totalConnectorPower(ocppConnectorPower[cp.id] ?? {}, connectors.map((c) => c.connector_id)) : null;
+                        const estimated = Object.values(ocppConnectorPower[cp.id] ?? {}).some((v) => v.estimated);
+                        return `${estimated ? "≈ " : ""}${kw === null ? "— kW" : fmtKw(kw)}`;
+                      })()}</p>
+                    </div>
+                  )}
                   {/* Stability score */}
                   <Card>
                     <CardContent className="p-6 flex items-center gap-4">
@@ -889,7 +902,9 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                       </CardHeader>
                       <CardContent>
                         <ConnectorStatusGrid
-                          connectors={loxoneLive ? connectors.map((c) => ({ ...c, status: loxoneLive.status })) : connectors}
+                          connectors={loxoneLive ? connectors.map((c) => ({ ...c, status: !loxoneLive.online ? loxoneLive.status : loxoneLive.connectors?.[c.connector_id]?.status ?? (connectors.length === 1 ? loxoneLive.status : "unknown") })) : connectors}
+                          viaLoxone={isLoxone}
+                          livePower={loxoneLive ? (loxoneLive.connectors ?? (connectors.length === 1 ? { [connectors[0].connector_id]: { powerKw: loxoneLive.powerKw } } : {})) : ocppConnectorPower[cp.id]}
                           selectedConnectorId={selectedConnectorId}
                           onSelectConnector={setSelectedConnectorId}
                           selectable={isAdmin}

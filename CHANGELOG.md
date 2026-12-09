@@ -1,5 +1,11 @@
 # Änderungsprotokoll (intern)
 
+## v1.54.0 – 09.12.2026
+- Heartbeat: idempotente Übertragungen bei transienten Verbindungsfehlern nach 500 ms einmal wiederholen; zwei fehlgeschlagene Takte vor sichtbarer Warnung, Erfolg löscht Warnung. Auch Impuls-Rücksetzen wird geprüft. Online-/Watchdog-Logik und Nullregelung bleiben unverändert.
+- Anschlussanzeige: neue `chargePointLivePower`-Aggregation und begrenzter tenant-isolierter `useChargePointLivePower`-Abruf, je connector_id und Phase. Kein Verteilen von Stationssummen auf Anschlüsse, keine Doppelzählung Gesamt/Phasen. Strom/Spannung nur als gekennzeichnete Schätzung mit bekannten Phasen; Daten älter 5 min verfallen.
+- Loxone: A/B aus bestehenden Speicherregister-Zuordnungen, keine Verschiebung bei fehlendem A, keine Netzleistung als Fahrzeugleistung. Einheitenlose positive Leistungswerte bleiben unbekannt.
+- Migrationen 0102/0103: bestätigte kW-Ausgangseinheit separat in energy_storages.cp_power_unit (statt Register-JSON, damit paralleles Speichern von Zuordnungen die Einheit nicht entfernt); Datenbackfill nur Leons ELMI. Sichtbare Einheitenwahl über Registertabelle (nicht erneute Rohwertskalierung). Deploy: solar-charging-scheduler und storage-control (Heartbeat), loxone-api (gemeinsamer Resolver). 71 Tests grün; angemeldete ELMI-Ansicht und OCPP-Gegenprobe Desktop/Mobil ohne Laufzeitfehler. Aktive Fahrzeugladung und echte Unterbrechung nicht ausgelöst. Handbuch DE/EN/ES/NL.
+
 ## v1.53.0 – 09.12.2026
 - Modbus-/Loxone-Ladepunkt von OCPP getrennt (Leon). „Ladepunkt hinzufügen“ fragt zuerst die Verbindungsart ab (OCPP-Maske oder `ModbusWallboxWizard`, jetzt von außen gesteuert); der separate Knopf „Modbus-Wallbox“ auf der Ladepunkt-Seite entfällt, der Gateway-Assistent behält seinen Einstieg.
 - Detailseite: `src/lib/chargePointConnection.ts` (`visibleChargePointTabs`) blendet bei `data_source = 'loxone'` OCPP-Log, Zugangssteuerung, Wartung und Eichrecht aus; außerdem OCPP-ID, Passwort, RFID-Lesemodus, OCPP-Live-Daten, QR-Code und Fernbefehle. `ocpp_id` bleibt intern gespeichert. OCPP-Ladepunkte unverändert.
