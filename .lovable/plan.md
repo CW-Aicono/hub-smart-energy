@@ -28,7 +28,7 @@ Pro Standort (nichts fest vorgegeben):
 
 - **Hausanschluss-Vorsicherung** in Ampere,
 - **Stations-Vorsicherung** in Ampere,
-- **Anschlussart** (Phasen/Spannung) zur Umrechnung in kW; bis zu deiner Antwort als dreiphasig 400 V vorbelegt, aber änderbar,
+- Umrechnung in kW für beide Sicherungen **dreiphasig mit 400 V** (\(P=\sqrt{3}\cdot 400\,\text{V}\cdot I\); 63 A entsprechen etwa 43,6 kW),
 - **Sicherheitsabstand** zur Sicherung in kW.
 
 Pro Speicher:
@@ -43,7 +43,7 @@ Pro Speicher:
 |---|---|
 | PV-Überschuss aktiviert und Einspeisung vorhanden | nur Überschuss: Einspeisung minus Puffer |
 | PV-Überschuss deaktiviert | eingestellte Ladeleistung aus dem Netz |
-| Fahrzeug angeschlossen und lädt | maximal verfügbare Leistung (siehe unten) |
+| Fahrzeug angeschlossen und lädt | maximal verfügbare Netzleistung zur Station; Akku unterstützt, wird nicht geladen |
 | Akku voll (echter SOC) | 0 kW |
 | Kein frischer Wert der Messstelle oder der Grenze 1074 | 0 kW |
 
@@ -69,7 +69,9 @@ Ergibt die Rechnung 0 oder weniger, wird nicht geladen. Fehlt eine Sicherungsang
 ### Fahrzeug angeschlossen und lädt
 
 - Erkennung über Status und Leistung der Anschlüsse A/B (1308/1358, 1306/1356). Beide melden derzeit 0; die Erkennung ist deshalb ein eigener Testpunkt mit einem echten Fahrzeug.
-- Während der Ladung wird 1200 auf die oben berechnete maximal verfügbare Leistung gesetzt und in jedem Lauf nachgeführt.
+- Während der Ladung wird 1200 auf die oben berechnete maximal verfügbare **Netzleistung zur Station** gesetzt und in jedem Lauf nachgeführt (Beispiel: 50 kW aus dem Netz).
+- Die Batterie wird in dieser Zeit **nicht geladen**, sondern unterstützt die Fahrzeugladung zusätzlich (Beispiel: 50 kW Netz + Batterie = 150 kW am Auto). PV-Überschuss- und Netzladen des Akkus pausieren so lange.
+- Ob die ELMI die Netzleistung bei dieser Vorgabe vollständig ans Fahrzeug weitergibt und den Akku nicht mitlädt, wird im Vor-Ort-Test mit Register 1024 und dem SOC-Verlauf nachgewiesen.
 - Endet die Ladung, gilt wieder PV-Überschuss oder Netzladen.
 
 ## 3. Teil B – SOC-Korrektur (Voraussetzung)
