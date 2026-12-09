@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.61.0 – 09.12.2026
+- ELMI: Ein gemeinsamer Wochenplan ersetzt die getrennten Zeitfenster. Je Zeitfenster wählst du Uhrzeit, Wochentage und die Betriebsart: Batterie laden, Nullregelung, PV-Überschuss oder Ruhe. PV-Überschuss und Batterieladen lassen sich damit kombinieren.
+- ELMI: PV-Überschussladen hat einen Mindest-Überschuss für den Start (ab 5 kW) und läuft bei kurzen Einbrüchen bis zu 2,5 Minuten weiter.
+- ELMI: Der Regelverlauf zeigt, ob die Stationsleistung gemessen oder aus dem letzten Sollwert übernommen wurde.
+
 ## v1.60.0 – 09.12.2026
 - ELMI: Die Nullregelung hat einen eigenen Ein/Aus-Schalter. Ausgeschaltet laufen Ladeplan, PV-Überschussladen und Fahrzeugvorrang weiter.
 

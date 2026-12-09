@@ -1,11 +1,18 @@
 # Roadmap
 
+## ELMI: gemeinsamer Wochenplan (09.12., Leon)
+- [x] v1.61.0: Wochenplan mit Betriebsart je Zeitfenster (Batterie laden, Nullregelung, PV-Überschuss, Ruhe) und Grundeinstellung; PV-Mindest-Überschuss mit Duldung 2,5 Minuten; Fahrzeugregeln je Betriebsart; gemessene Stationsleistung 1070 für den Bezug; Übernahme der bisherigen Einstellungen (Migration 0110); Vergleichstest gegen den Regler bis v1.60.0.
+- [x] Geprüft: Tests und Typprüfung grün; drei Funktionen in Staging; Regelläufe 14:51/14:54 UTC mit neuem Regler (Ziel-Ladestand 70 % erreicht, 0 kW, Stationsleistung „gemessen“); Wochenplan an der ELMI auf Desktop und Mobil (nichts gespeichert).
+- [ ] Wartet auf Nutzer: eine Nacht Nullregelung mit Entladen, um Register 1072 zu bestätigen; danach Messung auch fürs Entladen einschalten (`EMS_MEASURED_EXPORT`).
+- [ ] Wartet auf Nutzer: PV-Fenster im Wochenplan mit echter Einspeisung testen; Station ohne Speicher; Fahrzeugtest an A und B.
+- [ ] Extern: Live-Deploy v1.61.0 (Migration 0110 zuerst, dann `storage-control`, `solar-charging-scheduler`, `loxone-api`).
+
 ## ELMI: Energiemanagement-Seite als Abfolge (09.12., Leon)
 - [x] v1.58.0: Abfolge Datenquelle → Miniserver → Sensoren → Leistungsbegrenzung → Speicher ja/nein → PV → Vorrang → Regelung → Energiemanagement Speicher → Register → Regelverlauf; ein Speichern (Transaktion, Migration 0108), Akkuschutz-Sperre am Speicher-Schalter, Audit-Eintrag, Steuerungs-Eintrag wird automatisch angelegt.
 - [x] v1.58.1: Mindest-Ladestand der Batterie nur von 10 % bis 100 % einstellbar (Oberfläche und Server).
 - [x] v1.59.0: Nullregelung abschaltbar – Schalter Automatik/Manuell im Bereich „Energiemanagement Speicher“, Felder je nach Betriebsart.
 - [x] v1.60.0: Eigener Ein/Aus-Schalter für die Nullregelung (wie beim Ladeplan); Ladeplan und PV laufen ausgeschaltet weiter.
-- [ ] Vorschlag (eigener Plan): Ist-Leistung der Station (1070/1072) statt letztem Sollwert für die Reserve am Hausanschluss.
+- [x] v1.61.0: Ist-Leistung der Station (1070) statt letztem Sollwert für die Reserve am Hausanschluss (Bezug); Entladen (1072) folgt nach Bestätigung.
 - [ ] Wartet auf Nutzer: schriftliche ELMI-Bestätigung zu Register 1200 bei Fahrzeugladung; Schutz je Phase im Miniserver; 1074 in der ELMI-Weboberfläche (derzeit 10 kW) begrenzt auch den Netzbezug fürs Fahrzeug.
 - [ ] Extern: Live-Deploy v1.58.0 (Migration 0108 zuerst, dann `storage-control`, dann Oberfläche).
 
