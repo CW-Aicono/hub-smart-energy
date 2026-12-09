@@ -22,8 +22,9 @@ Gilt nur für die ELMI-Vorlage mit Modbus-Anbindung. OCPP-Ladestationen und ande
 
 6  Station hat einen Batteriespeicher              Schiebeschalter
 
-7  Vorrang bei ladendem Fahrzeug                   nur mit Speicher (Speicher / Fahrzeug)
-8  PV-Überschussladen                              mit und ohne Speicher
+7  PV-Überschussladen                              mit und ohne Speicher; Einstellwerte
+                                                   erscheinen erst bei eingeschaltetem Schalter
+8  Vorrang bei ladendem Fahrzeug                   nur mit Speicher (Speicher / Fahrzeug)
 9  Regelung: Automatik / Manuell                   mit und ohne Speicher
 
 10 Energiemanagement Speicher                      nur mit Speicher
@@ -34,7 +35,7 @@ Gilt nur für die ELMI-Vorlage mit Modbus-Anbindung. OCPP-Ladestationen und ande
 
 11 Registerwerte (aufklappbar)                     ohne Speicher ohne Batterie- und
                                                    Wechselrichter-Gruppe
-12 Regelverlauf
+12 Regelverlauf                                    wie heute, ganz unten
 ```
 
 ## Was sich für dich ändert
@@ -46,9 +47,21 @@ Gilt nur für die ELMI-Vorlage mit Modbus-Anbindung. OCPP-Ladestationen und ande
 - **Beim Ausschalten des Speichers** werden ein aktiver Ladeplan und die Nullregelung mit abgeschaltet (heute schon Pflicht beim Speichern). Die eingetragenen Zeiten bleiben gespeichert und sind wieder da, wenn der Schalter zurückgestellt wird.
 - **„Energiemanagement Speicher und Station" wird aufgeteilt.** Daraus wird „Energiemanagement Speicher" (Schritt 10).
 
+## Meine Abweichungen von deiner Reihenfolge
+
+Deine Reihenfolge ist übernommen. Drei Dinge schlage ich zusätzlich vor, weil die Station sonst nicht vollständig einzurichten ist:
+
+1. **Sollwert- und Heartbeat-Eingang gehören zu „Miniserver" (Schritt 2).** Ohne sie kann AICONO nichts an die Station senden, auch nicht bei einer Station ohne Speicher.
+2. **Der Zähler am Hausanschluss gehört zur Leistungsbegrenzung (Schritt 5).** Ohne ihn kann weder die Sicherung geschützt noch PV-Überschuss erkannt werden.
+3. **„Automatik / Manuell" steht als eigener Schritt 9 direkt vor dem Speicher-Bereich.** Erst wenn oben alles eingetragen ist, wird scharf geschaltet. Der Schalter gilt mit und ohne Speicher.
+
+## Verknüpfung der Funktionen
+
+Alle Funktionen bleiben so miteinander verbunden wie heute: ein gemeinsamer Regler, dieselbe Rangfolge (Leistungsbegrenzung, Fahrzeugvorrang, Nullregelung, Ladeplan, PV-Laden), dieselben Sperren und derselbe Akkuschutz. Es wird nur umsortiert und ein- oder ausgeblendet; die Rechenwege und gespeicherten Werte werden nicht angefasst.
+
 ## Vorschlag zu „Energiemanagement Station"
 
-Kein eigener Bereich. Begründung: Die Leistungsbegrenzung steht bereits oben in Schritt 5, und für die Station bleibt sonst nur das PV-Überschussladen übrig. Das bekommt deshalb einen eigenen, kleinen Schritt 8, der mit und ohne Speicher sichtbar ist. So gibt es keine fast leere Karte.
+Kein eigener Bereich. Begründung: Die Leistungsbegrenzung steht bereits oben in Schritt 5, und für die Station bleibt sonst nur das PV-Überschussladen übrig. Das bekommt deshalb einen eigenen, kleinen Schritt 7, der mit und ohne Speicher sichtbar ist. So gibt es keine fast leere Karte.
 
 ## Unverändert
 
