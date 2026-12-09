@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.57.1 – 09.12.2026
+- Die lange ELMI-Registertabelle ist jetzt deutlich kompakter: Jede Obergruppe lässt sich über ihre Überschrift auf- und zuklappen. Beim Öffnen sind alle Gruppen eingeklappt; Zuordnungen und aktuelle Werte bleiben unverändert.
+
 ## v1.57.0 – 09.12.2026
 - Neu für ELMI-Stationen über Modbus: Karte „Energiemanagement Speicher und Station“. Leistungsbegrenzung, Ladeplan, PV-Überschussladen und Vorrang arbeiten mit der Nullregelung in einem Regler zusammen.
 - Leistungsbegrenzung: Hausanschluss-Sicherung und Stations-Obergrenze in Ampere sowie ein Sicherheitsabstand. Kein Wert für die Station liegt über der kleinsten Grenze.

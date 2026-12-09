@@ -1,5 +1,8 @@
 # Änderungsprotokoll (intern)
 
+## v1.57.1 – 09.12.2026
+- ELMI-Registertabelle: die vorhandenen Obergruppen Batterie, Wechselrichter, Zustand, Netzanschluss, Ladepunkt A/B und Schreibregister sind über ihre Überschrift einzeln auf- und zuklappbar; beim Öffnen sind alle Gruppen eingeklappt. Zuordnungen, Werte und Regelung bleiben unverändert. Handbuch DE/EN/ES/NL.
+
 ## v1.57.0 – 09.12.2026
 - Gemeinsames Energiemanagement für ELMI über Modbus (Leon, freigegebener Plan): neue reine Entscheidung `_shared/storageEms.ts` (`decideEms`) mit fester Reihenfolge Leistungsbegrenzung → Fahrzeugvorrang → Nullregelung → Ladeplan → PV-Überschuss → 0 kW; `zeroGrid.ts` ruft sie in jedem Regellauf auf, die Nullregelung selbst (`computeZeroGridSetpoint`) bleibt unverändert und wird nur beim Laden auf die Sicherungen begrenzt.
 - Grundlage Register 1200 (Leon + Anleitung v1.4): Netzleistung der Station. Ohne Auto lädt/entlädt der Akku; mit Auto kommt der Wert zusätzlich zur Akkuleistung ins Fahrzeug. Fahrzeug lädt = Status 3 an 1308/1358, ersatzweise Ladeleistung ≥ 1 kW bei Status 0.

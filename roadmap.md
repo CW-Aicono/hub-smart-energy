@@ -1,6 +1,7 @@
 # Roadmap
 
 ## ELMI: gemeinsames Energiemanagement (09.12., Leon)
+- [x] v1.57.1: Modbus-Registertabelle je Obergruppe auf-/zuklappbar, alle Gruppen starten eingeklappt; Zuordnungen und Regelung unverändert.
 - [x] v1.57.0: ein Regler für Register 1200 (Leistungsbegrenzung → Fahrzeugvorrang → Nullregelung → Ladeplan → PV-Überschuss), Karte „Energiemanagement Speicher und Station“ mit Pflichtangaben je Bereich und Tagesübersicht, Option „ohne Speicher“, Laufsperre, Sollwert-Wiederholversuch, Sofort-Regellauf, Regelverlauf mit Betriebsart/Fahrzeug/Grenze. Vier OCPP-Karten bei ELMI über Modbus ausgeblendet, OCPP-Dienste überspringen Modbus-Ladepunkte. Migration 0107.
 - [x] Geprüft: 591 Tests grün; angemeldete Ansicht der ELMI auf Desktop und Mobil (Karte, Sperren, Pflichtangaben; nichts gespeichert). Station stand auf „Manuell“, daher kein automatischer Regellauf mit dem neuen Regler beobachtet.
 - [ ] Wartet auf Nutzer: Sicherungen eintragen, Ladeplan und PV-Überschussladen ohne Fahrzeug testen; danach Vorrang mit echtem Fahrzeug an A und B.

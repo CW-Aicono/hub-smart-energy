@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import StorageControlHistoryCard from "@/components/charging/StorageControlHistoryCard";
 import StorageEmsCard from "@/components/charging/StorageEmsCard";
-import { BatteryCharging, HeartPulse, Lock, Send } from "lucide-react";
+import { BatteryCharging, ChevronDown, HeartPulse, Lock, Send } from "lucide-react";
 import { elmiPowerLimits, isElmiStorage, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 import { ELMI_READ_REGISTERS, ELMI_WRITE_REGISTERS, elmiRegisterFormat } from "@/lib/elmiRegisters";
 
@@ -60,6 +60,16 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<any>(null);
   const [manualKw, setManualKw] = useState("0");
+  const [openRegisterGroups, setOpenRegisterGroups] = useState<Set<string>>(() => new Set());
+
+  const toggleRegisterGroup = (group: string) => {
+    setOpenRegisterGroups((current) => {
+      const next = new Set(current);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!storage) { setForm(null); return; }
@@ -381,14 +391,27 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
                   const bound = form.register_bindings?.[r.key] ?? "";
                   const s = bound ? sensorById.get(bound) : undefined;
                   const newGroup = i === 0 || ELMI_READ_REGISTERS[i - 1].group !== r.group;
+                  const groupOpen = openRegisterGroups.has(r.group);
                   return (
                     <Fragment key={r.address}>
                       {newGroup && (
-                        <TableRow className="bg-muted/40 hover:bg-muted/40">
-                          <TableCell colSpan={6} className="py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t(`elmiCtl.grp.${r.group}`)}</TableCell>
+                        <TableRow className="bg-muted/40 hover:bg-muted/40" data-register-group={r.group}>
+                          <TableCell colSpan={6} className="p-0">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="h-9 w-full justify-between rounded-none px-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+                              onClick={() => toggleRegisterGroup(r.group)}
+                              aria-expanded={groupOpen}
+                              aria-label={`${t(`elmiCtl.grp.${r.group}`)}: ${t(groupOpen ? "elmiCtl.collapseGroup" : "elmiCtl.expandGroup")}`}
+                            >
+                              {t(`elmiCtl.grp.${r.group}`)}
+                              <ChevronDown className={`h-4 w-4 transition-transform ${groupOpen ? "rotate-180" : ""}`} />
+                            </Button>
+                          </TableCell>
                         </TableRow>
                       )}
-                      <TableRow>
+                      {groupOpen && <TableRow>
                         <TableCell className="font-mono">{r.address}</TableCell>
                         <TableCell>{t(`elmiCtl.reg.${r.key}`)}{r.values && <p className="text-xs text-muted-foreground">{r.values}</p>}</TableCell>
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{elmiRegisterFormat(r)}</TableCell>
@@ -406,39 +429,53 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
                         <TableCell className="text-right font-medium">
                           {s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit || ((r.key === "cp_a_power_w" || r.key === "cp_b_power_w") ? form.cp_power_unit ?? "" : "")}`.trim() : "–"}
                         </TableCell>
-                      </TableRow>
+                      </TableRow>}
                     </Fragment>
                   );
                 })}
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableCell colSpan={6} className="py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("elmiCtl.grp.write")}</TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.set_power}</TableCell>
-                  <TableCell>{t("elmiCtl.reg.set_power")}</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">S32 · ×0,1 · W</TableCell>
-                  <TableCell>{t("elmiCtl.write")}</TableCell>
-                  <TableCell>
-                    {canEdit ? (
-                      <div className="flex items-center gap-2">
-                        <Input className="w-24" inputMode="decimal" value={manualKw} onChange={(e) => setManualKw(e.target.value)} aria-label={t("elmiCtl.manualKw")} />
-                        <span className="text-sm text-muted-foreground">kW</span>
-                        <Button size="sm" variant="outline" onClick={sendManual} disabled={busy || !storage.setpoint_control_uuid || !storage.setpoint_integration_id}>
-                          <Send className="h-3.5 w-3.5 mr-1" />{t("elmiCtl.send")}
-                        </Button>
-                      </div>
-                    ) : "–"}
+                <TableRow className="bg-muted/40 hover:bg-muted/40" data-register-group="write">
+                  <TableCell colSpan={6} className="p-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-9 w-full justify-between rounded-none px-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+                      onClick={() => toggleRegisterGroup("write")}
+                      aria-expanded={openRegisterGroups.has("write")}
+                      aria-label={`${t("elmiCtl.grp.write")}: ${t(openRegisterGroups.has("write") ? "elmiCtl.collapseGroup" : "elmiCtl.expandGroup")}`}
+                    >
+                      {t("elmiCtl.grp.write")}
+                      <ChevronDown className={`h-4 w-4 transition-transform ${openRegisterGroups.has("write") ? "rotate-180" : ""}`} />
+                    </Button>
                   </TableCell>
-                  <TableCell className="text-right font-medium">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * storageSetpointFactor(storage), 3)})` : "–"}</TableCell>
                 </TableRow>
-                <TableRow>
-                  <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.heartbeat}</TableCell>
-                  <TableCell>{t("elmiCtl.reg.heartbeat")}</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">U32</TableCell>
-                  <TableCell>{t("elmiCtl.write")}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{t("elmiCtl.hbBySwitch")}</TableCell>
-                  <TableCell className="text-right font-medium">{storage.heartbeat_enabled ? t("elmiCtl.hbStateOn") : t("elmiCtl.hbStateOff")}</TableCell>
-                </TableRow>
+                {openRegisterGroups.has("write") && <>
+                  <TableRow>
+                    <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.set_power}</TableCell>
+                    <TableCell>{t("elmiCtl.reg.set_power")}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">S32 · ×0,1 · W</TableCell>
+                    <TableCell>{t("elmiCtl.write")}</TableCell>
+                    <TableCell>
+                      {canEdit ? (
+                        <div className="flex items-center gap-2">
+                          <Input className="w-24" inputMode="decimal" value={manualKw} onChange={(e) => setManualKw(e.target.value)} aria-label={t("elmiCtl.manualKw")} />
+                          <span className="text-sm text-muted-foreground">kW</span>
+                          <Button size="sm" variant="outline" onClick={sendManual} disabled={busy || !storage.setpoint_control_uuid || !storage.setpoint_integration_id}>
+                            <Send className="h-3.5 w-3.5 mr-1" />{t("elmiCtl.send")}
+                          </Button>
+                        </div>
+                      ) : "–"}
+                    </TableCell>
+                    <TableCell className="text-right font-medium">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * storageSetpointFactor(storage), 3)})` : "–"}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.heartbeat}</TableCell>
+                    <TableCell>{t("elmiCtl.reg.heartbeat")}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">U32</TableCell>
+                    <TableCell>{t("elmiCtl.write")}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{t("elmiCtl.hbBySwitch")}</TableCell>
+                    <TableCell className="text-right font-medium">{storage.heartbeat_enabled ? t("elmiCtl.hbStateOn") : t("elmiCtl.hbStateOff")}</TableCell>
+                  </TableRow>
+                </>}
               </TableBody>
             </Table>
           </div>
