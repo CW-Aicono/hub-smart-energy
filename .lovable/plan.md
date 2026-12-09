@@ -1,6 +1,6 @@
 # Nullregelung der ELMI AiO 360 – Funktions- und Prüfleitfaden
 
-Diese Übersicht beschreibt den aktuell gebauten Stand und dient als Prüfprotokoll. **Es sind keine Code- oder Konfigurationsänderungen vorgesehen.** Die abweichende SOC-Zuordnung wird entsprechend deiner Entscheidung nur dokumentiert.
+Diese Übersicht beschreibt den aktuell gebauten Stand und dient als Prüfprotokoll. **Geplant ist jetzt nur eine nachvollziehbare Nullregelungs-Historie mit Anzeige und Export.** Die abweichende SOC-Zuordnung wird entsprechend deiner Entscheidung nicht verändert. Änderungen an SOC-Logik, Ist-Leistung, Zählerfrische oder Heartbeat-Rückmeldung warten auf eine separate Freigabe.
 
 ## 1. Ziel der Funktion
 
