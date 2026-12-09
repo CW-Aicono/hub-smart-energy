@@ -1,5 +1,13 @@
 # Roadmap
 
+## ELMI: SOC-Korrektur, Akkuschutz und Regelverlauf (09.12., Leon)
+- [x] v1.56.0 Teil B: SOC nur aus Register 1004, Höchstalter 15 Minuten, Zustand „Pausiert (SOC unbekannt)“; Datenannahme und Miniserver-Synchronisation überschreiben keine Zuordnung mehr; Ersatzsuche nur bei genau einem Speicher. Migrationen 0104/0105.
+- [x] Ergänzungen: Ladesperre bei Netzbezug, Akkuschutz auch im Handbetrieb, Herkunft/Abrufzeit von 1024 im Verlauf (Migration 0106); zweiter Speicher „Speicher Zentrale ESB“ in Staging gelöscht.
+- [x] Teil C: Regelverlauf mit Zeitraum-Filter, Details und CSV; Aufbewahrung 90 Tage.
+- [ ] Wartet auf Nutzer: SOC-Zeitstempel eine Stunde beobachten (nie älter als 15 Minuten); Handtests mit Entladen erst danach.
+- [ ] Wartet auf Nutzer: Teil A (Laden außerhalb des Zeitfensters, Fahrzeugvorrang) – Bedeutung von Register 1200 bei Fahrzeugladung von ELMI bestätigen lassen; danach neuer Plan mit Prüfung je Phase, Pflicht-Ist-Leistung 1024, Live-Werten ≤ 60 s und Laufsperre. Vorgaben: Vorsicherungen pro Standort in Ampere (dreiphasig 400 V), PV-Überschuss ohne Netzstrom, sonst feste oder maximal verfügbare Ladeleistung, Fahrzeug hat Vorrang und Akku unterstützt.
+- [ ] Extern: Live-Deploy v1.56.0 (Migrationen 0104–0106 zuerst, dann Funktionen); bisher nur Staging.
+
 ## Referenzzähler: aktuelle Datenbasis (09.12., Leon)
 - [x] Lösung 1: frischen Loxone-Snapshot bevorzugen, Historienfenster auf 12 Minuten erweitern; keine Sollwert-Haltefunktion und kein neuer Abfragetakt.
 - [x] 62 Regressionstests bestanden; solar-charging-scheduler, storage-control und beide DLM-Funktionen in Cloud ausgerollt. Angemeldete ELMI-Prüfung: automatischer Regellauf 08:18:01, „Aktiv (regelt)“, -30 kW, kein Sendefehler; Handbuch vier Sprachen und v1.54.1.

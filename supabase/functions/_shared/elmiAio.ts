@@ -99,7 +99,7 @@ export function isWithinWindow(nowMinutes: number, start: string, end: string): 
   return s < e ? nowMinutes >= s && nowMinutes < e : nowMinutes >= s || nowMinutes < e;
 }
 
-export type ZeroGridState = "active" | "outside_window" | "heartbeat_off" | "no_data";
+export type ZeroGridState = "active" | "outside_window" | "heartbeat_off" | "no_data" | "soc_unknown";
 
 export interface ZeroGridInput extends Omit<StorageSetpointInput, "gridKw" | "allowSelfDischarge"> {
   /** Netzleistung am Referenzzähler, null = kein aktueller Wert. */
@@ -122,21 +122,38 @@ export function computeZeroGridSetpoint(i: ZeroGridInput): { setpointKw: number;
     return { setpointKw: 0, state: "outside_window" };
   }
   if (i.gridKw === null || !Number.isFinite(i.gridKw)) return { setpointKw: 0, state: "no_data" };
-  const setpointKw = computeStorageSetpointKw({ ...i, gridKw: i.gridKw, allowSelfDischarge: true });
+  // Fehlender oder veralteter Ladestand: weder laden noch entladen (Schutz vor Tiefentladung).
+  if (i.socPct === null || !Number.isFinite(i.socPct)) return { setpointKw: 0, state: "soc_unknown" };
+  const computed = computeStorageSetpointKw({ ...i, gridKw: i.gridKw, allowSelfDischarge: true });
+  // Sperre beim Laden: Netzbezug trotz Ladesollwert → nicht weiter laden. Die Regel senkt nur, sie erhöht nie.
+  const setpointKw = isChargeImportGuard(i.gridKw, i.currentSetpointKw) ? Math.min(computed, 0) : computed;
   return { setpointKw: setpointKw === 0 ? 0 : setpointKw, state: "active" };
+}
+
+/** Der Referenzzähler zeigt Bezug, obwohl zuletzt ein Ladesollwert galt. */
+export function isChargeImportGuard(gridKw: number | null, currentSetpointKw: number): boolean {
+  return gridKw !== null && Number.isFinite(gridKw) && gridKw > 0 && currentSetpointKw > 0;
 }
 
 /**
  * Begrenzt einen von Hand gesendeten Sollwert: Laden bis zur Ladegrenze,
  * Entladen höchstens bis zum Netzbezug ohne Speicher (nie ins Netz).
  * Ohne aktuellen Zählerwert ist Entladen nicht erlaubt.
+ * Akkuschutz wie in der Automatik: bei unbekanntem Ladestand oder am Mindest-Ladestand kein Entladen,
+ * ab 100 % kein Laden. Die Mindestleistung gilt im Handbetrieb nicht.
  */
 export function clampManualSetpointKw(i: {
   requestedKw: number; gridKw: number | null; currentSetpointKw: number;
   maxChargeKw: number; maxDischargeKw: number;
+  /** Ladestand in %, null = unbekannt (fehlend oder zu alt). */
+  socPct: number | null; minSocPct?: number;
 }): number {
   if (!Number.isFinite(i.requestedKw)) return 0;
-  if (i.requestedKw >= 0) return round1(Math.min(i.requestedKw, Math.max(0, i.maxChargeKw)));
+  if (i.requestedKw >= 0) {
+    if (i.socPct !== null && i.socPct >= 100) return 0;
+    return round1(Math.min(i.requestedKw, Math.max(0, i.maxChargeKw)));
+  }
+  if (i.socPct === null || !Number.isFinite(i.socPct) || i.socPct <= (i.minSocPct ?? 5)) return 0;
   if (i.gridKw === null || !Number.isFinite(i.gridKw)) return 0;
   const baseGridKw = Math.max(0, i.gridKw - i.currentSetpointKw);
   const allowed = Math.min(-i.requestedKw, Math.max(0, i.maxDischargeKw), baseGridKw);

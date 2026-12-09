@@ -70,7 +70,7 @@ describe("Nullregelung Hausanschluss", () => {
 });
 
 describe("Sollwert von Hand", () => {
-  const m = { gridKw: 10 as number | null, currentSetpointKw: 0, maxChargeKw: 50, maxDischargeKw: 50 };
+  const m = { gridKw: 10 as number | null, currentSetpointKw: 0, maxChargeKw: 50, maxDischargeKw: 50, socPct: 60 as number | null, minSocPct: 10 };
   it("begrenzt Laden auf die Ladegrenze", () => {
     expect(clampManualSetpointKw({ ...m, requestedKw: 80 })).toBe(50);
   });
@@ -80,6 +80,20 @@ describe("Sollwert von Hand", () => {
   it("entlädt nicht bei Einspeisung oder ohne Zählerwert", () => {
     expect(clampManualSetpointKw({ ...m, gridKw: -5, requestedKw: -30 })).toBe(0);
     expect(clampManualSetpointKw({ ...m, gridKw: null, requestedKw: -30 })).toBe(0);
+  });
+  it("schützt den Akku auch von Hand: kein Entladen am Mindest-Ladestand oder bei unbekanntem SOC", () => {
+    expect(clampManualSetpointKw({ ...m, socPct: 10, requestedKw: -5 })).toBe(0);
+    expect(clampManualSetpointKw({ ...m, socPct: null, requestedKw: -5 })).toBe(0);
+    expect(clampManualSetpointKw({ ...m, socPct: 11, requestedKw: -5 })).toBe(-5);
+  });
+  it("lädt von Hand nicht ab 100 %, aber bei unbekanntem SOC", () => {
+    expect(clampManualSetpointKw({ ...m, socPct: 100, requestedKw: 20 })).toBe(0);
+    expect(clampManualSetpointKw({ ...m, socPct: 99, requestedKw: 20 })).toBe(20);
+    expect(clampManualSetpointKw({ ...m, socPct: null, requestedKw: 20 })).toBe(20);
+  });
+  it("lässt die Mindestleistung im Handbetrieb außer Acht", () => {
+    expect(clampManualSetpointKw({ ...m, requestedKw: -1.5 })).toBe(-1.5);
+    expect(clampManualSetpointKw({ ...m, requestedKw: 0.5 })).toBe(0.5);
   });
 });
 
@@ -116,5 +130,24 @@ describe("Übergabe an den Miniserver", () => {
     expect(shouldSkipStateRead("AbC", "Slider", ["abc"])).toBe(true);
     expect(shouldSkipStateRead("a", "Meter", ["b"])).toBe(false);
     expect(shouldSkipStateRead("a", "Slider")).toBe(false);
+  });
+});
+
+describe("Sperre beim Laden", () => {
+  const g = { bufferKw: 2, minKw: 5, maxChargeKw: 10, maxDischargeKw: 30, socPct: 60 as number | null, minSocPct: 10, scheduleMode: "always" as const, windowStart: "00:00", windowEnd: "00:00", nowMinutes: 600, heartbeatOk: true };
+  it("sendet 0 kW, wenn der Zähler Bezug zeigt, während zuletzt geladen wurde", () => {
+    // Ohne Sperre: 3 − 10 = −7 kW → weiter laden mit 5 kW.
+    expect(computeZeroGridSetpoint({ ...g, gridKw: 3, currentSetpointKw: 10 })).toEqual({ setpointKw: 0, state: "active" });
+  });
+  it("senkt den Sollwert nur: Entladen bei hohem Bezug bleibt erlaubt", () => {
+    expect(computeZeroGridSetpoint({ ...g, gridKw: 25, currentSetpointKw: 5 })).toEqual({ setpointKw: -18, state: "active" });
+  });
+  it("greift nicht bei Einspeisung oder ohne Ladesollwert", () => {
+    expect(computeZeroGridSetpoint({ ...g, gridKw: -3, currentSetpointKw: 10 })).toEqual({ setpointKw: 10, state: "active" });
+    expect(computeZeroGridSetpoint({ ...g, gridKw: -12, currentSetpointKw: 0 })).toEqual({ setpointKw: 10, state: "active" });
+  });
+  it("schützt den Akku in der Automatik: kein Entladen am Mindest-Ladestand, kein Laden ab 100 %", () => {
+    expect(computeZeroGridSetpoint({ ...g, gridKw: 20, currentSetpointKw: 0, socPct: 10 }).setpointKw).toBe(0);
+    expect(computeZeroGridSetpoint({ ...g, gridKw: -20, currentSetpointKw: 0, socPct: 100 }).setpointKw).toBe(0);
   });
 });

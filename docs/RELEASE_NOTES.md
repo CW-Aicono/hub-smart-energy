@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.56.0 – 09.12.2026
+- Neu: „Regelverlauf“ beim ELMI-Speicher. Jeder Regellauf, Moduswechsel und Handbefehl wird mit Referenzwert, Sollwert, gesendetem Wert, Ist-Leistung, Ladestand und Rückmeldung der Station festgehalten. Zeitraum wählbar, CSV-Export, Aufbewahrung 90 Tage.
+- Der Ladestand der ELMI kommt jetzt ausschließlich aus Register 1004. Fehlt er oder ist er älter als 15 Minuten, pausiert die Automatik („Pausiert (SOC unbekannt)“).
+- Akkuschutz in Automatik und Handbetrieb: kein Entladen am Mindest-Ladestand oder bei unbekanntem SOC, kein Laden ab 100 %. Zeigt der Referenzzähler Netzbezug, während der Speicher lädt, wird das Laden beendet.
+
 ## v1.55.0 – 09.12.2026
 - ELMI übernimmt maximale Lade- und Entladeleistung automatisch aus Register 1074/1076; die manuellen Eingabefelder entfallen. Die aktuellen Grenzen bleiben in der Statusanzeige sichtbar.
 - Anschlussleistungen A/B werden direkt in kW gelesen; die Einheitenwahl entfällt. Sollwerte werden mit dem festen Faktor 10.000 gesendet, ohne zusätzliches Eingabefeld.

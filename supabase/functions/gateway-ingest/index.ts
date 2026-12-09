@@ -14,6 +14,7 @@
  *   POST (default)                            – Readings einfügen
  */
 
+import { resolveIngestSocStorage } from "../_shared/storageSoc.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { recordWorkerHeartbeat } from "../_shared/workerStatus.ts";
@@ -1539,14 +1540,15 @@ async function handleBridgeReadings(req: Request): Promise<Response> {
 
       const { data: storages } = await supabase
         .from("energy_storages")
-        .select("id, power_meter_id, soc_sensor_uuid, current_soc_pct, soc_updated_at")
+        .select("id, device_template, power_meter_id, soc_sensor_uuid, current_soc_pct, soc_updated_at")
         .eq("tenant_id", row.tenant_id)
         .eq("location_id", meter.location_id);
 
-      const storage = (storages ?? []).find((s: any) => s.power_meter_id === meter.id)
-        ?? (storages ?? []).find((s: any) => String(s.soc_sensor_uuid ?? "").toLowerCase() === row.uuid)
-        ?? (storages ?? []).find((s: any) => !s.power_meter_id);
-      if (!storage) continue;
+      // Eingetragene SOC-Zuordnungen bleiben unangetastet; ELMI-Speicher lesen den SOC nur aus Register 1004
+      // (Miniserver-Synchronisation). Ersatzsuche nur bei genau einem Speicher am Standort.
+      const target = resolveIngestSocStorage((storages ?? []) as any[], meter.id, row.uuid);
+      if (!target) continue;
+      const storage = target.storage as any;
 
       // IO-Reduktion: SOC nur schreiben, wenn Delta ≥ 0.5% ODER letzte
       // Aktualisierung >5 Min alt. Vorher: 9k Updates/Tag auf 3 Zeilen.
@@ -1554,7 +1556,7 @@ async function handleBridgeReadings(req: Request): Promise<Response> {
       const currentSocAt = (storage as any).soc_updated_at as string | null;
       const delta = currentSoc == null ? Infinity : Math.abs(currentSoc - row.value);
       const ageMs = currentSocAt ? Date.now() - new Date(currentSocAt).getTime() : Infinity;
-      const uuidChanged = storage.soc_sensor_uuid !== row.uuid;
+      const uuidChanged = target.assignUuid;
       const meterLinkChanged = storage.power_meter_id !== meter.id;
       if (!uuidChanged && !meterLinkChanged && delta < 0.5 && ageMs < 5 * 60_000) continue;
 

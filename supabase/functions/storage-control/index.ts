@@ -2,7 +2,9 @@ import { fetchStoragePowerLimits, storageSetpointFactor } from "../_shared/elmiR
 import { z } from "https://esm.sh/zod@3.23.8";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { resolveCaller, canAdminTenant, serviceClient, jsonResponse } from "../_shared/authz.ts";
-import { fetchLatestMeterPowerKw } from "../_shared/meterPower.ts";
+import { resolveMeterPower } from "../_shared/meterPower.ts";
+import { effectiveSocPct } from "../_shared/storageSoc.ts";
+import { backfillSetpointAck, fetchStorageDiagnostics, writeControlLog } from "../_shared/storageControlLog.ts";
 import { clampManualSetpointKw, HEARTBEAT_OFF_REPEAT_MS, heartbeatCommand, heartbeatOffValue, toMiniserverSetpoint } from "../_shared/elmiAio.ts";
 import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
 import { sendHeartbeatWithRetry } from "../_shared/heartbeatReliability.ts";
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
 
     const { data: s } = await svc
       .from("energy_storages")
-      .select("id, tenant_id, device_template, register_bindings, control_mode, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id, setpoint_send_factor, heartbeat_mode")
+      .select("id, tenant_id, device_template, register_bindings, control_mode, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id, setpoint_send_factor, heartbeat_mode, heartbeat_enabled, current_soc_pct, soc_updated_at, min_soc_pct")
       .eq("id", body.storageId)
       .maybeSingle();
     if (!s || !(await canAdminTenant(svc, caller, s.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
@@ -96,7 +98,7 @@ Deno.serve(async (req) => {
           return jsonResponse({ success: false, error: "Automatik konnte nicht gespeichert werden. Die Speicher-Schutzregel muss aktualisiert werden (Migration 0100)." }, 409, cors);
         }
         // Sofort regeln: der von Hand gesetzte Wert wird durch den eigenen Sollwert ersetzt.
-        const [r] = await runZeroGridStorages(svc, new Date(), { storageId: s.id });
+        const [r] = await runZeroGridStorages(svc, new Date(), { storageId: s.id, event: "mode_auto" });
         const ok = !!r && r.state !== "error" && r.state !== "not_configured";
         return jsonResponse({ success: ok, mode: "auto", state: r?.state ?? "error", appliedKw: r?.setpoint_kw ?? null, error: ok ? null : "Sollwert konnte nicht gesendet werden" }, 200, cors);
       }
@@ -106,16 +108,31 @@ Deno.serve(async (req) => {
         control_mode: "monitor_only", zero_last_state: null,
         last_setpoint_kw: err ? Number(s.last_setpoint_kw ?? 0) : 0, last_setpoint_at: nowIso, last_setpoint_error: err,
       }).eq("id", s.id);
+      const diagnostics = await fetchStorageDiagnostics(svc, s);
+      await backfillSetpointAck(svc, s.id, diagnostics);
+      await writeControlLog(svc, s, {
+        event: "mode_manual", state: err ? "error" : "manual", prevSetpointKw: Number(s.last_setpoint_kw ?? 0), setpointKw: 0, sentRaw: 0,
+        socPct: effectiveSocPct(s.current_soc_pct, s.soc_updated_at), sendError: err, diagnostics,
+      });
       return jsonResponse({ success: !err, mode: "manual", appliedKw: 0, error: err }, 200, cors);
     }
 
     const current = Number(s.last_setpoint_kw ?? 0);
-    const gridKw = s.zero_ref_meter_id ? await fetchLatestMeterPowerKw(svc, s.zero_ref_meter_id) : null;
+    const reference = s.zero_ref_meter_id ? await resolveMeterPower(svc, s.zero_ref_meter_id) : null;
+    const gridKw = reference?.kw ?? null;
     const limits = await fetchStoragePowerLimits(svc, s);
+    // Akkuschutz auch von Hand: fehlender oder über 15 Minuten alter Ladestand gilt als unbekannt.
+    const socPct = effectiveSocPct(s.current_soc_pct, s.soc_updated_at);
+    const minSocPct = Number(s.min_soc_pct ?? 5);
     const applied = clampManualSetpointKw({
       requestedKw: body.kw, gridKw, currentSetpointKw: current,
-      maxChargeKw: limits.maxChargeKw, maxDischargeKw: limits.maxDischargeKw,
+      maxChargeKw: limits.maxChargeKw, maxDischargeKw: limits.maxDischargeKw, socPct, minSocPct,
     });
+    const limiting = applied === body.kw ? null
+      : body.kw > 0 ? (socPct !== null && socPct >= 100 ? "soc_full" : "charge_limit")
+      : socPct === null ? "soc_unknown"
+      : socPct <= minSocPct ? "soc_min"
+      : Math.abs(applied) >= limits.maxDischargeKw ? "discharge_limit" : "grid_export_guard";
     const sentValue = toMiniserverSetpoint(applied, storageSetpointFactor(s));
     const err = await sendLoxoneValue(s.setpoint_integration_id, s.setpoint_control_uuid, sentValue);
     await svc.from("energy_storages").update({
@@ -125,7 +142,15 @@ Deno.serve(async (req) => {
       // Wert von Hand → Automatik aus, sonst überschreibt der nächste Regellauf den Wert.
       ...(s.control_mode === "monitor_only" ? {} : { control_mode: "monitor_only", zero_last_state: null }),
     }).eq("id", s.id);
-    return jsonResponse({ success: !err, switchedToManual: s.control_mode !== "monitor_only", requestedKw: body.kw, appliedKw: applied, sentValue, gridKw, error: err }, 200, cors);
+    const diagnostics = await fetchStorageDiagnostics(svc, s);
+    await backfillSetpointAck(svc, s.id, diagnostics);
+    await writeControlLog(svc, s, {
+      event: "manual_setpoint", state: err ? "error" : "manual", reference, prevSetpointKw: current, setpointKw: applied, sentRaw: sentValue,
+      limiting,
+      maxChargeKw: limits.maxChargeKw, maxDischargeKw: limits.maxDischargeKw,
+      socPct, sendError: err, diagnostics,
+    });
+    return jsonResponse({ success: !err, switchedToManual: s.control_mode !== "monitor_only", requestedKw: body.kw, appliedKw: applied, limiting, sentValue, gridKw, error: err }, 200, cors);
   } catch (e) {
     console.error("[storage-control]", (e as Error).message);
     return jsonResponse({ error: "Interner Fehler" }, 500, cors);

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import StorageControlHistoryCard from "@/components/charging/StorageControlHistoryCard";
 import { BatteryCharging, HeartPulse, Lock, Send } from "lucide-react";
 import { elmiPowerLimits, isElmiStorage, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 import { ELMI_READ_REGISTERS, ELMI_WRITE_REGISTERS, elmiRegisterFormat } from "@/lib/elmiRegisters";
@@ -213,7 +214,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
     const r = await call({ action: "setpoint", kw });
     if (r) toast({
       title: `${t("elmiCtl.sent")}: ${num(r.appliedKw)} kW`,
-      description: [`${t("elmiCtl.sentRaw")}: ${num(r.sentValue, 3)}`, r.appliedKw !== kw ? t("elmiCtl.limited") : "", r.switchedToManual ? t("elmiCtl.switchedManual") : ""].filter(Boolean).join(" · "),
+      description: [`${t("elmiCtl.sentRaw")}: ${num(r.sentValue, 3)}`, r.appliedKw !== kw ? (r.limiting ? `${t("elmiCtl.limitedBy")}: ${t(`ctlLog.limit.${r.limiting}`)}` : t("elmiCtl.limited")) : "", r.switchedToManual ? t("elmiCtl.switchedManual") : ""].filter(Boolean).join(" · "),
     });
   };
 
@@ -230,6 +231,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   const limitText = (v: number | null) => v === null ? "–" : `${num(v)} kW`;
 
   return (
+    <>
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -241,7 +243,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       <CardContent className="space-y-6">
         {/* Live-Status */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.soc")}</p><p className="font-semibold">{live("soc_pct") ?? (currentPct != null ? `${num(currentPct, 0)} %` : "–")}</p></div>
+          <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.soc")}</p><p className="font-semibold">{live("soc_pct") ?? (currentPct != null ? `${num(currentPct, 0)} %` : "–")}</p><p className="text-xs text-muted-foreground">{storage.soc_updated_at ? when(storage.soc_updated_at) : t("ctlLog.socUnknown")}</p></div>
           <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.lastSetpoint")}</p><p className="font-semibold">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW` : "–"}</p><p className="text-xs text-muted-foreground">{when(storage.last_setpoint_at)}</p></div>
           <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxCharge")}</p><p className="font-semibold">{fixedElmi ? limitText(limits.maxChargeKw) : `${num(storage.max_charge_kw)} kW`}</p>{!fixedElmi && live("available_charge_w") && <p className="text-xs text-muted-foreground">{t("elmiCtl.fromStation")}: {live("available_charge_w")}</p>}</div>
           <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxDischarge")}</p><p className="font-semibold">{fixedElmi ? limitText(limits.maxDischargeKw) : `${num(storage.max_discharge_kw)} kW`}</p>{!fixedElmi && live("available_discharge_w") && <p className="text-xs text-muted-foreground">{t("elmiCtl.fromStation")}: {live("available_discharge_w")}</p>}</div>
@@ -445,5 +447,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
         {canEdit && <Button onClick={() => save()} disabled={busy}>{t("common.save")}</Button>}
       </CardContent>
     </Card>
+    <StorageControlHistoryCard storageId={storage.id} storageName={storage.name} />
+    </>
   );
 }

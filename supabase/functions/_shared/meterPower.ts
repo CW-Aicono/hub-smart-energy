@@ -30,6 +30,18 @@ const RECENT_WINDOW_MIN = 5;
 // bucket rounding plus delayed persistence; this does not extend live/OCPP TTLs.
 const HISTORY_WINDOW_MIN = 12;
 
+export type MeterPowerSource =
+  | "snapshot" | "gateway_exact" | "gateway_related" | "history_5min" | "history_raw" | "simulation" | "virtual";
+
+export interface MeterPowerReading {
+  kw: number | null;
+  source: MeterPowerSource | null;
+  /** ISO time of the measurement; a history bucket marks the start of its five minutes. */
+  measuredAt: string | null;
+}
+
+const NO_READING: MeterPowerReading = { kw: null, source: null, measuredAt: null };
+
 type BridgePowerSample = {
   uuid: string;
   value: number;
@@ -110,7 +122,7 @@ async function readPlainMeterKw(
   sensorUuid: string | null,
   tenantId: string | null,
   integrationId: string | null,
-): Promise<number | null> {
+): Promise<MeterPowerReading> {
   const cutoff = new Date(Date.now() - RECENT_WINDOW_MIN * 60_000).toISOString();
 
   // Read the already fetched Miniserver state, not the history bucket or another
@@ -129,7 +141,7 @@ async function readPlainMeterKw(
       ? (snapshot.sensors as LoxoneSensorValue[]).find((s) => s.id?.toLowerCase() === sensorUuid.toLowerCase())
       : undefined;
     const kw = sensor?.status === "online" ? sensorPowerKw(sensor) : null;
-    if (kw !== null && Number.isFinite(kw)) return kw;
+    if (kw !== null && Number.isFinite(kw)) return { kw, source: "snapshot", measuredAt: snapshot.fetched_at ?? null };
   }
 
   // Prefer gateway raw samples. Loxone exposes related State-UUIDs for live power,
@@ -165,34 +177,52 @@ async function readPlainMeterKw(
       bridgeRows = (data ?? []) as BridgePowerSample[];
     }
     const bridge = pickBridgePowerSample(bridgeRows, sensorUuid);
-    if (bridge) return Number(bridge.value);
+    if (bridge) {
+      const exact = bridge.uuid.toLowerCase() === sensorUuid.toLowerCase();
+      return { kw: Number(bridge.value), source: exact ? "gateway_exact" : "gateway_related", measuredAt: bridge.received_at };
+    }
   }
 
   const historyCutoff = new Date(Date.now() - HISTORY_WINDOW_MIN * 60_000).toISOString();
   const { data: agg } = await admin
     .from("meter_power_readings_5min")
-    .select("power_avg")
+    .select("power_avg, bucket")
     .eq("meter_id", meterId)
     .gte("bucket", historyCutoff)
     .order("bucket", { ascending: false })
     .limit(1);
-  if (agg && agg.length > 0) return Number(agg[0].power_avg);
+  if (agg && agg.length > 0) return { kw: Number(agg[0].power_avg), source: "history_5min", measuredAt: agg[0].bucket ?? null };
   const { data: raw } = await admin
     .from("meter_power_readings")
-    .select("power_value")
+    .select("power_value, recorded_at")
     .eq("meter_id", meterId)
     .gte("recorded_at", historyCutoff)
     .order("recorded_at", { ascending: false })
     .limit(1);
-  return raw && raw.length > 0 ? Number(raw[0].power_value) : null;
+  return raw && raw.length > 0
+    ? { kw: Number(raw[0].power_value), source: "history_raw", measuredAt: raw[0].recorded_at ?? null }
+    : NO_READING;
 }
 
+/** Thin wrapper kept for existing callers: the kW value of resolveMeterPower. */
 export async function fetchLatestMeterPowerKw(
   admin: Admin,
   meterId: string,
   visited: Set<string> = new Set(),
 ): Promise<number | null> {
-  if (visited.has(meterId)) return 0; // cycle guard
+  return (await resolveMeterPower(admin, meterId, visited)).kw;
+}
+
+/**
+ * One resolver for control and control history: value, where it came from and when it
+ * was measured. Source and time are only known for directly measured meters.
+ */
+export async function resolveMeterPower(
+  admin: Admin,
+  meterId: string,
+  visited: Set<string> = new Set(),
+): Promise<MeterPowerReading> {
+  if (visited.has(meterId)) return { kw: 0, source: "virtual", measuredAt: null }; // cycle guard
   visited.add(meterId);
 
   const { data: meter } = await admin
@@ -200,10 +230,10 @@ export async function fetchLatestMeterPowerKw(
     .select("id, capture_type, sim_unit, location_id, sensor_uuid, tenant_id, location_integration_id")
     .eq("id", meterId)
     .maybeSingle();
-  if (!meter) return null;
+  if (!meter) return NO_READING;
 
   if (meter.capture_type === "simulation") {
-    return readSimulationKw(admin, meterId, meter.sim_unit as string | null);
+    return { kw: await readSimulationKw(admin, meterId, meter.sim_unit as string | null), source: "simulation", measuredAt: null };
   }
 
   if (meter.capture_type === "virtual") {
@@ -214,7 +244,7 @@ export async function fetchLatestMeterPowerKw(
       )
       .eq("virtual_meter_id", meterId)
       .order("sort_order");
-    if (!sources || sources.length === 0) return null;
+    if (!sources || sources.length === 0) return NO_READING;
 
     // Collect CP ids we need to resolve in one shot
     const cpIds = new Set<string>();
@@ -246,7 +276,7 @@ export async function fetchLatestMeterPowerKw(
     for (const s of sources as any[]) {
       let v: number | null = null;
       if (s.source_meter_id) {
-        v = await fetchLatestMeterPowerKw(admin, s.source_meter_id, visited);
+        v = (await resolveMeterPower(admin, s.source_meter_id, visited)).kw;
       } else if (s.source_charge_point_id) {
         v = cpLive[s.source_charge_point_id] ?? 0;
       } else if (s.source_charge_point_group_id) {
@@ -262,7 +292,7 @@ export async function fetchLatestMeterPowerKw(
       anyResolved = true;
       total += s.operator === "-" ? -v : v;
     }
-    return anyResolved ? total : null;
+    return anyResolved ? { kw: total, source: "virtual", measuredAt: null } : NO_READING;
   }
 
   return readPlainMeterKw(admin, meterId, meter.sensor_uuid as string | null, meter.tenant_id as string | null, meter.location_integration_id as string | null);

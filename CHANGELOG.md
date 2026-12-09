@@ -1,5 +1,13 @@
 # Änderungsprotokoll (intern)
 
+## v1.56.0 – 09.12.2026
+- SOC-Korrektur (Leon, Plan Teil B): Ursache war ein von `loxone-api` automatisch angelegter Zweitspeicher, der sich Register 1004 als SOC nahm; die ELMI bekam ersatzweise 1006 (SOH). Neu `_shared/storageSoc.ts`: ELMI-SOC ausschließlich aus `register_bindings.soc_pct` (Schreibweg Miniserver-Synchronisation, Zeitstempel je Lauf), `gateway-ingest` schreibt bei ELMI keinen SOC, überschreibt keine eingetragene Zuordnung, Ersatzsuche „Speicher ohne Zähler“ nur bei genau einem Speicher am Standort; neben einer ELMI keine automatische Suche für andere Speicher. Höchstalter 15 Minuten (`effectiveSocPct`), neuer Zustand `soc_unknown`.
+- Akkuschutz (Ergänzungen 1/3): Ladesperre bei Netzbezug mit positivem letzten Sollwert (senkt nur); `clampManualSetpointKw` sperrt Entladen bei SOC ≤ Mindest-Ladestand oder unbekanntem SOC und Laden ab 100 %; Mindestleistung im Handbetrieb weiter ausgenommen.
+- Regelverlauf (Teil C): Tabelle `storage_control_log` (RLS je Tenant, Schreiben nur Service), `_shared/storageControlLog.ts` schreibt nach dem Sollwertversand und wirft nie; `resolveMeterPower` liefert Wert, Quelle, Messzeitpunkt (`fetchLatestMeterPowerKw` bleibt Wrapper); 1078-Rückmeldung wird nur eindeutig nachgetragen; 1024 mit Herkunft und Abrufzeitpunkt. Edge Function `storage-control-log` (Tenant aus Speicher, Zugriff per Sitzung), Karte „Regelverlauf“ mit Zeitraum und CSV (`safeCell`). Tägliche Löschung > 90 Tage per pg_cron (1 Lauf/Tag).
+- Migrationen 0104 (SOC-Quelle, Regelverlauf, Aufbewahrung), 0105 (falsche Auto-Zuordnung neben ELMI), 0106 (Herkunft 1024); alle wiederholbar. In Staging zusätzlich der unbenutzte Speicher „Speicher Zentrale ESB“ nach Rückfrage gelöscht (Einzeldaten, keine Migration).
+- Zurückgestellt: Teil A (Laden außerhalb des Zeitfensters, Fahrzeugvorrang) bis zur Klärung von Register 1200 bei Fahrzeugladung, Phasenprüfung, Live-Werten ≤ 60 s und Laufsperre.
+- Verifikation: 558 Tests grün; Funktionen in Staging ausgerollt; ELMI-SOC 49 % aus 1004, Regelläufe mit Quelle/Alter/1024/1078 im Verlauf.
+
 ## v1.55.0 – 09.12.2026
 - ELMI-Lade-/Entladegrenzen aus den frischen, tenant-/integrationsgebundenen Registerquellen 1074/1076 statt manueller Einstellungen. Gemeinsamer Resolver für Nullregelung, Handbefehle und PV-Speichersteuerung; fehlende/ungültige Grenzen sperren die jeweilige Richtung, gültige Null bleibt erhalten.
 - ELMI-Sollwertfaktor fest 10000 in allen Sendepfaden und beim Speichern; Ausgangseinheit A/B fest kW. Eingabefelder für Grenzen, Faktor, A/B-Einheit und optionale Fahrzeug-/Heartbeat-Zuordnungen ausgeblendet; Registerautomatik bleibt aktiv. Andere Speicher und OCPP unverändert. Handbuch in DE/EN/ES/NL aktualisiert.

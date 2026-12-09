@@ -1,4 +1,5 @@
 import { isInternalCaller } from "../_shared/internalAuth.ts";
+import { socSyncPlans } from "../_shared/storageSoc.ts";
 import { saveLoxoneChargePointOnline } from "../_shared/loxoneChargePointOnline.ts";
 import { isWriteOnlyControlType, shouldSkipStateRead } from "../_shared/loxoneReadGuard.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -717,7 +718,7 @@ async function syncBatterySoc(
   try {
     const { data: storages, error } = await supabase
       .from("energy_storages")
-      .select("id, name, soc_sensor_uuid, current_soc_pct, soc_updated_at, power_meter_id")
+      .select("id, name, device_template, register_bindings, setpoint_integration_id, soc_sensor_uuid, current_soc_pct, soc_updated_at, power_meter_id")
       .eq("tenant_id", tenantId)
       .eq("location_id", locationId);
     if (error) {
@@ -725,7 +726,7 @@ async function syncBatterySoc(
       return;
     }
 
-    const rows = (storages ?? []) as Array<{ id: string; name: string; soc_sensor_uuid: string | null; current_soc_pct: number | null; soc_updated_at: string | null; power_meter_id: string | null }>;
+    const rows = socSyncPlans((storages ?? []) as Array<{ id: string; name: string; device_template: string | null; register_bindings: Record<string, string | null> | null; setpoint_integration_id: string | null; soc_sensor_uuid: string | null; current_soc_pct: number | null; soc_updated_at: string | null; power_meter_id: string | null }>, locationIntegrationId);
 
     const { data: locationMeters } = await supabase
       .from("meters")
@@ -741,7 +742,8 @@ async function syncBatterySoc(
 
     // Discovery, falls (a) mindestens ein Storage ohne UUID existiert
     // oder (b) noch gar keiner existiert (dann evtl. auto-anlegen).
-    const needsDiscovery = rows.length === 0 || rows.some((r) => !r.soc_sensor_uuid || r.current_soc_pct == null || !r.soc_updated_at);
+    // Nur Speicher ohne eingetragene Zuordnung suchen selbst; ELMI nutzt ausschließlich Register 1004.
+    const needsDiscovery = rows.length === 0 || rows.some((r) => r.plan.mode === "discover");
     let candidates: SocCandidate[] = [];
     if (needsDiscovery) {
       const controlsCount = Object.keys(structure.controls || {}).length;
@@ -786,12 +788,14 @@ async function syncBatterySoc(
 
     // B) Für jede Zeile: UUID zuweisen (falls fehlt) und aktuellen Wert schreiben
     for (const row of rows) {
-      let uuid = row.soc_sensor_uuid;
+      if (row.plan.mode === "skip") continue;
+      let uuid: string | null = row.plan.mode === "fixed" ? row.plan.uuid : null;
       let value: number | null = null;
 
       if (!uuid && candidates.length > 0) {
         // Nimm besten (noch nicht anderweitig verwendeten) Kandidaten
-        const used = new Set(rows.map((r) => r.soc_sensor_uuid).filter(Boolean) as string[]);
+        // Werte, die in der Registertabelle eines Speichers stehen (z. B. SOH, Fahrzeug-SOC), sind keine freien Kandidaten.
+        const used = new Set(rows.flatMap((r) => [r.soc_sensor_uuid, ...Object.values(r.register_bindings ?? {})]).filter(Boolean).map((u) => String(u).toLowerCase()));
         const pick = candidates.find((c) => !used.has(c.uuid));
         if (pick) {
           uuid = pick.uuid;
@@ -856,7 +860,8 @@ async function syncBatterySoc(
         }
       }
 
-      if (value == null && candidates.length > 0) {
+      // Eine eingetragene Zuordnung wird nie durch einen Kandidaten ersetzt.
+      if (value == null && row.plan.mode === "discover" && candidates.length > 0) {
         const replacement = candidates.find((c) => c.currentValue != null && c.uuid !== uuid) ?? candidates.find((c) => c.currentValue != null);
         if (replacement) {
           console.log(`[SOC-Sync] Ersetze ungültige SOC-Quelle ${uuid} durch ${replacement.uuid} (${replacement.name}, value=${replacement.currentValue})`);

@@ -14541,6 +14541,118 @@ export type Database = {
           },
         ]
       }
+      storage_control_log: {
+        Row: {
+          ack_at: string | null
+          ack_raw: number | null
+          ack_state: string | null
+          created_at: string
+          diagnostics_at: string | null
+          event: string
+          heartbeat_ack: number | null
+          heartbeat_enabled: boolean | null
+          id: string
+          inverter_at: string | null
+          inverter_kw: number | null
+          inverter_source: string | null
+          limiting: string | null
+          max_charge_kw: number | null
+          max_discharge_kw: number | null
+          prev_setpoint_kw: number | null
+          ref_age_s: number | null
+          ref_kw: number | null
+          ref_measured_at: string | null
+          ref_source: string | null
+          send_error: string | null
+          sent_raw: number | null
+          setpoint_kw: number | null
+          soc_pct: number | null
+          soc_stored_pct: number | null
+          soc_updated_at: string | null
+          state: string
+          storage_id: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ack_at?: string | null
+          ack_raw?: number | null
+          ack_state?: string | null
+          created_at?: string
+          diagnostics_at?: string | null
+          event?: string
+          heartbeat_ack?: number | null
+          heartbeat_enabled?: boolean | null
+          id?: string
+          inverter_at?: string | null
+          inverter_kw?: number | null
+          inverter_source?: string | null
+          limiting?: string | null
+          max_charge_kw?: number | null
+          max_discharge_kw?: number | null
+          prev_setpoint_kw?: number | null
+          ref_age_s?: number | null
+          ref_kw?: number | null
+          ref_measured_at?: string | null
+          ref_source?: string | null
+          send_error?: string | null
+          sent_raw?: number | null
+          setpoint_kw?: number | null
+          soc_pct?: number | null
+          soc_stored_pct?: number | null
+          soc_updated_at?: string | null
+          state: string
+          storage_id: string
+          tenant_id: string
+        }
+        Update: {
+          ack_at?: string | null
+          ack_raw?: number | null
+          ack_state?: string | null
+          created_at?: string
+          diagnostics_at?: string | null
+          event?: string
+          heartbeat_ack?: number | null
+          heartbeat_enabled?: boolean | null
+          id?: string
+          inverter_at?: string | null
+          inverter_kw?: number | null
+          inverter_source?: string | null
+          limiting?: string | null
+          max_charge_kw?: number | null
+          max_discharge_kw?: number | null
+          prev_setpoint_kw?: number | null
+          ref_age_s?: number | null
+          ref_kw?: number | null
+          ref_measured_at?: string | null
+          ref_source?: string | null
+          send_error?: string | null
+          sent_raw?: number | null
+          setpoint_kw?: number | null
+          soc_pct?: number | null
+          soc_stored_pct?: number | null
+          soc_updated_at?: string | null
+          state?: string
+          storage_id?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "storage_control_log_storage_id_fkey"
+            columns: ["storage_id"]
+            isOneToOne: false
+            referencedRelation: "energy_storages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storage_control_log_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       storage_soc_readings: {
         Row: {
           created_at: string
@@ -17036,6 +17148,10 @@ export type Database = {
         Returns: undefined
       }
       cleanup_stale_integration_errors: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      cleanup_storage_control_log: {
         Args: Record<PropertyKey, never>
         Returns: number
       }

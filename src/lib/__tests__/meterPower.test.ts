@@ -88,7 +88,7 @@ describe("reference meter data source (solution 1)", () => {
 });
 
 describe("zero-grid full source-to-command flow", () => {
-  const storage = { id: "storage", control_mode: "zero_grid", status: "active", setpoint_integration_id: "integration", setpoint_control_uuid: "setpoint", zero_ref_meter_id: "meter", last_setpoint_kw: 0, setpoint_send_factor: 10000, min_setpoint_kw: 5, max_charge_kw: 29.2, max_discharge_kw: 29.2, current_soc_pct: 60, min_soc_pct: 5 };
+  const storage = { id: "storage", soc_updated_at: atAge(2), control_mode: "zero_grid", status: "active", setpoint_integration_id: "integration", setpoint_control_uuid: "setpoint", zero_ref_meter_id: "meter", last_setpoint_kw: 0, setpoint_send_factor: 10000, min_setpoint_kw: 5, max_charge_kw: 29.2, max_discharge_kw: 29.2, current_soc_pct: 60, min_soc_pct: 5 };
   it("keeps regulating at the reported 08:06 bucket gap using fresh power", async () => {
     const { admin, updates } = fixture({ energy_storages: [storage], gateway_sensor_snapshots: [snapshot(31.2)], meter_power_readings_5min: [{ meter_id: "meter", power_avg: 31.2, bucket: "2026-12-09T07:00:00Z" }] });
     const result = await runZeroGridStorages(admin, now);
