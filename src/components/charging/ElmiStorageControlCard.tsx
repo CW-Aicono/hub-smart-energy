@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import StorageControlHistoryCard from "@/components/charging/StorageControlHistoryCard";
-import StorageEmsCard from "@/components/charging/StorageEmsCard";
 import { BatteryCharging, HeartPulse, Lock, Send } from "lucide-react";
 import { elmiPowerLimits, isElmiStorage, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT } from "../../../supabase/functions/_shared/stationSetup";
@@ -342,7 +341,6 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
         {canEdit && <Button onClick={() => save()} disabled={busy}>{t("common.save")}</Button>}
       </CardContent>
     </Card>
-    {fixedElmi && <StorageEmsCard storage={storage} locationId={locationId} canEdit={canEdit} />}
     <StorageControlHistoryCard storageId={storage.id} storageName={storage.name} />
     </>
   );

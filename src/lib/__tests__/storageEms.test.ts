@@ -1,21 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
-  availableGridKw, chargePlanActive, decideEms, fuseKw, needsFastRun, normalizeChargePlan, validateEmsSettings,
-  vehicleChargingFromSensors, type ChargePlan, type EmsInput,
+  activeScheduleMode, availableGridKw, berlinWeekday, decideEms, EMS_PV_HOLD_MS, fuseKw, needsFastRun, normalizeSchedule, scheduleForBattery,
+  scheduleFromLegacy, stationPower, validateEmsSettings, vehicleChargingFromSensors, windowsOverlap,
+  type EmsInput, type EmsSchedule, type EmsSettings, type ScheduleMode, type ScheduleWindow,
 } from "../../../supabase/functions/_shared/storageEms";
-import { computeZeroGridSetpoint } from "../../../supabase/functions/_shared/elmiAio";
+import { berlinMinutesOfDay, computeZeroGridSetpoint } from "../../../supabase/functions/_shared/elmiAio";
 import { isOcppControlled } from "../../../supabase/functions/_shared/chargePointControl";
 
-const plan = (p: Partial<ChargePlan> = {}): ChargePlan => ({
-  enabled: true, windows: [{ start: "10:00", end: "14:00", days: [] }], power_mode: "fixed", power_kw: 20, target_soc_pct: 90, ...p,
+const win = (p: Partial<ScheduleWindow> = {}): ScheduleWindow => ({
+  start: "10:00", end: "14:00", days: [], mode: "grid_charge", power_mode: "fixed", power_kw: 20, target_soc_pct: 90, ...p,
 });
-/** Nullregelung 22:00–08:00, Sicherungen 100 A Haus (69,3 kW) und 63 A Station (43,6 kW), Abstand 2 kW. */
+const sched = (windows: ScheduleWindow[] = [], default_mode: ScheduleMode = "idle"): EmsSchedule => ({ default_mode, windows });
+const NIGHT = win({ start: "22:00", end: "08:00", mode: "zero_grid" });
+const PV_DAY = win({ start: "09:00", end: "17:00", mode: "pv_surplus" });
+/** Nullregelung 22:00–08:00, Sicherungen 100 A Haus (69,3 kW) und 63 A Station (43,6 kW), Abstand 2 kW; Mittwoch 12:00. */
 const base = (p: Partial<EmsInput> = {}): EmsInput => ({
   gridKw: 10, currentSetpointKw: 0, bufferKw: 2, minKw: 5, maxChargeKw: 50, maxDischargeKw: 30, socPct: 50, minSocPct: 10,
-  scheduleMode: "window", windowStart: "22:00", windowEnd: "08:00", nowMinutes: 12 * 60, weekday: 3, heartbeatOk: true,
-  hasBattery: true, vehicleCharging: false, priority: "storage", plan: plan({ enabled: false }), pvSurplus: false,
+  nowMinutes: 12 * 60, weekday: 3, heartbeatOk: true,
+  hasBattery: true, vehicleCharging: false, priority: "storage", schedule: sched([NIGHT]), pvBufferKw: 2, pvMinKw: 5,
   houseFuseA: 100, stationLimitA: 63, marginKw: 2, ...p,
 });
+const NOON = { schedule: sched([NIGHT, win()]) };
+const PV = { schedule: sched([NIGHT, PV_DAY]) };
 
 describe("Leistungsbegrenzung", () => {
   it("rechnet Sicherungen dreiphasig mit 400 V um (63 A ≈ 43,6 kW)", () => {
@@ -23,13 +29,10 @@ describe("Leistungsbegrenzung", () => {
     expect(fuseKw(null)).toBeNull();
   });
   it("nimmt den kleinsten Wert aus Hausanschluss-Reserve und Stations-Obergrenze", () => {
-    // Haus: 69,3 − 2 − 10 = 57,3; Station: 43,6 − 2 = 41,6
     expect(availableGridKw({ houseFuseA: 100, stationLimitA: 63, marginKw: 2, gridKw: 10, currentSetpointKw: 0 })).toEqual({ capKw: 41.6, by: "station_limit" });
-    // Gebäude zieht 60 kW: 69,3 − 2 − 60 = 7,3
     expect(availableGridKw({ houseFuseA: 100, stationLimitA: 63, marginKw: 2, gridKw: 60, currentSetpointKw: 0 })).toEqual({ capKw: 7.2, by: "house_fuse" });
   });
   it("zählt die bereits zur Station fließende Leistung nicht doppelt", () => {
-    // Zähler 60 kW, davon 30 kW Station → Gebäude 30 kW → 69,3 − 2 − 30 = 37,3
     expect(availableGridKw({ houseFuseA: 100, stationLimitA: 63, marginKw: 2, gridKw: 60, currentSetpointKw: 30 })?.capKw).toBe(37.2);
   });
   it("gibt ohne eingetragene Sicherungen nichts frei und ohne Zählerwert 0 kW", () => {
@@ -38,105 +41,293 @@ describe("Leistungsbegrenzung", () => {
   });
 });
 
-describe("Nullregelung ausgeschaltet", () => {
-  it("eingeschaltet regelt sie im Zeitfenster, ausgeschaltet sendet der Regler 0 kW", () => {
-    const night = { nowMinutes: 23 * 60, gridKw: 20 };
-    const on = decideEms(base(night));
-    expect(on.mode).toBe("zero_grid");
-    expect(on.setpointKw).toBeLessThan(0);
-    expect(decideEms(base({ ...night, zeroEnabled: false }))).toMatchObject({ mode: "idle", setpointKw: 0, state: "outside_window" });
+describe("Gemessene Stationsleistung statt Sollwert", () => {
+  it("nutzt den Messwert bei Netzbezug der Station, sonst den letzten Sollwert", () => {
+    expect(stationPower({ measuredKw: 26.8, lastSetpointKw: 25 })).toEqual({ kw: 26.8, source: "measured" });
+    expect(stationPower({ measuredKw: null, lastSetpointKw: 25 })).toEqual({ kw: 25, source: "setpoint" });
+    expect(stationPower({ measuredKw: undefined, lastSetpointKw: 0 })).toEqual({ kw: 0, source: "setpoint" });
   });
-  it("Ladeplan und PV-Überschussladen laufen ohne Nullregelung weiter – auch bei „immer aktiv“", () => {
-    expect(decideEms(base({ scheduleMode: "always", plan: plan() })).mode).toBe("zero_grid");
-    expect(decideEms(base({ scheduleMode: "always", plan: plan(), zeroEnabled: false }))).toMatchObject({ mode: "charge_plan", setpointKw: 20 });
-    expect(decideEms(base({ scheduleMode: "always", pvSurplus: true, gridKw: -20, zeroEnabled: false })).mode).toBe("pv_surplus");
+  it("bleibt in der Entladerichtung beim letzten Sollwert, bis 1072 bestätigt ist", () => {
+    expect(stationPower({ measuredKw: -18, lastSetpointKw: -20 })).toEqual({ kw: -20, source: "setpoint" });
+    expect(stationPower({ measuredKw: 0.3, lastSetpointKw: -20 })).toEqual({ kw: -20, source: "setpoint" });
+    expect(stationPower({ measuredKw: -18, lastSetpointKw: 0 })).toEqual({ kw: 0, source: "setpoint" });
   });
-  it("Fahrzeugvorrang und Leistungsbegrenzung gelten unverändert", () => {
-    expect(decideEms(base({ zeroEnabled: false, vehicleCharging: true, priority: "vehicle" }))).toMatchObject({ mode: "vehicle_priority", setpointKw: 41.6, limiting: "station_limit" });
+  it("Fall vom 09.12., 14:30 Uhr: Sollwert schon 0, Messung zeigt noch 27 kW – das Laden wird nicht mehr gesperrt", () => {
+    const i = base({ ...NOON, schedule: sched([NIGHT, win({ power_mode: "max" })]), houseFuseA: 60, gridKw: 34.68, currentSetpointKw: 0 });
+    // Mit dem Sollwert hält der Regler die 27 kW für Gebäudebezug: 41,6 − 2 − 34,7 = 4,8 kW → unter der Mindestleistung → 0.
+    expect(decideEms(i)).toMatchObject({ setpointKw: 0, stationSource: "setpoint" });
+    // Mit dem Messwert: Gebäude 7,7 kW → 31,8 kW frei.
+    expect(decideEms({ ...i, stationMeasuredKw: 27.006 })).toMatchObject({ setpointKw: 31.8, limiting: "house_fuse", stationSource: "measured", stationKw: 27.006 });
   });
-  it("ein Ladeplan-Fenster darf dann im früheren Zeitfenster der Nullregelung liegen", () => {
-    const s = { hasBattery: true, houseFuseA: 100, stationLimitA: 63, marginKw: 2, plan: plan({ windows: [{ start: "23:00", end: "05:00" }] }), pvSurplus: false, priority: "storage" as const };
-    const ctx = { hasRefMeter: true, zeroScheduleMode: "window" as const, zeroWindowStart: "22:00", zeroWindowEnd: "08:00" };
-    expect(validateEmsSettings(s, ctx)).toContain("plan_overlaps_zero");
-    expect(validateEmsSettings(s, { ...ctx, zeroEnabled: false })).toEqual([]);
+  it("ohne verwendbaren Messwert rechnet der Regler wie bisher", () => {
+    for (const gridKw of [-30, 5, 40]) {
+      const i = base({ ...NOON, gridKw, currentSetpointKw: 12 });
+      expect(decideEms({ ...i, stationMeasuredKw: null }).setpointKw).toBe(decideEms({ ...i, stationMeasuredKw: 12 }).setpointKw);
+    }
+  });
+  it("die Nullregelung erhält die Stationsleistung, die Ladesperre prüft weiter den letzten Sollwert", () => {
+    // Einspeisung 10 kW bei gemessenen 8 kW Stationsbezug → Überschuss 18 kW − 2 kW Puffer
+    expect(decideEms(base({ nowMinutes: 23 * 60, gridKw: -10, currentSetpointKw: 6, stationMeasuredKw: 8 }))).toMatchObject({ mode: "zero_grid", setpointKw: 16 });
+    expect(decideEms(base({ nowMinutes: 23 * 60, gridKw: 2, currentSetpointKw: 20, stationMeasuredKw: 30 })).setpointKw).toBe(0);
   });
 });
 
-describe("Reihenfolge im Regler", () => {
-  it("Vorrang Fahrzeug: maximal verfügbare Netzleistung, auch im Nullregelungs-Zeitfenster", () => {
-    const d = decideEms(base({ vehicleCharging: true, priority: "vehicle", nowMinutes: 23 * 60 }));
-    expect(d).toMatchObject({ mode: "vehicle_priority", setpointKw: 41.6, limiting: "station_limit" });
+describe("Wochenplan", () => {
+  it("jedes Zeitfenster hat genau eine Betriebsart, sonst gilt die Grundeinstellung", () => {
+    const s = sched([NIGHT, win(), PV_DAY], "idle");
+    expect(activeScheduleMode(s, 23 * 60, 3).mode).toBe("zero_grid");
+    expect(activeScheduleMode(s, 11 * 60, 3).mode).toBe("grid_charge");
+    expect(activeScheduleMode(sched([NIGHT], "pv_surplus"), 12 * 60, 3)).toEqual({ mode: "pv_surplus", window: null });
   });
-  it("Vorrang Fahrzeug: nie über Register 1074 und nie über der Hausanschluss-Reserve", () => {
-    expect(decideEms(base({ vehicleCharging: true, priority: "vehicle", maxChargeKw: 30 }))).toMatchObject({ setpointKw: 30, limiting: "charge_limit" });
-    expect(decideEms(base({ vehicleCharging: true, priority: "vehicle", gridKw: 55 }))).toMatchObject({ setpointKw: 12.2, limiting: "house_fuse" });
-    // Reserve unter der Mindestleistung von 5 kW → 0
-    expect(decideEms(base({ vehicleCharging: true, priority: "vehicle", gridKw: 64 })).setpointKw).toBe(0);
+  it("Nullregelung als Grundeinstellung: ein Ladefenster greift trotzdem", () => {
+    const schedule = sched([win()], "zero_grid");
+    expect(decideEms(base({ schedule }))).toMatchObject({ mode: "charge_plan", setpointKw: 20 });
+    expect(decideEms(base({ schedule, nowMinutes: 16 * 60, gridKw: 20 }))).toMatchObject({ mode: "zero_grid", setpointKw: -18 });
   });
-  it("Vorrang Fahrzeug ohne eingetragene Sicherungen sendet 0 kW", () => {
-    expect(decideEms(base({ vehicleCharging: true, priority: "vehicle", houseFuseA: null }))).toMatchObject({ setpointKw: 0, state: "limits_missing" });
+  it("ohne Nullregelung im Plan regelt nichts auf 0 kW", () => {
+    expect(decideEms(base({ schedule: sched([], "idle"), nowMinutes: 23 * 60, gridKw: 20 }))).toMatchObject({ mode: "idle", setpointKw: 0, state: "outside_window" });
   });
-  it("Vorrang Speicher: die aktive Betriebsart läuft bei ladendem Fahrzeug weiter", () => {
-    const withCar = decideEms(base({ vehicleCharging: true, priority: "storage", plan: plan() }));
-    const withoutCar = decideEms(base({ plan: plan() }));
-    expect(withCar).toMatchObject({ mode: "charge_plan", setpointKw: 20 });
-    expect(withCar.setpointKw).toBe(withoutCar.setpointKw);
-    expect(decideEms(base({ vehicleCharging: true, priority: "storage" }))).toMatchObject({ mode: "idle", setpointKw: 0 });
+  it("beachtet Wochentage und Fenster über Mitternacht (Starttag zählt)", () => {
+    const s = sched([win({ start: "23:00", end: "05:00", days: [5] })]);
+    expect(activeScheduleMode(s, 23 * 60 + 30, 5).mode).toBe("grid_charge");
+    expect(activeScheduleMode(s, 2 * 60, 6).mode).toBe("grid_charge");
+    expect(activeScheduleMode(s, 2 * 60, 5).mode).toBe("idle");
+    expect(activeScheduleMode(s, 12 * 60, 5).mode).toBe("idle");
   });
+  it("Sonntag-Fenster über Mitternacht reicht in den Montag", () => {
+    const s = sched([win({ start: "22:00", end: "06:00", days: [7], mode: "zero_grid" })]);
+    expect(activeScheduleMode(s, 60, 1).mode).toBe("zero_grid");
+    expect(activeScheduleMode(s, 60, 7).mode).toBe("idle");
+  });
+  it("Umstellung auf Sommerzeit (28.03.2027): die Stunde 02:00–03:00 gibt es nicht", () => {
+    const before = new Date("2027-03-28T00:59:00Z"); // 01:59 MEZ
+    const after = new Date("2027-03-28T01:00:00Z"); // 03:00 MESZ
+    expect([berlinMinutesOfDay(before), berlinMinutesOfDay(after)]).toEqual([119, 180]);
+    expect([berlinWeekday(before), berlinWeekday(after)]).toEqual([7, 7]);
+    const hour = sched([win({ start: "02:00", end: "03:00" })]);
+    expect(activeScheduleMode(hour, berlinMinutesOfDay(before), 7).mode).toBe("idle");
+    expect(activeScheduleMode(hour, berlinMinutesOfDay(after), 7).mode).toBe("idle");
+    // Samstag 23:00 bis Sonntag 05:00 läuft über die Umstellung weiter.
+    const night = sched([win({ start: "23:00", end: "05:00", days: [6], mode: "zero_grid" })]);
+    expect(activeScheduleMode(night, berlinMinutesOfDay(after), berlinWeekday(after)).mode).toBe("zero_grid");
+    for (const hasBattery of [true, false]) {
+      const schedule = hasBattery ? night : sched([win({ start: "23:00", end: "05:00", days: [6], mode: "pv_surplus" })], "grid_max");
+      const d = decideEms(base({ hasBattery, schedule, vehicleCharging: !hasBattery, gridKw: -20, nowMinutes: berlinMinutesOfDay(after), weekday: berlinWeekday(after) }));
+      expect(d.scheduleMode).toBe(hasBattery ? "zero_grid" : "pv_surplus");
+      expect(d.setpointKw).toBe(18);
+    }
+  });
+  it("Umstellung auf Winterzeit (31.10.2027): die Stunde 02:00–03:00 gilt zweimal", () => {
+    const first = new Date("2027-10-31T00:30:00Z"); // 02:30 MESZ
+    const second = new Date("2027-10-31T01:30:00Z"); // 02:30 MEZ
+    const later = new Date("2027-10-31T02:30:00Z"); // 03:30 MEZ
+    expect([berlinMinutesOfDay(first), berlinMinutesOfDay(second), berlinMinutesOfDay(later)]).toEqual([150, 150, 210]);
+    const hour = sched([win({ start: "02:00", end: "03:00" })]);
+    for (const hasBattery of [true, false]) {
+      const schedule = hasBattery ? hour : sched([win({ start: "02:00", end: "03:00", mode: "pv_surplus" })], "grid_max");
+      const at = (d: Date) => decideEms(base({ hasBattery, schedule, vehicleCharging: !hasBattery, gridKw: -20, nowMinutes: berlinMinutesOfDay(d), weekday: berlinWeekday(d) })).scheduleMode;
+      expect([at(first), at(second), at(later)]).toEqual(hasBattery ? ["grid_charge", "grid_charge", "idle"] : ["pv_surplus", "pv_surplus", "grid_max"]);
+    }
+  });
+  it("erkennt Überschneidungen je Wochentag, auch über Mitternacht", () => {
+    expect(windowsOverlap(win({ start: "10:00", end: "14:00" }), win({ start: "13:00", end: "15:00" }))).toBe(true);
+    expect(windowsOverlap(win({ start: "10:00", end: "14:00" }), win({ start: "14:00", end: "15:00" }))).toBe(false);
+    expect(windowsOverlap(win({ start: "10:00", end: "14:00", days: [1] }), win({ start: "13:00", end: "15:00", days: [2] }))).toBe(false);
+    // Freitag 23:00–05:00 reicht in den Samstag
+    expect(windowsOverlap(win({ start: "23:00", end: "05:00", days: [5] }), win({ start: "04:00", end: "06:00", days: [6] }))).toBe(true);
+    expect(windowsOverlap(win({ start: "23:00", end: "05:00", days: [5] }), win({ start: "04:00", end: "06:00", days: [5] }))).toBe(false);
+    expect(windowsOverlap(win({ start: "22:00", end: "06:00", days: [7] }), win({ start: "05:00", end: "07:00", days: [1] }))).toBe(true);
+  });
+  it("liest einen fehlenden Plan als nicht gespeichert und einen fehlerhaften als Ruhe", () => {
+    expect(normalizeSchedule(null)).toBeNull();
+    expect(normalizeSchedule({ default_mode: "x", windows: [{ start: "10:00:00", end: "12:00", mode: "pv_surplus", days: [1, 2, 3, 4, 5, 6, 7] }] })).toEqual({
+      default_mode: "idle", windows: [{ start: "10:00", end: "12:00", days: [], mode: "pv_surplus", power_mode: "fixed", power_kw: null, target_soc_pct: 100 }],
+    });
+  });
+  it("ohne Speicher bleiben nur PV-Überschuss und „maximal verfügbar“", () => {
+    expect(scheduleForBattery(sched([NIGHT, win(), PV_DAY], "zero_grid"), false)).toEqual(sched([PV_DAY], "grid_max"));
+    expect(scheduleForBattery(sched([PV_DAY], "grid_max"), true)).toEqual(sched([PV_DAY], "idle"));
+  });
+});
+
+describe("Übernahme der alten Einstellungen", () => {
+  const legacy = (p = {}) => ({
+    hasBattery: true, zeroEnabled: true, zeroScheduleMode: "window" as const, zeroWindowStart: "22:00:00", zeroWindowEnd: "06:00:00",
+    plan: { enabled: true, windows: [{ start: "06:00", end: "22:00", days: [] }], power_mode: "max" as const, power_kw: 10, target_soc_pct: 70 }, pvSurplus: false, ...p,
+  });
+  it("deine ELMI: Nullregelung 22–06, Batterie laden 06–22 (maximal, Ziel 70 %), Grundeinstellung Ruhe", () => {
+    expect(scheduleFromLegacy(legacy())).toEqual(sched([
+      win({ start: "22:00", end: "06:00", mode: "zero_grid", power_kw: null, target_soc_pct: 100 }),
+      win({ start: "06:00", end: "22:00", power_mode: "max", power_kw: 10, target_soc_pct: 70 }),
+    ]));
+  });
+  it("Nullregelung „immer“ gewinnt: Grundeinstellung Nullregelung, auch wenn PV und Ladeplan an sind", () => {
+    expect(scheduleFromLegacy(legacy({ zeroScheduleMode: "always", pvSurplus: true }))).toEqual(sched([], "zero_grid"));
+  });
+  it("Nullregelung mit Fenster und PV an: Fenster Nullregelung, Grundeinstellung PV", () => {
+    const s = scheduleFromLegacy(legacy({ pvSurplus: true, plan: { ...legacy().plan, enabled: false } }));
+    expect(s).toEqual(sched([win({ start: "22:00", end: "06:00", mode: "zero_grid", power_kw: null, target_soc_pct: 100 })], "pv_surplus"));
+  });
+  it("Nullregelung aus: nur Ladefenster; ohne Speicher PV oder „maximal verfügbar“", () => {
+    expect(scheduleFromLegacy(legacy({ zeroEnabled: false })).windows.map((w) => w.mode)).toEqual(["grid_charge"]);
+    expect(scheduleFromLegacy(legacy({ hasBattery: false, pvSurplus: true }))).toEqual(sched([], "pv_surplus"));
+    expect(scheduleFromLegacy(legacy({ hasBattery: false }))).toEqual(sched([], "grid_max"));
+  });
+});
+
+describe("Betriebsarten ohne Fahrzeug", () => {
   it("Nullregelung rechnet im Zeitfenster wie bisher", () => {
     for (const gridKw of [30, 8, -20, 3, null]) {
-      const input = base({ gridKw, nowMinutes: 23 * 60, plan: plan(), currentSetpointKw: 0 });
+      const input = base({ gridKw, nowMinutes: 23 * 60 });
       const d = decideEms(input);
-      const z = computeZeroGridSetpoint(input);
+      const z = computeZeroGridSetpoint({ ...input, scheduleMode: "always", windowStart: "00:00", windowEnd: "00:00" });
       expect(d.mode).toBe("zero_grid");
       expect({ kw: d.setpointKw, state: d.state }).toEqual({ kw: z.setpointKw, state: z.state });
     }
   });
   it("Nullregelung: ein Ladewert wird auf die Sicherungen begrenzt, Entladen bleibt unberührt", () => {
-    // 60 kW Einspeisung, Station höchstens 41,6 kW
     expect(decideEms(base({ gridKw: -60, nowMinutes: 23 * 60, maxChargeKw: 100 }))).toMatchObject({ setpointKw: 41.6, limiting: "station_limit" });
     expect(decideEms(base({ gridKw: 25, nowMinutes: 23 * 60 })).setpointKw).toBe(-23);
   });
-  it("Ladeplan lädt nur im Zeitfenster mit der eingestellten Leistung", () => {
-    expect(decideEms(base({ plan: plan() }))).toMatchObject({ mode: "charge_plan", setpointKw: 20, limiting: null });
-    expect(decideEms(base({ plan: plan(), nowMinutes: 15 * 60 }))).toMatchObject({ mode: "idle", setpointKw: 0 });
+  it("Batterie laden: nur im Zeitfenster, mit der Leistung des Fensters", () => {
+    expect(decideEms(base(NOON))).toMatchObject({ mode: "charge_plan", setpointKw: 20, limiting: null });
+    expect(decideEms(base({ ...NOON, nowMinutes: 15 * 60 }))).toMatchObject({ mode: "idle", setpointKw: 0 });
   });
-  it("Ladeplan „maximal verfügbar“ nutzt die kleinste Grenze", () => {
-    expect(decideEms(base({ plan: plan({ power_mode: "max", power_kw: null }) }))).toMatchObject({ setpointKw: 41.6, limiting: "station_limit" });
-    expect(decideEms(base({ plan: plan({ power_mode: "max" }), gridKw: 50 }))).toMatchObject({ setpointKw: 17.2, limiting: "house_fuse" });
+  it("Batterie laden „maximal verfügbar“ nutzt die kleinste Grenze", () => {
+    const schedule = sched([win({ power_mode: "max", power_kw: null })]);
+    expect(decideEms(base({ schedule }))).toMatchObject({ setpointKw: 41.6, limiting: "station_limit" });
+    expect(decideEms(base({ schedule, gridKw: 50 }))).toMatchObject({ setpointKw: 17.2, limiting: "house_fuse" });
   });
-  it("Ladeplan endet am Ziel-Ladestand und pausiert bei unbekanntem Ladestand", () => {
-    expect(decideEms(base({ plan: plan(), socPct: 90 }))).toMatchObject({ setpointKw: 0, limiting: "target_soc" });
-    expect(decideEms(base({ plan: plan(), socPct: null }))).toMatchObject({ setpointKw: 0, state: "soc_unknown" });
+  it("Batterie laden endet am Ziel-Ladestand des Fensters und pausiert bei unbekanntem Ladestand", () => {
+    expect(decideEms(base({ ...NOON, socPct: 90 }))).toMatchObject({ setpointKw: 0, limiting: "target_soc" });
+    expect(decideEms(base({ schedule: sched([win({ target_soc_pct: 60 })]), socPct: 60 }))).toMatchObject({ setpointKw: 0, limiting: "target_soc" });
+    expect(decideEms(base({ ...NOON, socPct: null }))).toMatchObject({ setpointKw: 0, state: "soc_unknown" });
   });
-  it("PV-Überschussladen: nur Überschuss, nie Netzstrom", () => {
-    // 20 kW Einspeisung, 2 kW Abstand → 18 kW laden
-    expect(decideEms(base({ pvSurplus: true, gridKw: -20 }))).toMatchObject({ mode: "pv_surplus", setpointKw: 18 });
-    // Netzbezug → 0 kW, kein Entladen
-    expect(decideEms(base({ pvSurplus: true, gridKw: 15 }))).toMatchObject({ mode: "pv_surplus", setpointKw: 0 });
-    // Überschuss unter 5 kW → 0 kW
-    expect(decideEms(base({ pvSurplus: true, gridKw: -6 })).setpointKw).toBe(0);
-    // Bezug trotz Ladewert → nicht weiter laden
-    expect(decideEms(base({ pvSurplus: true, gridKw: 3, currentSetpointKw: 18 }))).toMatchObject({ setpointKw: 0, limiting: "import_guard" });
-  });
-  it("PV-Überschussladen lädt bei vollem Akku nicht", () => {
-    expect(decideEms(base({ pvSurplus: true, gridKw: -20, socPct: 100 }))).toMatchObject({ setpointKw: 0, limiting: "soc_full" });
+  it("Ruhe sendet 0 kW", () => {
+    expect(decideEms(base({ schedule: sched([win({ mode: "idle" })], "zero_grid"), gridKw: 30 }))).toMatchObject({ mode: "idle", setpointKw: 0 });
   });
   it("kein Heartbeat oder kein Zählerwert ergibt 0 kW", () => {
-    expect(decideEms(base({ plan: plan(), heartbeatOk: false }))).toMatchObject({ setpointKw: 0, state: "heartbeat_off" });
-    expect(decideEms(base({ plan: plan(), gridKw: null }))).toMatchObject({ setpointKw: 0, state: "no_data" });
+    expect(decideEms(base({ ...NOON, heartbeatOk: false }))).toMatchObject({ setpointKw: 0, state: "heartbeat_off" });
+    expect(decideEms(base({ ...NOON, gridKw: null }))).toMatchObject({ setpointKw: 0, state: "no_data" });
     expect(decideEms(base({ vehicleCharging: true, priority: "vehicle", gridKw: null })).setpointKw).toBe(0);
   });
   it("Akkuschutz in der Nullregelung bleibt: kein Entladen am Mindest-Ladestand", () => {
     expect(decideEms(base({ gridKw: 30, nowMinutes: 23 * 60, socPct: 10 })).setpointKw).toBe(0);
   });
+});
+
+describe("PV-Überschuss: Start und Hysterese", () => {
+  const T0 = 1_800_000_000_000;
+  const pv = (p: Partial<EmsInput> = {}) => decideEms(base({ ...PV, nowMs: T0, ...p }));
+  it("lädt nur mit Überschuss, nie mit Netzstrom und nie durch Entladen", () => {
+    expect(pv({ gridKw: -20 })).toMatchObject({ mode: "pv_surplus", setpointKw: 18, pvSurplusKw: 18 });
+    for (const gridKw of [0, 3, 15, 60]) expect(pv({ gridKw }).setpointKw).toBe(0);
+    for (const gridKw of [-80, -20, -6, 0, 15]) expect(pv({ gridKw }).setpointKw).toBeGreaterThanOrEqual(0);
+    expect(pv({ gridKw: 3, currentSetpointKw: 18, pvCharging: true })).toMatchObject({ setpointKw: 0, limiting: "import_guard" });
+  });
+  it("lädt nicht: startet erst ab dem Mindest-Überschuss", () => {
+    expect(pv({ pvMinKw: 5, gridKw: -6.9 })).toMatchObject({ setpointKw: 0, limiting: "min_power" }); // 4,9 kW
+    expect(pv({ pvMinKw: 5, gridKw: -7 }).setpointKw).toBe(5);
+    expect(pv({ pvMinKw: 8, gridKw: -9 })).toMatchObject({ setpointKw: 0, limiting: "pv_min_threshold", pvSurplusKw: 7 }); // 7,0 kW
+    expect(pv({ pvMinKw: 8, gridKw: -10.5 }).setpointKw).toBe(8.5);
+  });
+  it("lädt bereits: läuft weiter, solange der Überschuss mindestens 5 kW beträgt", () => {
+    // Station zieht 10 kW, am Hausanschluss 2 kW Bezug → Gebäude −8 kW → 6 kW Überschuss, unter dem Startwert 8
+    expect(pv({ pvMinKw: 8, gridKw: -2, currentSetpointKw: 6, pvCharging: true })).toMatchObject({ setpointKw: 6, limiting: null, pvLowSinceMs: null });
+  });
+  it("unter 5 kW: Mindestleistung für höchstens 2,5 Minuten, dann 0 kW", () => {
+    // Überschuss ohne Puffer 6 kW, mit Puffer 4 kW
+    const low = { pvMinKw: 8, gridKw: 0, currentSetpointKw: 6, pvCharging: true };
+    const first = pv(low);
+    expect(first).toMatchObject({ setpointKw: 5, limiting: "pv_hold", pvLowSinceMs: T0 });
+    expect(pv({ ...low, pvLowSinceMs: T0, nowMs: T0 + EMS_PV_HOLD_MS - 1 })).toMatchObject({ setpointKw: 5, pvLowSinceMs: T0 });
+    expect(pv({ ...low, pvLowSinceMs: T0, nowMs: T0 + EMS_PV_HOLD_MS })).toMatchObject({ setpointKw: 0, limiting: "min_power", pvLowSinceMs: null });
+  });
+  it("zwei Sofort-Läufe im Sekundenabstand beenden das Laden nicht", () => {
+    const low = { pvMinKw: 8, gridKw: 0, currentSetpointKw: 6, pvCharging: true };
+    const a = pv(low);
+    const b = pv({ ...low, pvLowSinceMs: a.pvLowSinceMs, nowMs: T0 + 3_000 });
+    const c = pv({ ...low, pvLowSinceMs: b.pvLowSinceMs, nowMs: T0 + 6_000 });
+    expect([a.setpointKw, b.setpointKw, c.setpointKw]).toEqual([5, 5, 5]);
+    expect(c.pvLowSinceMs).toBe(T0);
+  });
+  it("steigt der Überschuss wieder auf 5 kW, beginnt die Duldungszeit neu", () => {
+    expect(pv({ gridKw: -2, currentSetpointKw: 6, pvCharging: true, pvLowSinceMs: T0 - 60_000 }).pvLowSinceMs).toBeNull();
+  });
+  it("die Duldung verbraucht nur den Puffer: reicht die Einspeisung ohne Puffer nicht für 5 kW, sofort 0 kW", () => {
+    // Station 6 kW, Hausanschluss 1,5 kW Bezug → nur 4,5 kW vom Dach
+    expect(pv({ gridKw: 1.5, currentSetpointKw: 0, stationMeasuredKw: 6, pvCharging: true })).toMatchObject({ setpointKw: 0, limiting: "min_power" });
+  });
+  it("lädt bei vollem oder unbekanntem Ladestand nicht und nie über Sicherung und 1074", () => {
+    expect(pv({ gridKw: -20, socPct: 100 })).toMatchObject({ setpointKw: 0, limiting: "soc_full" });
+    expect(pv({ gridKw: -20, socPct: null })).toMatchObject({ setpointKw: 0, state: "soc_unknown" });
+    expect(pv({ gridKw: -80, maxChargeKw: 100 })).toMatchObject({ setpointKw: 41.6, limiting: "station_limit" });
+    expect(pv({ gridKw: -80, maxChargeKw: 10 })).toMatchObject({ setpointKw: 10, limiting: "charge_limit" });
+    expect(pv({ gridKw: -20, houseFuseA: null })).toMatchObject({ setpointKw: 0, state: "limits_missing" });
+  });
+  it("PV-Puffer und Puffer der Nullregelung sind getrennt", () => {
+    expect(pv({ gridKw: -20, pvBufferKw: 4, bufferKw: 0 }).setpointKw).toBe(16);
+    expect(decideEms(base({ nowMinutes: 23 * 60, gridKw: -20, pvBufferKw: 9, bufferKw: 1 })).setpointKw).toBe(19);
+  });
+});
+
+describe("Ladendes Fahrzeug", () => {
+  const car = (p: Partial<EmsInput> = {}) => decideEms(base({ vehicleCharging: true, ...p }));
+  it("Fahrzeug hat Vorrang: maximal verfügbare Netzleistung in jeder Betriebsart", () => {
+    for (const nowMinutes of [23 * 60, 11 * 60, 16 * 60]) {
+      expect(car({ priority: "vehicle", nowMinutes, schedule: sched([NIGHT, win()]) })).toMatchObject({ mode: "vehicle_priority", setpointKw: 41.6, limiting: "station_limit" });
+    }
+  });
+  it("Fahrzeug hat Vorrang: nie über Register 1074 und nie über der Hausanschluss-Reserve", () => {
+    expect(car({ priority: "vehicle", maxChargeKw: 30 })).toMatchObject({ setpointKw: 30, limiting: "charge_limit" });
+    expect(car({ priority: "vehicle", gridKw: 55 })).toMatchObject({ setpointKw: 12.2, limiting: "house_fuse" });
+    expect(car({ priority: "vehicle", gridKw: 64 }).setpointKw).toBe(0);
+    expect(car({ priority: "vehicle", houseFuseA: null })).toMatchObject({ setpointKw: 0, state: "limits_missing" });
+  });
+  it("Speicher hat Vorrang, Batterie laden: Leistung des Fensters, unabhängig vom Ziel-Ladestand", () => {
+    expect(car(NOON)).toMatchObject({ mode: "charge_plan", setpointKw: 20 });
+    expect(car({ ...NOON, socPct: 95 })).toMatchObject({ mode: "charge_plan", setpointKw: 20 });
+    expect(decideEms(base({ ...NOON, socPct: 95 })).setpointKw).toBe(0);
+  });
+  it("Speicher hat Vorrang, PV-Überschuss: Überschuss nach den PV-Regeln, kein Netzstrom", () => {
+    expect(car({ ...PV, gridKw: -20 })).toMatchObject({ mode: "pv_surplus", setpointKw: 18 });
+    expect(car({ ...PV, gridKw: 10 }).setpointKw).toBe(0);
+    // Wie ohne Fahrzeug: bei vollem Akku kommt keine Netzleistung dazu.
+    expect(car({ ...PV, gridKw: -20, socPct: 100 })).toMatchObject({ setpointKw: 0, limiting: "soc_full" });
+  });
+  it("Speicher hat Vorrang, Nullregelung: bei Einspeisung der Überschuss, sonst 0 kW – nie negativ", () => {
+    expect(car({ nowMinutes: 23 * 60, gridKw: -20 })).toMatchObject({ mode: "zero_grid", setpointKw: 18 });
+    expect(car({ nowMinutes: 23 * 60, gridKw: 30 })).toMatchObject({ mode: "zero_grid", setpointKw: 0, limiting: "vehicle_no_discharge" });
+    expect(decideEms(base({ nowMinutes: 23 * 60, gridKw: 30 })).setpointKw).toBe(-28);
+  });
+  it("Speicher hat Vorrang, Ruhe: 0 kW", () => {
+    expect(car({ nowMinutes: 16 * 60 })).toMatchObject({ mode: "idle", setpointKw: 0 });
+  });
+  it("Ladestand am Mindest-Ladestand oder unbekannt: maximal verfügbare Netzleistung bei beiden Vorrang-Einstellungen", () => {
+    for (const priority of ["storage", "vehicle"] as const) {
+      for (const socPct of [10, 4, null]) {
+        for (const nowMinutes of [23 * 60, 11 * 60, 16 * 60]) {
+          expect(car({ priority, socPct, nowMinutes, schedule: sched([NIGHT, win()]) })).toMatchObject({
+            mode: "vehicle_priority", setpointKw: 41.6, limiting: "station_limit", state: priority === "vehicle" ? "vehicle_priority" : "vehicle_soc_low",
+          });
+        }
+      }
+    }
+    // „Maximal verfügbar“ bleibt durch Register 1074 und die Sicherungen begrenzt.
+    expect(car({ socPct: 10, maxChargeKw: 10 })).toMatchObject({ setpointKw: 10, limiting: "charge_limit" });
+    expect(car({ socPct: 10, gridKw: 64 }).setpointKw).toBe(0);
+    expect(car({ socPct: 11, nowMinutes: 16 * 60 }).setpointKw).toBe(0);
+  });
   it("kein Ergebnis liegt je über der kleinsten Grenze", () => {
+    const schedule = sched([NIGHT, win({ power_mode: "max" }), win({ start: "14:00", end: "18:00", mode: "pv_surplus" })]);
     for (const gridKw of [-80, -20, 0, 20, 45, 60, 70]) {
       for (const vehicleCharging of [true, false]) {
         for (const priority of ["storage", "vehicle"] as const) {
-          for (const nowMinutes of [60, 12 * 60, 23 * 60]) {
-            const d = decideEms(base({ gridKw, vehicleCharging, priority, nowMinutes, plan: plan({ power_mode: "max" }), maxChargeKw: 100 }));
-            if (d.setpointKw > 0) expect(d.setpointKw).toBeLessThanOrEqual(d.capKw as number);
+          for (const socPct of [50, 8, null]) {
+            for (const nowMinutes of [60, 12 * 60, 15 * 60, 20 * 60, 23 * 60]) {
+              const d = decideEms(base({ gridKw, vehicleCharging, priority, socPct, nowMinutes, schedule, maxChargeKw: 100 }));
+              if (d.setpointKw > 0) expect(d.setpointKw).toBeLessThanOrEqual(d.capKw as number);
+            }
           }
         }
       }
@@ -145,57 +336,72 @@ describe("Reihenfolge im Regler", () => {
 });
 
 describe("Station ohne Speicher", () => {
+  const station = (p: Partial<EmsInput> = {}) => decideEms(base({ hasBattery: false, schedule: sched([], "grid_max"), ...p }));
   it("versorgt nur ein ladendes Fahrzeug: PV-Überschuss oder maximal verfügbare Leistung", () => {
-    expect(decideEms(base({ hasBattery: false, plan: plan(), nowMinutes: 23 * 60 })).setpointKw).toBe(0);
-    expect(decideEms(base({ hasBattery: false, vehicleCharging: true }))).toMatchObject({ mode: "vehicle_priority", setpointKw: 41.6 });
-    expect(decideEms(base({ hasBattery: false, vehicleCharging: true, pvSurplus: true, gridKw: -20 }))).toMatchObject({ mode: "pv_surplus", setpointKw: 18 });
-    expect(decideEms(base({ hasBattery: false, vehicleCharging: true, pvSurplus: true, gridKw: 5 })).setpointKw).toBe(0);
+    expect(station({ nowMinutes: 23 * 60 }).setpointKw).toBe(0);
+    expect(station({ vehicleCharging: true })).toMatchObject({ mode: "vehicle_priority", setpointKw: 41.6 });
+    expect(station({ vehicleCharging: true, schedule: sched([], "pv_surplus"), gridKw: -20 })).toMatchObject({ mode: "pv_surplus", setpointKw: 18 });
+    expect(station({ vehicleCharging: true, schedule: sched([], "pv_surplus"), gridKw: 5 }).setpointKw).toBe(0);
   });
-});
-
-describe("Ladeplan-Zeitfenster", () => {
-  it("beachtet Wochentage und Fenster über Mitternacht (Starttag zählt)", () => {
-    const p = plan({ windows: [{ start: "23:00", end: "05:00", days: [5] }] });
-    expect(chargePlanActive(p, 23 * 60 + 30, 5)).toBe(true);
-    expect(chargePlanActive(p, 2 * 60, 6)).toBe(true);
-    expect(chargePlanActive(p, 2 * 60, 5)).toBe(false);
-    expect(chargePlanActive(p, 12 * 60, 5)).toBe(false);
+  it("PV-Fenster am Wochenende, sonst maximal verfügbar", () => {
+    const schedule = sched([win({ start: "08:00", end: "18:00", days: [6, 7], mode: "pv_surplus" })], "grid_max");
+    expect(station({ vehicleCharging: true, schedule, weekday: 6, gridKw: -20 }).mode).toBe("pv_surplus");
+    expect(station({ vehicleCharging: true, schedule, weekday: 3, gridKw: -20 }).mode).toBe("vehicle_priority");
   });
-  it("liest einen leeren oder fehlerhaften Plan als ausgeschaltet", () => {
-    expect(normalizeChargePlan(null)).toMatchObject({ enabled: false, windows: [], power_mode: "fixed", target_soc_pct: 100 });
+  it("gilt derselbe Mindest-Überschuss mit Hysterese", () => {
+    const pv = { vehicleCharging: true, schedule: sched([], "pv_surplus"), pvMinKw: 8, nowMs: 1000 };
+    expect(station({ ...pv, gridKw: -9 })).toMatchObject({ setpointKw: 0, limiting: "pv_min_threshold" });
+    expect(station({ ...pv, gridKw: -11 }).setpointKw).toBe(9);
+    expect(station({ ...pv, gridKw: 0, currentSetpointKw: 6, pvCharging: true })).toMatchObject({ setpointKw: 5, limiting: "pv_hold" });
+    expect(station({ ...pv, gridKw: 0, currentSetpointKw: 6, pvCharging: true, pvLowSinceMs: 1000, nowMs: 1000 + EMS_PV_HOLD_MS }).setpointKw).toBe(0);
   });
 });
 
 describe("Pflichtangaben und Sperren", () => {
-  const ctx = { hasRefMeter: true, zeroScheduleMode: "window" as const, zeroWindowStart: "22:00", zeroWindowEnd: "08:00" };
-  const settings = (p = {}) => ({ hasBattery: true, houseFuseA: 100, stationLimitA: 63, marginKw: 2, plan: plan(), pvSurplus: false, priority: "storage" as const, ...p });
-  it("lässt einen vollständigen Ladeplan zu", () => {
+  const ctx = { hasRefMeter: true };
+  const settings = (p: Partial<EmsSettings> = {}): EmsSettings => ({
+    hasBattery: true, houseFuseA: 100, stationLimitA: 63, marginKw: 2, schedule: sched([NIGHT, win()]), priority: "storage", pvBufferKw: 0.5, pvMinKw: 5, ...p,
+  });
+  it("lässt einen vollständigen Wochenplan zu – auch Batterie laden und PV-Überschuss gemeinsam", () => {
     expect(validateEmsSettings(settings(), ctx)).toEqual([]);
+    expect(validateEmsSettings(settings({ schedule: sched([NIGHT, win({ end: "12:00" }), win({ start: "12:00", end: "17:00", mode: "pv_surplus" })], "pv_surplus") }), ctx)).toEqual([]);
   });
-  it("Ladeplan und PV-Überschussladen lassen sich nicht gleichzeitig speichern", () => {
-    expect(validateEmsSettings(settings({ pvSurplus: true }), ctx)).toContain("plan_pv_exclusive");
+  it("lehnt sich überschneidende Zeitfenster ab", () => {
+    expect(validateEmsSettings(settings({ schedule: sched([NIGHT, win({ start: "06:00", end: "10:00" })]) }), ctx)).toContain("plan_windows_overlap");
+    expect(validateEmsSettings(settings({ schedule: sched([win({ days: [1, 2] }), win({ start: "12:00", end: "16:00", days: [3], mode: "pv_surplus" })]) }), ctx)).toEqual([]);
   });
-  it("verlangt beide Sicherungen und den Zähler am Hausanschluss für jedes Laden", () => {
+  it("lehnt ein Zeitfenster mit gleicher Start- und Endzeit ab", () => {
+    expect(validateEmsSettings(settings({ schedule: sched([win({ start: "08:00", end: "08:00" })]) }), ctx)).toContain("plan_window_invalid");
+  });
+  it("verlangt beide Sicherungen und den Zähler am Hausanschluss für jede ladende Betriebsart", () => {
     expect(validateEmsSettings(settings({ stationLimitA: null }), ctx)).toContain("limits_required");
-    expect(validateEmsSettings(settings({ plan: plan({ enabled: false }), pvSurplus: true, houseFuseA: null }), ctx)).toContain("limits_required");
-    expect(validateEmsSettings(settings({ plan: plan({ enabled: false }), priority: "vehicle", houseFuseA: null }), ctx)).toContain("limits_required");
-    expect(validateEmsSettings(settings(), { ...ctx, hasRefMeter: false })).toContain("ref_meter_required");
+    expect(validateEmsSettings(settings({ schedule: sched([], "pv_surplus"), houseFuseA: null }), ctx)).toContain("limits_required");
+    expect(validateEmsSettings(settings({ schedule: sched([NIGHT]), priority: "vehicle", houseFuseA: null }), ctx)).toContain("limits_required");
+    expect(validateEmsSettings(settings(), { hasRefMeter: false })).toContain("ref_meter_required");
   });
-  it("verlangt für den Ladeplan Zeitfenster und Leistung", () => {
-    expect(validateEmsSettings(settings({ plan: plan({ windows: [] }) }), ctx)).toContain("plan_window_required");
-    expect(validateEmsSettings(settings({ plan: plan({ power_kw: null }) }), ctx)).toContain("plan_power_required");
-    expect(validateEmsSettings(settings({ plan: plan({ power_mode: "max", power_kw: null }) }), ctx)).toEqual([]);
+  it("Batterie laden braucht Leistung ab 5 kW oder „maximal“ und ein Ziel von 10 bis 100 %", () => {
+    expect(validateEmsSettings(settings({ schedule: sched([win({ power_kw: null })]) }), ctx)).toContain("plan_power_required");
+    expect(validateEmsSettings(settings({ schedule: sched([win({ power_kw: 4.9 })]) }), ctx)).toContain("plan_power_required");
+    expect(validateEmsSettings(settings({ schedule: sched([win({ power_mode: "max", power_kw: null })]) }), ctx)).toEqual([]);
+    expect(validateEmsSettings(settings({ schedule: sched([win({ target_soc_pct: 9 })]) }), ctx)).toContain("plan_target_invalid");
   });
-  it("lehnt ein Ladeplan-Fenster im Nullregelungs-Zeitfenster ab", () => {
-    expect(validateEmsSettings(settings({ plan: plan({ windows: [{ start: "06:00", end: "10:00" }] }) }), ctx)).toContain("plan_overlaps_zero");
-    expect(validateEmsSettings(settings(), { ...ctx, zeroScheduleMode: "always" })).toContain("plan_overlaps_zero");
+  it("PV-Überschuss braucht einen Mindest-Überschuss ab 5 kW und einen Puffer", () => {
+    const schedule = sched([PV_DAY]);
+    expect(validateEmsSettings(settings({ schedule, pvMinKw: 4.9 }), ctx)).toContain("pv_min_invalid");
+    expect(validateEmsSettings(settings({ schedule, pvMinKw: null }), ctx)).toContain("pv_min_invalid");
+    expect(validateEmsSettings(settings({ schedule, pvBufferKw: null }), ctx)).toContain("pv_buffer_invalid");
+    expect(validateEmsSettings(settings({ schedule, pvMinKw: 8 }), ctx)).toEqual([]);
+    // Ohne PV im Plan sind die PV-Angaben nicht Pflicht.
+    expect(validateEmsSettings(settings({ pvMinKw: null, pvBufferKw: null }), ctx)).toEqual([]);
   });
-  it("ohne Speicher ist kein Ladeplan aktivierbar, PV-Laden schon", () => {
-    expect(validateEmsSettings(settings({ hasBattery: false }), ctx)).toContain("plan_needs_battery");
-    expect(validateEmsSettings(settings({ hasBattery: false, plan: plan({ enabled: false }), pvSurplus: true }), ctx)).toEqual([]);
+  it("ohne Speicher sind nur PV-Überschuss und „maximal verfügbar“ zulässig", () => {
+    expect(validateEmsSettings(settings({ hasBattery: false }), ctx)).toContain("schedule_mode_invalid");
+    expect(validateEmsSettings(settings({ hasBattery: false, schedule: sched([PV_DAY], "grid_max") }), ctx)).toEqual([]);
+    expect(validateEmsSettings(settings({ schedule: sched([], "grid_max") }), ctx)).toContain("schedule_mode_invalid");
+    expect(validateEmsSettings(settings({ schedule: sched([], "grid_charge" as ScheduleMode) }), ctx)).toContain("schedule_mode_invalid");
   });
-  it("ohne aktive Funktion sind keine Sicherungen nötig", () => {
-    expect(validateEmsSettings(settings({ plan: plan({ enabled: false }), houseFuseA: null, stationLimitA: null }), ctx)).toEqual([]);
+  it("nur Nullregelung oder Ruhe braucht keine Sicherungen", () => {
+    expect(validateEmsSettings(settings({ schedule: sched([NIGHT]), houseFuseA: null, stationLimitA: null }), ctx)).toEqual([]);
   });
 });
 

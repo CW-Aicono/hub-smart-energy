@@ -9,7 +9,7 @@ import type { MeterPowerReading } from "./meterPower.ts";
 /** fast = Sofort-Regellauf nach Fahrzeugwechsel oder Grenzüberschreitung. */
 export type ControlLogEvent = "run" | "fast" | "mode_auto" | "mode_manual" | "manual_setpoint";
 export type LimitingFactor = "charge_limit" | "discharge_limit" | "soc_full" | "soc_min" | "soc_unknown" | "min_power" | "grid_export_guard" | "import_guard"
-  | "house_fuse" | "station_limit" | "target_soc";
+  | "house_fuse" | "station_limit" | "target_soc" | "pv_min_threshold" | "pv_hold" | "vehicle_no_discharge";
 export type AckState = "confirmed" | "deviating";
 
 /** Rückmeldung 1078 gilt frühestens nach 30 s und höchstens 10 min nach dem Senden als Antwort. */
@@ -48,9 +48,11 @@ const num = (v: unknown): number | null => {
 export function limitingFactor(i: {
   gridKw: number | null; currentSetpointKw: number; bufferKw: number; minKw: number;
   maxChargeKw: number; maxDischargeKw: number; socPct: number | null; minSocPct: number;
+  /** Leistung der Station im Zählerwert; fehlt sie, gilt der letzte Sollwert. */
+  stationKw?: number | null;
 }): LimitingFactor | null {
   if (i.gridKw === null || !Number.isFinite(i.gridKw)) return null;
-  const base = i.gridKw - i.currentSetpointKw;
+  const base = i.gridKw - (i.stationKw ?? i.currentSetpointKw);
   const min = Math.max(0, i.minKw);
   if (base < 0) {
     if (i.socPct !== null && i.socPct >= 100) return "soc_full";
@@ -164,8 +166,13 @@ export interface ControlLogEntry {
   /** Betriebsart des gemeinsamen Reglers (vehicle_priority, zero_grid, charge_plan, pv_surplus, idle). */
   mode?: string | null;
   vehicleCharging?: boolean | null;
-  /** Netzleistung der Station aus 1070/1072 (Diagnose). */
+  /** Gemessene Netzleistung der Station aus 1070/1072 zum Zeitpunkt der Entscheidung. */
   stationGridKw?: number | null;
+  /** Womit der Regler gerechnet hat: measured = 1070/1072, setpoint = letzter Sollwert. */
+  stationSource?: string | null;
+  /** PV-Betrieb: Überschuss nach Abzug des Puffers und der eingestellte Mindest-Überschuss für den Start. */
+  pvSurplusKw?: number | null;
+  pvMinKw?: number | null;
   /** Maximal verfügbare Netzleistung nach Hausanschluss und Stations-Obergrenze. */
   capKw?: number | null;
   maxChargeKw?: number | null;
@@ -208,6 +215,9 @@ export function controlLogRow(s: ControlLogStorage, e: ControlLogEntry, now: Dat
     mode: e.mode ?? null,
     vehicle_charging: e.vehicleCharging ?? null,
     station_grid_kw: e.stationGridKw ?? null,
+    station_source: e.stationSource ?? null,
+    pv_surplus_kw: e.pvSurplusKw ?? null,
+    pv_min_kw: e.pvMinKw ?? null,
     cap_kw: e.capKw ?? null,
   };
 }

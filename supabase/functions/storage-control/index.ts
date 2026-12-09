@@ -1,4 +1,3 @@
-import { normalizeChargePlan, validateEmsSettings } from "../_shared/storageEms.ts";
 import { fetchStoragePowerLimits, storageSetpointFactor } from "../_shared/elmiRegisterSettings.ts";
 import { z } from "https://esm.sh/zod@3.23.8";
 import { getCorsHeaders } from "../_shared/cors.ts";
@@ -11,7 +10,7 @@ import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
 import { sendHeartbeatWithRetry } from "../_shared/heartbeatReliability.ts";
 import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
 import { runZeroGridStorages } from "../_shared/zeroGrid.ts";
-import { ChargePlanBody, handleStationSetup, StationSetupBody } from "./stationSetup.ts";
+import { handleStationSetup, StationSetupBody } from "./stationSetup.ts";
 
 /**
  * Schreibbefehle an einen Batteriespeicher (ELMI AiO) über den Loxone Miniserver:
@@ -30,16 +29,6 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("heartbeat"), storageId: z.string().uuid(), enabled: z.boolean() }),
   z.object({ action: z.literal("setpoint"), storageId: z.string().uuid(), kw: z.number().finite().min(-1000).max(1000) }),
   z.object({ action: z.literal("mode"), storageId: z.string().uuid(), mode: z.enum(["auto", "manual"]) }),
-  z.object({
-    action: z.literal("ems_settings"), storageId: z.string().uuid(),
-    hasBattery: z.boolean(),
-    houseFuseA: z.number().finite().positive().max(10000).nullable(),
-    stationLimitA: z.number().finite().positive().max(10000).nullable(),
-    marginKw: z.number().finite().min(0).max(1000),
-    pvSurplus: z.boolean(),
-    priority: z.enum(["storage", "vehicle"]),
-    plan: ChargePlanBody,
-  }),
   StationSetupBody,
 ]);
 
@@ -64,35 +53,6 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (!s || !(await canAdminTenant(svc, caller, s.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
 
-    // Einstellungen des Energiemanagements: Pflichtangaben und Sperren prüft der Server, nicht nur die Oberfläche.
-    if (body.action === "ems_settings") {
-      const plan = normalizeChargePlan(body.plan);
-      const settings = {
-        hasBattery: body.hasBattery, houseFuseA: body.houseFuseA, stationLimitA: body.stationLimitA, marginKw: body.marginKw,
-        plan, pvSurplus: body.pvSurplus, priority: body.hasBattery ? body.priority : "storage" as const,
-      };
-      const errors = validateEmsSettings(settings, {
-        hasRefMeter: !!s.zero_ref_meter_id,
-        zeroEnabled: s.zero_grid_enabled !== false,
-        zeroScheduleMode: s.zero_schedule_mode === "window" ? "window" : "always",
-        zeroWindowStart: String(s.zero_window_start ?? "22:00"), zeroWindowEnd: String(s.zero_window_end ?? "08:00"),
-      });
-      if (errors.length > 0) return jsonResponse({ success: false, error: "Einstellungen unvollständig", errors }, 200, cors);
-      let locationId = s.location_id ?? null;
-      if (!locationId && s.charge_point_id) {
-        const { data: cp } = await svc.from("charge_points").select("location_id").eq("id", s.charge_point_id).eq("tenant_id", s.tenant_id).maybeSingle();
-        locationId = cp?.location_id ?? null;
-      }
-      if (!locationId) return jsonResponse({ success: false, error: "Kein Standort hinterlegt", errors: ["location_required"] }, 200, cors);
-      const { error: locErr } = await svc.from("locations").update({ grid_fuse_a: body.houseFuseA }).eq("id", locationId).eq("tenant_id", s.tenant_id);
-      if (locErr) throw locErr;
-      const { error: upErr } = await svc.from("energy_storages").update({
-        has_battery: settings.hasBattery, station_limit_a: body.stationLimitA, ems_margin_kw: body.marginKw,
-        ems_charge_plan: plan, ems_pv_surplus: body.pvSurplus, ems_priority: settings.priority,
-      }).eq("id", s.id);
-      if (upErr) throw upErr;
-      return jsonResponse({ success: true }, 200, cors);
-    }
     if (!s.setpoint_integration_id) return jsonResponse({ error: "Kein Miniserver hinterlegt" }, 409, cors);
 
     const nowIso = new Date().toISOString();

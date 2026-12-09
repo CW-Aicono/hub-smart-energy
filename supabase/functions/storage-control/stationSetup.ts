@@ -1,19 +1,24 @@
 import { z } from "https://esm.sh/zod@3.23.8";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { canAdminTenant, jsonResponse, type Caller } from "../_shared/authz.ts";
-import { normalizeChargePlan } from "../_shared/storageEms.ts";
+import { EMS_MAX_WINDOWS, normalizeSchedule, type EmsSchedule } from "../_shared/storageEms.ts";
 import { validateStationSetup } from "../_shared/stationSetup.ts";
 
 const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const sensorId = z.string().trim().max(100);
 
-/** Planfelder des Ladeplans; auch von `ems_settings` verwendet. */
-export const ChargePlanBody = z.object({
-  enabled: z.boolean(),
-  windows: z.array(z.object({ start: TIME, end: TIME, days: z.array(z.number().int().min(1).max(7)).max(7).optional() })).max(12),
-  power_mode: z.enum(["fixed", "max"]),
-  power_kw: z.number().finite().min(0).max(1000).nullable(),
-  target_soc_pct: z.number().finite().min(1).max(100),
+const MODE = z.enum(["grid_charge", "zero_grid", "pv_surplus", "idle", "grid_max"]);
+
+/** Wochenplan: Grundeinstellung und Zeitfenster mit je einer Betriebsart. */
+export const ScheduleBody = z.object({
+  default_mode: MODE,
+  windows: z.array(z.object({
+    start: TIME, end: TIME, days: z.array(z.number().int().min(1).max(7)).max(7).optional(),
+    mode: MODE,
+    power_mode: z.enum(["fixed", "max"]).default("fixed"),
+    power_kw: z.number().finite().min(0).max(1000).nullable().default(null),
+    target_soc_pct: z.number().finite().min(1).max(100).default(100),
+  })).max(EMS_MAX_WINDOWS),
 });
 
 /** Einrichtung einer ELMI-Station: alle Schritte der Seite in einem Speichern. */
@@ -31,10 +36,6 @@ export const StationSetupBody = z.object({
   heartbeatControlUuid: z.string().trim().max(100).nullable(),
   heartbeatMode: z.enum(["pulse", "counter", "enable"]),
   refMeterId: z.string().uuid().nullable(),
-  zeroEnabled: z.boolean().default(true),
-  zeroScheduleMode: z.enum(["always", "window"]),
-  zeroWindowStart: TIME,
-  zeroWindowEnd: TIME,
   zeroBufferKw: z.number().finite().min(0).max(1000),
   minSocPct: z.number().finite().min(0).max(100),
   registerBindings: z.record(z.string().regex(/^[a-z0-9_]{1,60}$/), sensorId)
@@ -43,9 +44,10 @@ export const StationSetupBody = z.object({
   houseFuseA: z.number().finite().positive().max(10000).nullable(),
   stationLimitA: z.number().finite().positive().max(10000).nullable(),
   marginKw: z.number().finite().min(0).max(1000),
-  pvSurplus: z.boolean(),
   priority: z.enum(["storage", "vehicle"]),
-  plan: ChargePlanBody,
+  schedule: ScheduleBody,
+  pvBufferKw: z.number().finite().min(0).max(1000),
+  pvMinKw: z.number().finite().min(0).max(1000),
 });
 export type StationSetupRequest = z.infer<typeof StationSetupBody>;
 
@@ -76,14 +78,15 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
     if (!meter) return jsonResponse({ error: "Forbidden" }, 403, cors);
   }
 
-  const plan = normalizeChargePlan({ ...body.plan, enabled: body.hasBattery && body.plan.enabled });
+  // Unbekannte oder zur Station nicht passende Betriebsarten werden nicht stillschweigend entfernt, sondern von der Prüfung abgelehnt.
+  const schedule = normalizeSchedule(body.schedule) as EmsSchedule;
   const ems = {
     hasBattery: body.hasBattery, houseFuseA: body.houseFuseA, stationLimitA: body.stationLimitA, marginKw: body.marginKw,
-    plan, pvSurplus: body.pvSurplus, priority: body.hasBattery ? body.priority : "storage" as const,
+    schedule, priority: body.hasBattery ? body.priority : "storage" as const, pvBufferKw: body.pvBufferKw, pvMinKw: body.pvMinKw,
   };
   const errors = validateStationSetup({
     source: body.source, integrationId: body.integrationId, setpointControlUuid: body.setpointControlUuid, refMeterId: body.refMeterId,
-    zeroEnabled: body.zeroEnabled, zeroScheduleMode: body.zeroScheduleMode, zeroWindowStart: body.zeroWindowStart, zeroWindowEnd: body.zeroWindowEnd,
+    zeroBufferKw: body.zeroBufferKw,
     hasLocation: !!cp.location_id, minSocPct: body.minSocPct, ems,
   }, { pct: storage?.current_soc_pct ?? null, updatedAt: storage?.soc_updated_at ?? null });
   if (errors.length > 0) return jsonResponse({ success: false, error: "Einstellungen unvollständig", errors }, 200, cors);
@@ -98,10 +101,9 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
       setpoint_integration_id: body.integrationId,
       setpoint_control_uuid: body.setpointControlUuid, heartbeat_control_uuid: body.heartbeatControlUuid, heartbeat_mode: body.heartbeatMode,
       zero_ref_meter_id: body.refMeterId,
-      zero_grid_enabled: body.zeroEnabled, zero_schedule_mode: body.zeroScheduleMode, zero_window_start: body.zeroWindowStart, zero_window_end: body.zeroWindowEnd,
       zero_buffer_kw: body.zeroBufferKw, min_soc_pct: body.minSocPct,
       has_battery: ems.hasBattery, station_limit_a: body.stationLimitA, ems_margin_kw: body.marginKw,
-      ems_charge_plan: plan, ems_pv_surplus: body.pvSurplus, ems_priority: ems.priority,
+      ems_schedule: schedule, ems_pv_buffer_kw: body.pvBufferKw, ems_pv_min_kw: Math.max(5, body.pvMinKw), ems_priority: ems.priority,
       register_bindings: body.registerBindings,
     } : null,
     p_house_fuse_a: body.houseFuseA,

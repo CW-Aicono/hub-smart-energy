@@ -32,6 +32,11 @@ export interface ControlLogEntry {
   mode?: string | null;
   vehicle_charging?: boolean | null;
   station_grid_kw?: number | null;
+  /** Womit der Regler gerechnet hat: measured = 1070/1072, setpoint = letzter Sollwert. */
+  station_source?: string | null;
+  /** PV-Betrieb: Überschuss nach Abzug des Puffers und Mindest-Überschuss für den Start. */
+  pv_surplus_kw?: number | null;
+  pv_min_kw?: number | null;
   cap_kw?: number | null;
 }
 
@@ -59,7 +64,7 @@ export function ackKey(e: Pick<ControlLogEntry, "ack_state">): "confirmed" | "de
 
 export const CONTROL_LOG_CSV_COLUMNS = [
   "time", "event", "mode", "state", "vehicle", "refKw", "refSource", "refMeasuredAt", "refAgeS", "prevSetpoint", "setpoint", "sentRaw",
-  "limiting", "capKw", "stationGridKw", "inverterKw", "inverterSource", "inverterAt", "maxCharge", "maxDischarge", "socUsed", "socStored", "socAt", "heartbeat", "heartbeatAck",
+  "limiting", "capKw", "stationGridKw", "stationSource", "pvSurplusKw", "pvMinKw", "inverterKw", "inverterSource", "inverterAt", "maxCharge", "maxDischarge", "socUsed", "socStored", "socAt", "heartbeat", "heartbeatAck",
   "ackState", "ackRaw", "ackAt", "sendError",
 ] as const;
 
@@ -70,7 +75,7 @@ export function controlLogCsvRows(entries: ControlLogEntry[], label: (group: str
     e.vehicle_charging == null ? "" : label("vehicle", e.vehicle_charging ? "yes" : "no"),
     csvNum(e.ref_kw), label("source", e.ref_source), berlinDateTime(e.ref_measured_at), e.ref_age_s ?? "",
     csvNum(e.prev_setpoint_kw, 1), csvNum(e.setpoint_kw, 1), csvNum(e.sent_raw, 0),
-    label("limit", e.limiting), csvNum(e.cap_kw ?? null, 1), csvNum(e.station_grid_kw ?? null), csvNum(e.inverter_kw), e.inverter_source ?? "", berlinDateTime(e.inverter_at), csvNum(e.max_charge_kw, 1), csvNum(e.max_discharge_kw, 1),
+    label("limit", e.limiting), csvNum(e.cap_kw ?? null, 1), csvNum(e.station_grid_kw ?? null), label("stationSource", e.station_source ?? null), csvNum(e.pv_surplus_kw ?? null, 1), csvNum(e.pv_min_kw ?? null, 1), csvNum(e.inverter_kw), e.inverter_source ?? "", berlinDateTime(e.inverter_at), csvNum(e.max_charge_kw, 1), csvNum(e.max_discharge_kw, 1),
     csvNum(e.soc_pct, 0), csvNum(e.soc_stored_pct, 0), berlinDateTime(e.soc_updated_at),
     e.heartbeat_enabled === null ? "" : label("heartbeat", e.heartbeat_enabled ? "on" : "off"), csvNum(e.heartbeat_ack, 0),
     label("ack", ackKey(e)), csvNum(e.ack_raw, 0), berlinDateTime(e.ack_at), e.send_error ?? "",

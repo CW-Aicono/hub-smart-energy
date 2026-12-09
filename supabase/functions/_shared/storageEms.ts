@@ -1,10 +1,11 @@
 /**
  * Gemeinsames Energiemanagement einer ELMI-Station über Modbus – reine Rechenlogik.
  * Eine Entscheidung je Regellauf für Register 1200 (Netzleistung der Station):
- * Leistungsbegrenzung → Fahrzeugvorrang → Nullregelung → Ladeplan → PV-Überschuss → 0 kW.
+ * Heartbeat → ladendes Fahrzeug → Betriebsart des aktuellen Zeitfensters im Wochenplan → Grundeinstellung.
+ * Leistungsbegrenzung und Akkuschutz gelten in jeder Stufe.
  * Keine Deno-/Node-Abhängigkeiten, damit Edge Functions, Oberfläche und Vitest sie teilen.
  */
-import { computeStorageSetpointKw, computeZeroGridSetpoint, isChargeImportGuard, isWithinWindow, minutesOfDay, type ZeroGridInput } from "./elmiAio.ts";
+import { computeZeroGridSetpoint, isChargeImportGuard, minutesOfDay, type StorageSetpointInput } from "./elmiAio.ts";
 import { sensorPowerKw, type LoxoneSensorValue } from "./loxoneChargePointLive.ts";
 
 export const EMS_GRID_VOLTAGE = 400;
@@ -12,17 +13,48 @@ export const EMS_GRID_VOLTAGE = 400;
 export const EMS_MIN_POWER_KW = 5;
 export const EMS_VEHICLE_MAX_AGE_MS = 5 * 60_000;
 export const EMS_LOCK_MS = 45_000;
+/** PV-Laden: so lange darf der Überschuss unter der Mindestleistung liegen, bevor das Laden endet. */
+export const EMS_PV_HOLD_MS = 150_000;
+/**
+ * Gemessene Stationsleistung (1070/1072) auch beim Entladen verwenden.
+ * Bleibt aus, bis eine Nacht mit Nullregelung das Vorzeichen von 1072 bestätigt; bis dahin gilt dort der letzte Sollwert.
+ */
+export const EMS_MEASURED_EXPORT = false;
+export const EMS_MAX_WINDOWS = 20;
 
 export type EmsMode = "vehicle_priority" | "zero_grid" | "charge_plan" | "pv_surplus" | "idle";
 export type EmsPriority = "storage" | "vehicle";
 export type EmsCapSource = "house_fuse" | "station_limit";
+/**
+ * Betriebsart eines Zeitfensters: Batterie aus dem Netz laden, Nullregelung, PV-Überschuss, Ruhe.
+ * `grid_max` gibt es nur ohne Speicher: das Fahrzeug bekommt die maximal verfügbare Netzleistung.
+ */
+export type ScheduleMode = "grid_charge" | "zero_grid" | "pv_surplus" | "idle" | "grid_max";
+export type StationPowerSource = "measured" | "setpoint";
 
-export interface ChargeWindow {
+export const BATTERY_WINDOW_MODES: ScheduleMode[] = ["grid_charge", "zero_grid", "pv_surplus", "idle"];
+export const BATTERY_DEFAULT_MODES: ScheduleMode[] = ["zero_grid", "pv_surplus", "idle"];
+export const STATION_ONLY_MODES: ScheduleMode[] = ["pv_surplus", "grid_max"];
+
+export interface ScheduleWindow {
   start: string;
   end: string;
   /** 1 = Montag … 7 = Sonntag; leer = jeden Tag. Bei Fenstern über Mitternacht zählt der Starttag. */
-  days?: number[];
+  days: number[];
+  mode: ScheduleMode;
+  /** Nur „Batterie laden“: feste oder maximal verfügbare Leistung und Ziel-Ladestand des Fensters. */
+  power_mode: "fixed" | "max";
+  power_kw: number | null;
+  target_soc_pct: number;
 }
+export interface EmsSchedule {
+  /** Gilt in jeder Zeit ohne Zeitfenster. */
+  default_mode: ScheduleMode;
+  windows: ScheduleWindow[];
+}
+
+/** Ladeplan bis v1.60.0 – nur noch für die Übernahme in den Wochenplan. */
+export interface ChargeWindow { start: string; end: string; days?: number[] }
 export interface ChargePlan {
   enabled: boolean;
   windows: ChargeWindow[];
@@ -37,9 +69,16 @@ const finite = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const floor1 = (n: number) => Math.floor(n * 10 + 1e-9) / 10;
+const round1 = (n: number) => Math.round(n * 10) / 10;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ALL_MODES: ScheduleMode[] = ["grid_charge", "zero_grid", "pv_surplus", "idle", "grid_max"];
+const cleanDays = (raw: unknown): number[] => {
+  const days = Array.isArray(raw) ? raw.map((d) => Number(d)).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7) : [];
+  const unique = [...new Set(days)].sort();
+  return unique.length === 7 ? [] : unique;
+};
 
-/** Gespeicherter Ladeplan → vollständige, gültig typisierte Form. */
+/** Gespeicherter Ladeplan (alt) → vollständige, gültig typisierte Form. */
 export function normalizeChargePlan(raw: unknown): ChargePlan {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const windows = Array.isArray(r.windows) ? r.windows : [];
@@ -48,12 +87,83 @@ export function normalizeChargePlan(raw: unknown): ChargePlan {
     enabled: r.enabled === true,
     windows: windows.map((w) => {
       const x = (w && typeof w === "object" ? w : {}) as Record<string, unknown>;
-      const days = Array.isArray(x.days) ? x.days.map((d) => Number(d)).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7) : [];
-      return { start: String(x.start ?? "").slice(0, 5), end: String(x.end ?? "").slice(0, 5), days: [...new Set(days)].sort() };
+      return { start: String(x.start ?? "").slice(0, 5), end: String(x.end ?? "").slice(0, 5), days: cleanDays(x.days) };
     }),
     power_mode: r.power_mode === "max" ? "max" : "fixed",
     power_kw: finite(r.power_kw),
     target_soc_pct: target === null ? 100 : target,
+  };
+}
+
+/** Gespeicherter Wochenplan → vollständige, gültig typisierte Form; null, wenn keiner gespeichert ist. */
+export function normalizeSchedule(raw: unknown): EmsSchedule | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const mode = (v: unknown, fallback: ScheduleMode): ScheduleMode => (ALL_MODES.includes(v as ScheduleMode) ? (v as ScheduleMode) : fallback);
+  const windows = Array.isArray(r.windows) ? r.windows : [];
+  return {
+    default_mode: mode(r.default_mode, "idle"),
+    windows: windows.map((w) => {
+      const x = (w && typeof w === "object" ? w : {}) as Record<string, unknown>;
+      const target = finite(x.target_soc_pct);
+      return {
+        start: String(x.start ?? "").slice(0, 5), end: String(x.end ?? "").slice(0, 5), days: cleanDays(x.days),
+        mode: mode(x.mode, "idle"),
+        power_mode: x.power_mode === "max" ? "max" : "fixed",
+        power_kw: finite(x.power_kw),
+        target_soc_pct: target === null ? 100 : target,
+      };
+    }),
+  };
+}
+
+export interface LegacyEmsSettings {
+  hasBattery: boolean;
+  zeroEnabled: boolean;
+  zeroScheduleMode: "always" | "window";
+  zeroWindowStart: string;
+  zeroWindowEnd: string;
+  plan: ChargePlan;
+  pvSurplus: boolean;
+}
+
+/**
+ * Übernahme der Einstellungen bis v1.60.0 in den Wochenplan – dieselbe Regel wie die Datenbankfunktion
+ * `ems_schedule_from_legacy`. Sie folgt der Rangfolge des alten Reglers: Nullregelung vor Ladeplan vor PV.
+ * Das Nullregelungs-Fenster steht deshalb zuerst; bei einer Überschneidung gilt das erste Fenster.
+ */
+export function scheduleFromLegacy(l: LegacyEmsSettings): EmsSchedule {
+  if (!l.hasBattery) return { default_mode: l.pvSurplus ? "pv_surplus" : "grid_max", windows: [] };
+  const hhmm = (v: string) => String(v ?? "").slice(0, 5);
+  const zs = hhmm(l.zeroWindowStart);
+  const ze = hhmm(l.zeroWindowEnd);
+  // „immer“ (oder Start = Ende): die Nullregelung gilt durchgehend, Ladefenster und PV greifen nie.
+  if (l.zeroEnabled && (l.zeroScheduleMode !== "window" || zs === ze)) return { default_mode: "zero_grid", windows: [] };
+  const windows: ScheduleWindow[] = [];
+  const blank = { power_mode: "fixed" as const, power_kw: null, target_soc_pct: 100 };
+  if (l.zeroEnabled) windows.push({ start: zs, end: ze, days: [], mode: "zero_grid", ...blank });
+  if (l.plan.enabled) {
+    for (const w of l.plan.windows) {
+      windows.push({
+        start: hhmm(w.start), end: hhmm(w.end), days: cleanDays(w.days), mode: "grid_charge",
+        power_mode: l.plan.power_mode, power_kw: l.plan.power_kw, target_soc_pct: l.plan.target_soc_pct,
+      });
+    }
+  }
+  return { default_mode: l.pvSurplus ? "pv_surplus" : "idle", windows };
+}
+
+/** Wochenplan an „mit/ohne Speicher“ anpassen: ohne Speicher bleiben nur PV-Überschuss und „maximal verfügbar“. */
+export function scheduleForBattery(s: EmsSchedule, hasBattery: boolean): EmsSchedule {
+  if (hasBattery) {
+    return {
+      default_mode: BATTERY_DEFAULT_MODES.includes(s.default_mode) ? s.default_mode : "idle",
+      windows: s.windows.filter((w) => BATTERY_WINDOW_MODES.includes(w.mode)),
+    };
+  }
+  return {
+    default_mode: s.default_mode === "pv_surplus" ? "pv_surplus" : "grid_max",
+    windows: s.windows.filter((w) => STATION_ONLY_MODES.includes(w.mode)),
   };
 }
 
@@ -63,14 +173,28 @@ export function fuseKw(amps: unknown): number | null {
   return a !== null && a > 0 ? Math.round(Math.sqrt(3) * EMS_GRID_VOLTAGE * a) / 1000 : null;
 }
 
+/**
+ * Leistung der Station, die im Zählerwert des Hausanschlusses steckt.
+ * Gemessen (1070/1072), wenn der Wert aus derselben Miniserver-Lieferung wie der Hausanschluss stammt;
+ * sonst – und beim Entladen, solange 1072 nicht bestätigt ist – der zuletzt gesendete Sollwert.
+ */
+export function stationPower(i: { measuredKw: number | null | undefined; lastSetpointKw: number }): { kw: number; source: StationPowerSource } {
+  const m = i.measuredKw;
+  const usable = m !== null && m !== undefined && Number.isFinite(m)
+    && (EMS_MEASURED_EXPORT || (m >= 0 && i.lastSetpointKw >= 0));
+  return usable ? { kw: m as number, source: "measured" } : { kw: i.lastSetpointKw, source: "setpoint" };
+}
+
 export interface EmsLimitInput {
   houseFuseA: number | null;
   stationLimitA: number | null;
   marginKw: number;
   /** Netzleistung am Hausanschluss (+ Bezug, − Einspeisung); null = kein aktueller Wert. */
   gridKw: number | null;
-  /** Zuletzt gesendeter Wert für Register 1200 (in gridKw enthalten). */
+  /** Zuletzt gesendeter Wert für Register 1200. */
   currentSetpointKw: number;
+  /** Leistung der Station im Zählerwert (siehe stationPower); fehlt sie, gilt der letzte Sollwert. */
+  stationKw?: number | null;
 }
 
 /**
@@ -84,7 +208,7 @@ export function availableGridKw(i: EmsLimitInput): { capKw: number; by: EmsCapSo
   if (i.gridKw === null || !Number.isFinite(i.gridKw)) return { capKw: 0, by: "house_fuse" };
   const margin = Math.max(0, i.marginKw || 0);
   // Bezug des Gebäudes ohne die Station
-  const houseRoom = house - margin - (i.gridKw - i.currentSetpointKw);
+  const houseRoom = house - margin - (i.gridKw - (i.stationKw ?? i.currentSetpointKw));
   const stationRoom = station - margin;
   const by: EmsCapSource = houseRoom <= stationRoom ? "house_fuse" : "station_limit";
   return { capKw: Math.max(0, floor1(Math.min(houseRoom, stationRoom))), by };
@@ -98,21 +222,40 @@ export function windowSegments(start: string, end: string): Array<[number, numbe
   return s < e ? [[s, e]] : [[s, 1440], [0, e]];
 }
 
-const overlaps = (a: Array<[number, number]>, b: Array<[number, number]>) =>
-  a.some(([as, ae]) => b.some(([bs, be]) => as < be && bs < ae));
+const validWindow = (w: { start: string; end: string }) => TIME.test(w.start) && TIME.test(w.end) && w.start !== w.end;
 
-/** Gilt jetzt ein Fenster des Ladeplans? weekday: 1 = Montag … 7 = Sonntag (Europe/Berlin). */
-export function chargePlanActive(plan: ChargePlan, nowMinutes: number, weekday: number): boolean {
-  if (!plan.enabled) return false;
-  return plan.windows.some((w) => {
-    if (!TIME.test(w.start) || !TIME.test(w.end) || w.start === w.end) return false;
-    const s = minutesOfDay(w.start);
-    const e = minutesOfDay(w.end);
-    const dayOk = (d: number) => !w.days?.length || w.days.includes(d);
-    if (s < e) return nowMinutes >= s && nowMinutes < e && dayOk(weekday);
-    if (nowMinutes >= s) return dayOk(weekday);
-    return nowMinutes < e && dayOk(weekday === 1 ? 7 : weekday - 1);
-  });
+/** Gilt das Fenster jetzt? weekday: 1 = Montag … 7 = Sonntag (Europe/Berlin). */
+export function windowActive(w: { start: string; end: string; days?: number[] }, nowMinutes: number, weekday: number): boolean {
+  if (!validWindow(w)) return false;
+  const s = minutesOfDay(w.start);
+  const e = minutesOfDay(w.end);
+  const dayOk = (d: number) => !w.days?.length || w.days.includes(d);
+  if (s < e) return nowMinutes >= s && nowMinutes < e && dayOk(weekday);
+  if (nowMinutes >= s) return dayOk(weekday);
+  return nowMinutes < e && dayOk(weekday === 1 ? 7 : weekday - 1);
+}
+
+/** Betriebsart jetzt: das erste zutreffende Zeitfenster, sonst die Grundeinstellung. */
+export function activeScheduleMode(schedule: EmsSchedule, nowMinutes: number, weekday: number): { mode: ScheduleMode; window: ScheduleWindow | null } {
+  const window = schedule.windows.find((w) => windowActive(w, nowMinutes, weekday)) ?? null;
+  return { mode: window?.mode ?? schedule.default_mode, window };
+}
+
+/** Minutenbereiche eines Fensters je Wochentag (1–7); über Mitternacht fällt der zweite Teil auf den Folgetag. */
+export function windowDaySegments(w: { start: string; end: string; days?: number[] }): Array<{ day: number; from: number; to: number }> {
+  if (!validWindow(w)) return [];
+  const s = minutesOfDay(w.start);
+  const e = minutesOfDay(w.end);
+  const days = w.days?.length ? w.days : [1, 2, 3, 4, 5, 6, 7];
+  return days.flatMap((d) => (s < e
+    ? [{ day: d, from: s, to: e }]
+    : [{ day: d, from: s, to: 1440 }, ...(e > 0 ? [{ day: d === 7 ? 1 : d + 1, from: 0, to: e }] : [])]));
+}
+
+/** Überschneiden sich zwei Zeitfenster an irgendeinem Wochentag? */
+export function windowsOverlap(a: { start: string; end: string; days?: number[] }, b: { start: string; end: string; days?: number[] }): boolean {
+  const sb = windowDaySegments(b);
+  return windowDaySegments(a).some((x) => sb.some((y) => x.day === y.day && x.from < y.to && y.from < x.to));
 }
 
 /** Wochentag in Europe/Berlin: 1 = Montag … 7 = Sonntag. */
@@ -126,56 +269,82 @@ export interface EmsSettings {
   houseFuseA: number | null;
   stationLimitA: number | null;
   marginKw: number;
-  plan: ChargePlan;
-  pvSurplus: boolean;
+  schedule: EmsSchedule;
   priority: EmsPriority;
+  /** Sicherheitspuffer des PV-Überschussladens in kW. */
+  pvBufferKw: number | null;
+  /** Mindest-Überschuss, ab dem das PV-Laden startet, in kW. */
+  pvMinKw: number | null;
 }
 export interface EmsSettingsContext {
   hasRefMeter: boolean;
-  /** Nullregelung eingeschaltet; fehlt die Angabe, gilt sie als eingeschaltet. */
-  zeroEnabled?: boolean;
-  zeroScheduleMode: "always" | "window";
-  zeroWindowStart: string;
-  zeroWindowEnd: string;
 }
 export type EmsSettingsError =
-  | "fuse_invalid" | "limits_required" | "ref_meter_required" | "plan_pv_exclusive" | "plan_needs_battery"
-  | "plan_window_required" | "plan_window_invalid" | "plan_power_required" | "plan_target_invalid" | "plan_overlaps_zero";
+  | "fuse_invalid" | "limits_required" | "ref_meter_required" | "schedule_mode_invalid" | "plan_window_invalid" | "plan_windows_overlap"
+  | "plan_windows_too_many" | "plan_power_required" | "plan_target_invalid" | "pv_min_invalid" | "pv_buffer_invalid";
+
+/** Betriebsarten, die im Wochenplan vorkommen (Zeitfenster und Grundeinstellung). */
+export function scheduleModes(s: EmsSchedule): ScheduleMode[] {
+  return [...new Set([s.default_mode, ...s.windows.map((w) => w.mode)])];
+}
+
+/** Braucht die Einstellung Netzleistung zur Station (Sicherungen und Zähler am Hausanschluss sind dann Pflicht)? */
+export function emsUsesGrid(s: Pick<EmsSettings, "hasBattery" | "schedule" | "priority">): boolean {
+  const modes = scheduleModes(s.schedule);
+  return modes.includes("grid_charge") || modes.includes("pv_surplus") || modes.includes("grid_max") || (s.hasBattery && s.priority === "vehicle");
+}
 
 /** Pflichtangaben und Sperren je Bereich; leere Liste = speicherbar. Gilt gleich in Oberfläche und Server. */
 export function validateEmsSettings(s: EmsSettings, ctx: EmsSettingsContext): EmsSettingsError[] {
   const errors: EmsSettingsError[] = [];
   const bad = (v: number | null) => v !== null && !(v > 0 && v <= 10000);
   if (bad(s.houseFuseA) || bad(s.stationLimitA) || !(s.marginKw >= 0)) errors.push("fuse_invalid");
-  const usesGrid = s.plan.enabled || s.pvSurplus || (s.hasBattery && s.priority === "vehicle");
+  const usesGrid = emsUsesGrid(s);
   if (usesGrid && (fuseKw(s.houseFuseA) === null || fuseKw(s.stationLimitA) === null)) errors.push("limits_required");
   if (usesGrid && !ctx.hasRefMeter) errors.push("ref_meter_required");
-  if (s.plan.enabled && s.pvSurplus) errors.push("plan_pv_exclusive");
-  if (s.plan.enabled) {
-    if (!s.hasBattery) errors.push("plan_needs_battery");
-    if (s.plan.windows.length === 0) errors.push("plan_window_required");
-    else if (s.plan.windows.some((w) => !TIME.test(w.start) || !TIME.test(w.end) || w.start === w.end)) errors.push("plan_window_invalid");
-    else if (ctx.zeroEnabled !== false) {
-      const zero = ctx.zeroScheduleMode === "always" ? [[0, 1440] as [number, number]] : windowSegments(ctx.zeroWindowStart, ctx.zeroWindowEnd);
-      if (s.plan.windows.some((w) => overlaps(windowSegments(w.start, w.end), zero))) errors.push("plan_overlaps_zero");
-    }
-    if (s.plan.power_mode === "fixed" && !((s.plan.power_kw ?? 0) >= EMS_MIN_POWER_KW)) errors.push("plan_power_required");
-    if (!(s.plan.target_soc_pct >= 1 && s.plan.target_soc_pct <= 100)) errors.push("plan_target_invalid");
+
+  const windows = s.schedule.windows;
+  const windowModes = s.hasBattery ? BATTERY_WINDOW_MODES : STATION_ONLY_MODES;
+  const defaultModes = s.hasBattery ? BATTERY_DEFAULT_MODES : STATION_ONLY_MODES;
+  if (!defaultModes.includes(s.schedule.default_mode) || windows.some((w) => !windowModes.includes(w.mode))) errors.push("schedule_mode_invalid");
+  if (windows.length > EMS_MAX_WINDOWS) errors.push("plan_windows_too_many");
+  if (windows.some((w) => !validWindow(w))) errors.push("plan_window_invalid");
+  else if (windows.some((a, i) => windows.some((b, j) => j > i && windowsOverlap(a, b)))) errors.push("plan_windows_overlap");
+  const charge = windows.filter((w) => w.mode === "grid_charge");
+  if (charge.some((w) => w.power_mode === "fixed" && !((w.power_kw ?? 0) >= EMS_MIN_POWER_KW))) errors.push("plan_power_required");
+  if (charge.some((w) => !(w.target_soc_pct >= 10 && w.target_soc_pct <= 100))) errors.push("plan_target_invalid");
+
+  if (scheduleModes(s.schedule).includes("pv_surplus")) {
+    if (!(s.pvMinKw !== null && s.pvMinKw >= EMS_MIN_POWER_KW && s.pvMinKw <= 1000)) errors.push("pv_min_invalid");
+    if (!(s.pvBufferKw !== null && s.pvBufferKw >= 0 && s.pvBufferKw <= 1000)) errors.push("pv_buffer_invalid");
   }
   return errors;
 }
 
-export interface EmsInput extends ZeroGridInput, Omit<EmsLimitInput, "gridKw" | "currentSetpointKw"> {
+export interface EmsInput extends Omit<StorageSetpointInput, "gridKw" | "allowSelfDischarge" | "stationKw">, Omit<EmsLimitInput, "gridKw" | "currentSetpointKw" | "stationKw"> {
+  /** Netzleistung am Hausanschluss (+ Bezug, − Einspeisung); null = kein aktueller Wert. */
+  gridKw: number | null;
+  /** Gemessene Netzleistung der Station (1070/1072) aus derselben Lieferung wie gridKw; null = nicht verwendbar. */
+  stationMeasuredKw?: number | null;
+  nowMinutes: number;
+  /** 1 = Montag … 7 = Sonntag (Europe/Berlin). */
+  weekday: number;
+  /** false, wenn ein Heartbeat-Eingang hinterlegt, der Heartbeat aber ausgeschaltet ist. */
+  heartbeatOk: boolean;
   hasBattery: boolean;
-  /** Nullregelung eingeschaltet; false = die Stufe wird übersprungen, Ladeplan und PV-Überschuss laufen weiter. */
-  zeroEnabled?: boolean;
   /** Anschluss A oder B meldet „lädt“. */
   vehicleCharging: boolean;
   priority: EmsPriority;
-  plan: ChargePlan;
-  pvSurplus: boolean;
-  /** 1 = Montag … 7 = Sonntag (Europe/Berlin). */
-  weekday: number;
+  schedule: EmsSchedule;
+  /** Sicherheitspuffer des PV-Überschussladens. bufferKw bleibt der Puffer der Nullregelung. */
+  pvBufferKw: number;
+  /** Mindest-Überschuss für den Start des PV-Ladens. */
+  pvMinKw: number;
+  /** Der letzte Lauf hat im PV-Betrieb geladen. */
+  pvCharging?: boolean;
+  /** Zeitpunkt (ms), seit dem der Überschuss unter der Mindestleistung liegt; null = liegt nicht darunter. */
+  pvLowSinceMs?: number | null;
+  nowMs?: number;
 }
 export interface EmsDecision {
   setpointKw: number;
@@ -186,15 +355,30 @@ export interface EmsDecision {
   limiting: string | null;
   /** Maximal verfügbare Netzleistung; null = Sicherungen nicht eingetragen. */
   capKw: number | null;
+  /** Betriebsart aus dem Wochenplan. */
+  scheduleMode: ScheduleMode;
+  /** Für den nächsten Lauf zu speichern: seit wann der PV-Überschuss unter der Mindestleistung liegt. */
+  pvLowSinceMs: number | null;
+  /** Im PV-Betrieb: Überschuss nach Abzug des Puffers; sonst null. */
+  pvSurplusKw: number | null;
+  /** In der Rechnung verwendete Leistung der Station und ihre Herkunft. */
+  stationKw: number;
+  stationSource: StationPowerSource;
 }
 
-/** Eine Entscheidung je Regellauf; es gilt die erste zutreffende Stufe. */
+/** Eine Entscheidung je Regellauf. */
 export function decideEms(i: EmsInput): EmsDecision {
-  const cap = availableGridKw(i);
-  const done = (kw: number, state: string, mode: EmsMode, limiting: string | null = null): EmsDecision =>
-    ({ setpointKw: kw === 0 ? 0 : kw, state, mode, limiting, capKw: cap?.capKw ?? null });
+  const station = stationPower({ measuredKw: i.stationMeasuredKw, lastSetpointKw: i.currentSetpointKw });
+  const cap = availableGridKw({ ...i, stationKw: station.kw });
+  const active = activeScheduleMode(i.schedule, i.nowMinutes, i.weekday);
+  const extra = { pvLowSinceMs: null as number | null, pvSurplusKw: null as number | null };
+  const done = (kw: number, state: string, mode: EmsMode, limiting: string | null = null): EmsDecision => ({
+    setpointKw: kw === 0 ? 0 : kw, state, mode, limiting, capKw: cap?.capKw ?? null,
+    scheduleMode: active.mode, ...extra, stationKw: station.kw, stationSource: station.source,
+  });
   const min = Math.max(0, i.minKw);
   const noGrid = i.gridKw === null || !Number.isFinite(i.gridKw);
+  const socUnknown = i.socPct === null || !Number.isFinite(i.socPct);
 
   /** Netzbezug der Station: nie über Register 1074 und nie über der kleinsten Sicherung; unter Mindestleistung 0. */
   const limited = (want: number): { kw: number; by: string | null } => {
@@ -207,6 +391,37 @@ export function decideEms(i: EmsInput): EmsDecision {
     return kw < min || kw <= 0 ? { kw: 0, by: by ?? "min_power" } : { kw, by };
   };
 
+  /** PV-Überschuss: Start ab Mindest-Überschuss, weiter ab Mindestleistung, Ende erst nach der Duldungszeit. Nie Netzstrom, nie Entladen. */
+  const pvSurplus = (): EmsDecision => {
+    const raw = -((i.gridKw as number) - station.kw);
+    const available = raw - Math.max(0, i.pvBufferKw);
+    extra.pvSurplusKw = round1(available);
+    // Sperre bei Netzbezug während des Ladens – wie bisher nur mit Speicher.
+    if (i.hasBattery && isChargeImportGuard(i.gridKw, i.currentSetpointKw)) return done(0, "pv_surplus", "pv_surplus", "import_guard");
+    const want = i.hasBattery ? round1(Math.min(available, Math.max(0, i.maxChargeKw))) : available;
+    const charge = (): EmsDecision => {
+      const r = limited(want);
+      return done(r.kw, "pv_surplus", "pv_surplus", r.by ?? (available > Math.max(0, i.maxChargeKw) ? "charge_limit" : null));
+    };
+    if (!i.pvCharging) {
+      if (available < Math.max(min, i.pvMinKw)) return done(0, "pv_surplus", "pv_surplus", available < min ? "min_power" : "pv_min_threshold");
+      return charge();
+    }
+    if (available >= min) return charge();
+    // Unter der Mindestleistung: kurz mit der Mindestleistung weiterladen – nur solange die Einspeisung ohne Puffer dafür reicht.
+    const nowMs = i.nowMs ?? 0;
+    const since = i.pvLowSinceMs ?? nowMs;
+    if (nowMs - since < EMS_PV_HOLD_MS && raw >= min) {
+      const r = limited(min);
+      if (r.kw > 0) {
+        extra.pvLowSinceMs = since;
+        return done(r.kw, "pv_surplus", "pv_surplus", "pv_hold");
+      }
+      return done(0, "pv_surplus", "pv_surplus", r.by);
+    }
+    return done(0, "pv_surplus", "pv_surplus", "min_power");
+  };
+
   if (!i.heartbeatOk) return done(0, "heartbeat_off", "idle");
 
   // Station ohne Speicher: nur das Fahrzeug wird versorgt.
@@ -214,53 +429,79 @@ export function decideEms(i: EmsInput): EmsDecision {
     if (!i.vehicleCharging) return done(0, "idle", "idle");
     if (noGrid) return done(0, "no_data", "idle");
     if (!cap) return done(0, "limits_missing", "idle");
-    if (i.pvSurplus) {
-      const r = limited(-((i.gridKw as number) - i.currentSetpointKw) - i.bufferKw);
-      return done(r.kw, "pv_surplus", "pv_surplus", r.by);
+    if (active.mode === "pv_surplus") return pvSurplus();
+    const r = limited(Number.POSITIVE_INFINITY);
+    return done(r.kw, "vehicle_priority", "vehicle_priority", r.by);
+  }
+
+  // Ladendes Fahrzeug: der Akku lädt das Auto, die Netzleistung aus 1200 kommt dazu und lädt nicht den Akku.
+  if (i.vehicleCharging) {
+    const socLow = socUnknown || (i.socPct as number) <= (i.minSocPct ?? 5);
+    if (i.priority === "vehicle" || socLow) {
+      if (noGrid) return done(0, "no_data", "vehicle_priority");
+      if (!cap) return done(0, "limits_missing", "vehicle_priority");
+      const r = limited(Number.POSITIVE_INFINITY);
+      // Leerer oder unbekannter Akku: das Netz übernimmt, auch bei „Speicher hat Vorrang“ (eigener Anzeige-Zustand).
+      return done(r.kw, i.priority === "vehicle" ? "vehicle_priority" : "vehicle_soc_low", "vehicle_priority", r.by);
     }
-    const r = limited(Number.POSITIVE_INFINITY);
-    return done(r.kw, "vehicle_priority", "vehicle_priority", r.by);
+    // Speicher hat Vorrang: die Betriebsart des Fensters bleibt, die Netzleistung bleibt gering.
+    if (active.mode === "grid_charge") {
+      if (noGrid) return done(0, "no_data", "charge_plan");
+      if (!cap) return done(0, "limits_missing", "charge_plan");
+      const r = limited(windowPowerKw(active.window));
+      return done(r.kw, "charge_plan", "charge_plan", r.by);
+    }
+    if (active.mode === "pv_surplus") return pvWithBattery();
+    if (active.mode === "zero_grid") {
+      const z = zeroGrid();
+      // Kein Entladen ins Haus, solange ein Fahrzeug lädt.
+      return z.setpointKw < 0 ? done(0, z.state, "zero_grid", "vehicle_no_discharge") : z;
+    }
+    return done(0, "idle", "idle");
   }
 
-  // Fahrzeug lädt und hat Vorrang: der Akku lädt das Auto, das Netz kommt dazu.
-  if (i.vehicleCharging && i.priority === "vehicle") {
-    if (noGrid) return done(0, "no_data", "vehicle_priority");
-    if (!cap) return done(0, "limits_missing", "vehicle_priority");
-    const r = limited(Number.POSITIVE_INFINITY);
-    return done(r.kw, "vehicle_priority", "vehicle_priority", r.by);
+  if (active.mode === "zero_grid") return zeroGrid();
+
+  if (active.mode === "grid_charge") {
+    if (noGrid) return done(0, "no_data", "charge_plan");
+    if (socUnknown) return done(0, "soc_unknown", "charge_plan", "soc_unknown");
+    if ((i.socPct as number) >= Math.min(100, active.window?.target_soc_pct ?? 100)) return done(0, "charge_plan", "charge_plan", "target_soc");
+    if (!cap) return done(0, "limits_missing", "charge_plan");
+    const r = limited(windowPowerKw(active.window));
+    return done(r.kw, "charge_plan", "charge_plan", r.by);
   }
 
-  // Nullregelung im Zeitfenster – unverändert, nur der Ladewert wird auf die Sicherungen begrenzt.
-  if (i.zeroEnabled !== false && (i.scheduleMode === "always" || isWithinWindow(i.nowMinutes, i.windowStart, i.windowEnd))) {
-    const z = computeZeroGridSetpoint(i);
+  if (active.mode === "pv_surplus") return pvWithBattery();
+
+  return done(0, "outside_window", "idle");
+
+  /** PV-Überschuss mit Speicher: bei vollem oder unbekanntem Ladestand wird nicht geladen – mit und ohne Fahrzeug. */
+  function pvWithBattery(): EmsDecision {
+    if (noGrid) return done(0, "no_data", "pv_surplus");
+    if (socUnknown) return done(0, "soc_unknown", "pv_surplus", "soc_unknown");
+    if (!cap) return done(0, "limits_missing", "pv_surplus");
+    if ((i.socPct as number) >= 100) {
+      extra.pvSurplusKw = round1(-((i.gridKw as number) - station.kw) - Math.max(0, i.pvBufferKw));
+      return done(0, "pv_surplus", "pv_surplus", "soc_full");
+    }
+    return pvSurplus();
+  }
+
+  /** Nullregelung – Rechnung unverändert (elmiAio.ts), nur der Ladewert wird auf die Sicherungen begrenzt. */
+  function zeroGrid(): EmsDecision {
+    const z = computeZeroGridSetpoint({ ...i, stationKw: station.kw, scheduleMode: "always", windowStart: "00:00", windowEnd: "00:00" });
     if (z.state !== "active" || z.setpointKw <= 0 || !cap || z.setpointKw <= cap.capKw) return done(z.setpointKw, z.state, "zero_grid");
     const kw = floor1(cap.capKw);
     return done(kw < min ? 0 : kw, "active", "zero_grid", cap.by);
   }
+}
 
-  if (chargePlanActive(i.plan, i.nowMinutes, i.weekday)) {
-    if (noGrid) return done(0, "no_data", "charge_plan");
-    if (i.socPct === null || !Number.isFinite(i.socPct)) return done(0, "soc_unknown", "charge_plan", "soc_unknown");
-    if (i.socPct >= Math.min(100, i.plan.target_soc_pct)) return done(0, "charge_plan", "charge_plan", "target_soc");
-    if (!cap) return done(0, "limits_missing", "charge_plan");
-    const want = i.plan.power_mode === "max" ? Number.POSITIVE_INFINITY : Number(i.plan.power_kw ?? 0);
-    const r = limited(Number.isNaN(want) ? 0 : want);
-    return done(r.kw, "charge_plan", "charge_plan", r.by);
-  }
-
-  if (i.pvSurplus) {
-    if (noGrid) return done(0, "no_data", "pv_surplus");
-    if (i.socPct === null || !Number.isFinite(i.socPct)) return done(0, "soc_unknown", "pv_surplus", "soc_unknown");
-    if (!cap) return done(0, "limits_missing", "pv_surplus");
-    // Nur laden, nie entladen und nie mit Netzstrom.
-    const computed = computeStorageSetpointKw({ ...i, gridKw: i.gridKw as number, allowSelfDischarge: false });
-    if (isChargeImportGuard(i.gridKw, i.currentSetpointKw)) return done(0, "pv_surplus", "pv_surplus", "import_guard");
-    if (computed <= 0) return done(0, "pv_surplus", "pv_surplus", i.socPct >= 100 ? "soc_full" : "min_power");
-    const r = limited(computed);
-    return done(r.kw, "pv_surplus", "pv_surplus", r.by);
-  }
-
-  return done(0, "outside_window", "idle");
+/** Gewünschte Netzleistung eines Fensters „Batterie laden“. */
+function windowPowerKw(w: ScheduleWindow | null): number {
+  if (!w) return 0;
+  if (w.power_mode === "max") return Number.POSITIVE_INFINITY;
+  const kw = Number(w.power_kw ?? 0);
+  return Number.isNaN(kw) ? 0 : kw;
 }
 
 const sensorNumber = (bindings: Record<string, string | null | undefined> | null | undefined, sensors: LoxoneSensorValue[], key: string) => {

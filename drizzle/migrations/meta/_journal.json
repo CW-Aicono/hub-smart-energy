@@ -771,6 +771,13 @@
       "when": 1796823574436,
       "tag": "0109_zero_grid_enabled_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796826968213,
+      "tag": "0110_ems_week_schedule",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { effectiveSocPct } from "./storageSoc.ts";
-import { validateEmsSettings, type EmsSettings, type EmsSettingsError } from "./storageEms.ts";
+import { emsUsesGrid, scheduleModes, validateEmsSettings, type EmsSettings, type EmsSettingsError } from "./storageEms.ts";
 
 /**
  * Einrichtung einer ELMI-Station über Modbus: eine Prüfung für die ganze Abfolge der Seite
@@ -7,18 +7,15 @@ import { validateEmsSettings, type EmsSettings, type EmsSettingsError } from "./
  * Gilt gleich in Oberfläche und Server; gespeichert wird danach alles in einer Transaktion.
  */
 export type StationSetupError =
-  | EmsSettingsError | "miniserver_required" | "setpoint_input_required" | "zero_window_invalid" | "battery_reported" | "location_required" | "min_soc_invalid";
+  | EmsSettingsError | "miniserver_required" | "setpoint_input_required" | "battery_reported" | "location_required" | "min_soc_invalid" | "zero_buffer_invalid";
 
 export interface StationSetupInput {
   source: "ocpp" | "loxone";
   integrationId: string | null;
   setpointControlUuid: string | null;
   refMeterId: string | null;
-  /** Nullregelung eingeschaltet. */
-  zeroEnabled: boolean;
-  zeroScheduleMode: "always" | "window";
-  zeroWindowStart: string;
-  zeroWindowEnd: string;
+  /** Puffer der Nullregelung in kW; Pflicht, sobald der Wochenplan die Nullregelung benutzt. */
+  zeroBufferKw: number | null;
   hasLocation: boolean;
   /** Mindest-Ladestand des Akkus in Prozent. */
   minSocPct: number | null;
@@ -28,8 +25,6 @@ export interface StationSetupInput {
 /** Der Mindest-Ladestand des Akkus ist nur von 10 % bis 100 % einstellbar. */
 export const MIN_SOC_FLOOR_PCT = 10;
 export const MIN_SOC_CEIL_PCT = 100;
-
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Die Station meldet einen Akku: aktueller Ladestand (höchstens 15 Minuten alt) über 0 %. */
 export function batteryReported(pct: number | string | null | undefined, updatedAt: string | null | undefined, now: Date = new Date()): boolean {
@@ -47,16 +42,12 @@ export function validateStationSetup(
   if (i.source === "ocpp") return [];
   const errors: StationSetupError[] = [];
   if (!i.integrationId) errors.push("miniserver_required");
-  const usesGrid = i.ems.plan.enabled || i.ems.pvSurplus || (i.ems.hasBattery && i.ems.priority === "vehicle");
-  if (usesGrid && !i.setpointControlUuid?.trim()) errors.push("setpoint_input_required");
+  if (emsUsesGrid(i.ems) && !i.setpointControlUuid?.trim()) errors.push("setpoint_input_required");
   if (i.ems.houseFuseA !== null && !i.hasLocation) errors.push("location_required");
-  if (i.ems.hasBattery && i.zeroEnabled && i.zeroScheduleMode === "window"
-    && (!TIME.test(i.zeroWindowStart) || !TIME.test(i.zeroWindowEnd) || i.zeroWindowStart === i.zeroWindowEnd)) errors.push("zero_window_invalid");
+  if (i.ems.hasBattery && scheduleModes(i.ems.schedule).includes("zero_grid") && !(i.zeroBufferKw !== null && i.zeroBufferKw >= 0 && i.zeroBufferKw <= 1000)) errors.push("zero_buffer_invalid");
   if (i.ems.hasBattery && !(i.minSocPct !== null && i.minSocPct >= MIN_SOC_FLOOR_PCT && i.minSocPct <= MIN_SOC_CEIL_PCT)) errors.push("min_soc_invalid");
   // Akkuschutz: der Schalter „ohne Speicher“ darf einen vorhandenen Akku nicht ungeschützt lassen.
   if (!i.ems.hasBattery && batteryReported(soc.pct, soc.updatedAt, now)) errors.push("battery_reported");
-  errors.push(...validateEmsSettings(i.ems, {
-    hasRefMeter: !!i.refMeterId, zeroEnabled: i.zeroEnabled, zeroScheduleMode: i.zeroScheduleMode, zeroWindowStart: i.zeroWindowStart, zeroWindowEnd: i.zeroWindowEnd,
-  }));
+  errors.push(...validateEmsSettings(i.ems, { hasRefMeter: !!i.refMeterId }));
   return [...new Set(errors)];
 }

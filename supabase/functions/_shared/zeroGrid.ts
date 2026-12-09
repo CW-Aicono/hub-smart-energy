@@ -3,11 +3,11 @@ import { resolveMeterPower } from "./meterPower.ts";
 import { effectiveSocPct } from "./storageSoc.ts";
 import { backfillSetpointAck, diagnosticsFromSensors, fetchStorageSnapshot, limitingFactor, writeControlLog, type ControlLogEvent } from "./storageControlLog.ts";
 import { berlinMinutesOfDay, toMiniserverSetpoint } from "./elmiAio.ts";
-import { berlinWeekday, decideEms, EMS_LOCK_MS, EMS_VEHICLE_MAX_AGE_MS, normalizeChargePlan, stationGridKwFromSensors, vehicleChargingFromSensors } from "./storageEms.ts";
+import { berlinWeekday, decideEms, EMS_LOCK_MS, EMS_VEHICLE_MAX_AGE_MS, normalizeChargePlan, normalizeSchedule, scheduleFromLegacy, stationGridKwFromSensors, vehicleChargingFromSensors, type EmsSchedule } from "./storageEms.ts";
 import { sendSetpointWithRetry } from "./heartbeatReliability.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
 
-const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw";
+const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode";
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -33,10 +33,29 @@ export async function fetchHouseFuseA(admin: any, s: { tenant_id: string; locati
   }
 }
 
+/** Höchster Zeitabstand, bei dem Hausanschluss und Stationsleistung als dieselbe Miniserver-Lieferung gelten. */
+const SAME_DELIVERY_MS = 1_000;
+
+/**
+ * Wochenplan des Speichers. Ohne gespeicherten Plan (vor der Übernahme) gilt die Umrechnung der alten Einstellungen.
+ */
+// deno-lint-ignore no-explicit-any
+export function storageSchedule(s: any): EmsSchedule {
+  return normalizeSchedule(s.ems_schedule) ?? scheduleFromLegacy({
+    hasBattery: s.has_battery !== false,
+    zeroEnabled: s.zero_grid_enabled !== false,
+    zeroScheduleMode: s.zero_schedule_mode === "window" ? "window" : "always",
+    zeroWindowStart: String(s.zero_window_start ?? "22:00"),
+    zeroWindowEnd: String(s.zero_window_end ?? "08:00"),
+    plan: normalizeChargePlan(s.ems_charge_plan),
+    pvSurplus: !!s.ems_pv_surplus,
+  });
+}
+
 /**
  * Regellauf für Speicher/Stationen in Automatik (control_mode = 'zero_grid', z. B. ELMI AiO 360).
  * Eine gemeinsame Entscheidung (storageEms.ts) bestimmt den Wert für Register 1200:
- * Leistungsbegrenzung, Fahrzeugvorrang, Nullregelung, Ladeplan, PV-Überschuss.
+ * Leistungsbegrenzung, ladendes Fahrzeug, Betriebsart des Wochenplans (Batterie laden, Nullregelung, PV-Überschuss, Ruhe).
  * Je Speicher läuft immer nur ein Regellauf (Sperre) – genau ein Schreiber für 1200.
  */
 // deno-lint-ignore no-explicit-any
@@ -103,6 +122,11 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       const snapshotFresh = !!before.fetchedAt && now.getTime() - new Date(before.fetchedAt).getTime() <= EMS_VEHICLE_MAX_AGE_MS;
       const vehicleCharging = snapshotFresh && vehicleChargingFromSensors(s.register_bindings, before.sensors);
       const houseFuseA = await fetchHouseFuseA(admin, s);
+      // Gemessene Stationsleistung (1070/1072) nur aus derselben Lieferung wie der Hausanschluss; sonst rechnet der Regler mit dem letzten Sollwert.
+      const sameDelivery = snapshotFresh && reference?.source === "snapshot" && !!reference.measuredAt
+        && Math.abs(new Date(reference.measuredAt).getTime() - new Date(before.fetchedAt as string).getTime()) <= SAME_DELIVERY_MS;
+      const stationMeasuredKw = snapshotFresh ? stationGridKwFromSensors(s.register_bindings, before.sensors) : null;
+      const pvLowSince = s.ems_pv_low_since ? new Date(s.ems_pv_low_since).getTime() : null;
 
       const calc = {
         gridKw,
@@ -116,18 +140,19 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       };
       const decision = decideEms({
         ...calc,
-        zeroEnabled: s.zero_grid_enabled !== false,
-        scheduleMode: s.zero_schedule_mode === "window" ? "window" : "always",
-        windowStart: s.zero_window_start,
-        windowEnd: s.zero_window_end,
+        stationMeasuredKw: sameDelivery ? stationMeasuredKw : null,
+        schedule: storageSchedule(s),
+        pvBufferKw: Number(s.ems_pv_buffer_kw ?? s.zero_buffer_kw ?? 0),
+        pvMinKw: Number(s.ems_pv_min_kw ?? 5),
+        pvCharging: s.ems_last_mode === "pv_surplus" && current > 0,
+        pvLowSinceMs: Number.isFinite(pvLowSince as number) ? pvLowSince : null,
+        nowMs: now.getTime(),
         nowMinutes: berlinMinutesOfDay(now),
         weekday: berlinWeekday(now),
         heartbeatOk: !s.heartbeat_control_uuid || !!s.heartbeat_enabled,
         hasBattery: s.has_battery !== false,
         vehicleCharging,
         priority: s.ems_priority === "vehicle" ? "vehicle" : "storage",
-        plan: normalizeChargePlan(s.ems_charge_plan),
-        pvSurplus: !!s.ems_pv_surplus,
         houseFuseA,
         stationLimitA: num(s.station_limit_a),
         marginKw: Number(s.ems_margin_kw ?? 2),
@@ -143,6 +168,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         last_setpoint_error: sendError,
         zero_last_state: sendError ? "error" : state,
         ems_last_mode: decision.mode,
+        ems_pv_low_since: decision.pvLowSinceMs === null ? null : new Date(decision.pvLowSinceMs).toISOString(),
         ems_vehicle_charging: vehicleCharging,
         ems_lock_until: null,
       }).eq("id", s.id);
@@ -155,9 +181,10 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       await backfillSetpointAck(admin, s.id, diagnostics);
       await writeControlLog(admin, s, {
         event, state: sendError ? "error" : state, reference, prevSetpointKw: current, setpointKw, sentRaw,
-        limiting: decision.limiting ?? (decision.mode === "zero_grid" && state === "active" ? limitingFactor(calc) : null),
+        limiting: decision.limiting ?? (decision.mode === "zero_grid" && state === "active" ? limitingFactor({ ...calc, stationKw: decision.stationKw }) : null),
         mode: decision.mode, vehicleCharging, capKw: decision.capKw,
-        stationGridKw: stationGridKwFromSensors(s.register_bindings, after.sensors),
+        stationGridKw: stationMeasuredKw, stationSource: decision.stationSource,
+        pvSurplusKw: decision.pvSurplusKw, pvMinKw: decision.mode === "pv_surplus" ? Number(s.ems_pv_min_kw ?? 5) : null,
         maxChargeKw: limits.maxChargeKw, maxDischargeKw: limits.maxDischargeKw, socPct, sendError, diagnostics,
       }, now);
     } catch (e) {

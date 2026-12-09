@@ -20,12 +20,12 @@ import LoxoneSourceFields from "@/components/charging/LoxoneSourceFields";
 import { LoxoneLiveValues } from "@/components/charging/LoxoneLiveSourceCard";
 import ElmiRegisterTable from "@/components/charging/ElmiRegisterTable";
 import StorageControlHistoryCard from "@/components/charging/StorageControlHistoryCard";
-import { berlinNowMinutes, ChargePlanSection, TimelineRow } from "@/components/charging/EmsChargePlanSection";
+import { berlinNowMinutes, TimelineRow, WeekScheduleSection } from "@/components/charging/EmsWeekSchedule";
 import { hiddenRegisterGroups, stationEnergySections, type StationEnergySection } from "@/lib/chargePointConnection";
-import { buildStationSetupForm, parseDe, stationSetupBody, stationSetupEms, stationSetupInput, type StationSetupForm } from "@/lib/stationEnergySetup";
+import { buildStationSetupForm, parseDe, scheduleDayRows, stationSetupBody, stationSetupEms, stationSetupInput, withBattery, type StationSetupForm } from "@/lib/stationEnergySetup";
 import { resolveLoxoneSources, type LoxoneChargePointLive } from "@/lib/loxoneChargePoint";
 import { useLinkedStorages } from "@/hooks/useLoxoneChargePointLive";
-import { fuseKw, windowSegments, type ChargePlan } from "../../../supabase/functions/_shared/storageEms";
+import { berlinWeekday, fuseKw, scheduleModes, type ScheduleMode } from "../../../supabase/functions/_shared/storageEms";
 import { batteryReported, MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, validateStationSetup } from "../../../supabase/functions/_shared/stationSetup";
 import { elmiPowerLimits, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 
@@ -63,7 +63,8 @@ function Step({ n, title, hint, right, children }: { n: number; title: string; h
 
 /**
  * Energiemanagement einer ELMI-Station als Abfolge: Datenquelle → Miniserver → Sensoren → Leistungsbegrenzung →
- * Speicher ja/nein → PV-Überschussladen → Vorrang → Regelung → Energiemanagement Speicher → Register → Regelverlauf.
+ * Speicher ja/nein → Vorrang → Energiemanagement Speicher (Automatik/Manuell, Wochenplan, PV-Überschuss, Nullregelung) → Register → Regelverlauf.
+ * Ohne Speicher stehen an der Stelle der verkürzte Wochenplan der Station und die Karte „Regelung“.
  * Ein Speichern für alles über `storage-control` (`station_setup`); die Regelung selbst bleibt unverändert.
  */
 export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: Props) {
@@ -120,7 +121,6 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
   if (!form) return null;
 
   const set = (patch: Partial<StationSetupForm>) => { setServerErrors([]); setForm((f) => (f ? { ...f, ...patch } : f)); };
-  const setPlan = (patch: Partial<ChargePlan>) => set({ plan: { ...form.plan, ...patch } });
   const fail = (message: string) => toast({ title: t("common.error"), description: message, variant: "destructive" });
 
   const sections = stationEnergySections({ dataSource: form.source, hasBattery: form.hasBattery });
@@ -242,8 +242,36 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
     const s = sensorById.get(storage?.register_bindings?.[key] ?? "");
     return s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : null;
   };
-  const zeroSegments = !form.zeroEnabled ? [] : form.zeroScheduleMode === "always" ? [[0, 1440] as [number, number]] : windowSegments(form.zeroWindowStart, form.zeroWindowEnd);
-  const planSegments = ems.plan.enabled ? ems.plan.windows.filter((w) => w.start && w.end && w.start !== w.end).flatMap((w) => windowSegments(w.start, w.end)) : [];
+  const usedModes = scheduleModes(ems.schedule);
+  const dayRows = scheduleDayRows(ems.schedule, berlinWeekday(new Date()));
+  const DAY_ROWS: Array<[ScheduleMode, string]> = form.hasBattery
+    ? [["zero_grid", "bg-primary"], ["grid_charge", "bg-chart-2"], ["pv_surplus", "bg-chart-3"]]
+    : [["pv_surplus", "bg-chart-3"], ["grid_max", "bg-chart-2"]];
+  const dayOverview = (
+    <section className="space-y-2" data-testid="day-overview">
+      <h3 className="text-sm font-semibold">{t("ems.dayTitle")}</h3>
+      {DAY_ROWS.map(([mode, color]) => <TimelineRow key={mode} label={t(`ems.sched.${mode}`)} segments={dayRows[mode] ?? []} className={color} now={now} />)}
+      <div className="grid grid-cols-[7rem_1fr] gap-3 text-[10px] text-muted-foreground"><span /><div className="flex justify-between"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>
+    </section>
+  );
+  const pvSettings = usedModes.includes("pv_surplus") && (
+    <section className="space-y-3" data-testid="pv-settings">
+      <div>
+        <h3 className="text-sm font-semibold">{t("ems.secPvSettings")}</h3>
+        <p className="text-xs text-muted-foreground">{t(form.hasBattery ? "ems.pvHint" : "ems.pvHintNoBattery")}</p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+        <div><Label htmlFor="st-pv-buffer">{t("ems.pvBuffer")}</Label>
+          <Input id="st-pv-buffer" inputMode="decimal" value={form.pvBufferKw} onChange={(e) => set({ pvBufferKw: e.target.value })} disabled={!canEdit} />
+          <p className="text-xs text-muted-foreground mt-1">{t("stSetup.pvBufferHint")}</p>
+        </div>
+        <div><Label htmlFor="st-pv-min">{t("ems.pvMin")}</Label>
+          <Input id="st-pv-min" inputMode="decimal" value={form.pvMinKw} onChange={(e) => set({ pvMinKw: e.target.value })} disabled={!canEdit} placeholder="5" />
+          <p className="text-xs text-muted-foreground mt-1">{t("ems.pvMinHint")}</p>
+        </div>
+      </div>
+    </section>
+  );
   const auto = resolveLoxoneSources({}, linkedStorage, form.lx.integrationId || null).auto;
   const lxFields = (only: "miniserver" | "power" | "energy") => (
     <LoxoneSourceFields tenantId={cp.tenant_id} locationId={cp.location_id} value={form.lx} onChange={(lx) => set({ lx })}
@@ -353,7 +381,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
           {has("battery") && (
             <Step n={no("battery")} title={t("ems.hasBattery")} hint={t("ems.hasBatteryHint")}
               right={<Switch id="ems-battery" checked={form.hasBattery} disabled={!canEdit || busy} aria-label={t("ems.hasBattery")}
-                onCheckedChange={(v) => (v ? set({ hasBattery: true }) : setConfirmNoBattery(true))} />}>
+                onCheckedChange={(v) => (v ? set(withBattery(form, true)) : setConfirmNoBattery(true))} />}>
               {!form.hasBattery && reportsBattery && (
                 <p className="flex items-start gap-1.5 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{t("stSetup.batteryReported").replace("{soc}", num(soc.pct, 0))}
@@ -363,15 +391,10 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
           )}
 
           {has("pv") && (
-            <Step n={no("pv")} title={t("ems.secPv")}
-              hint={ems.plan.enabled ? t("ems.pvLockedByPlan") : t(form.hasBattery ? "ems.pvHint" : "ems.pvHintNoBattery")}
-              right={<Switch checked={form.pvSurplus} onCheckedChange={(v) => set({ pvSurplus: v })} disabled={!canEdit || busy || (ems.plan.enabled && !form.pvSurplus)} aria-label={t("ems.secPv")} />}>
-              {form.pvSurplus && (
-                <div className="max-w-xs"><Label htmlFor="st-pv-buffer">{t("elmiCtl.buffer")} (kW)</Label>
-                  <Input id="st-pv-buffer" inputMode="decimal" value={form.zeroBufferKw} onChange={(e) => set({ zeroBufferKw: e.target.value })} disabled={!canEdit} />
-                  <p className="text-xs text-muted-foreground mt-1">{t("stSetup.pvBufferHint")}</p>
-                </div>
-              )}
+            <Step n={no("pv")} title={t("stSetup.stationScheduleTitle")}>
+              {dayOverview}
+              <WeekScheduleSection schedule={form.schedule} hasBattery={false} canEdit={canEdit} onChange={(schedule) => set({ schedule })} />
+              {pvSettings}
             </Step>
           )}
 
@@ -449,50 +472,23 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
             </section>
 
             {showAuto && (<>
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold">{t("ems.dayTitle")}</h3>
-              <TimelineRow label={t("ems.day.zero")} segments={zeroSegments} className="bg-primary" now={now} />
-              <TimelineRow label={t("ems.day.plan")} segments={planSegments} className="bg-chart-2" now={now} />
-              <div className="grid grid-cols-[7rem_1fr] gap-3 text-[10px] text-muted-foreground"><span /><div className="flex justify-between"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>
-              <p className="text-xs text-muted-foreground">
-                {t("ems.day.active")}: <span className="font-medium text-foreground">{emsMode ? t(`ems.mode.${emsMode}`) : t("ems.mode.manual")}</span>
-                {isAuto && storage.zero_last_state ? ` · ${t(`elmiCtl.state.${storage.zero_last_state}`)}` : ""}
-                {form.pvSurplus ? ` · ${t("ems.day.pvOutside")}` : ""}
-              </p>
-            </section>
+            {dayOverview}
+            <p className="text-xs text-muted-foreground">
+              {t("ems.day.active")}: <span className="font-medium text-foreground">{emsMode ? t(`ems.mode.${emsMode}`) : t("ems.mode.manual")}</span>
+              {isAuto && storage.zero_last_state ? ` · ${t(`elmiCtl.state.${storage.zero_last_state}`)}` : ""}
+            </p>
 
-            <ChargePlanSection plan={form.plan} powerKw={form.powerKw} targetSoc={form.targetSoc} pvSurplus={form.pvSurplus} canEdit={canEdit} busy={busy}
-              onPlan={setPlan} onPowerKw={(v) => set({ powerKw: v })} onTargetSoc={(v) => set({ targetSoc: v })} />
+            <WeekScheduleSection schedule={form.schedule} hasBattery canEdit={canEdit} onChange={(schedule) => set({ schedule })} />
+
+            {pvSettings}
 
             <section className="space-y-3" data-testid="zero-grid-section">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold">{t("elmiCtl.secZero")}</h3>
-                  <p className="text-xs text-muted-foreground">{t(form.zeroEnabled ? "elmiCtl.zeroHint" : "stSetup.zeroOffHint")}</p>
-                </div>
-                <Switch checked={form.zeroEnabled} onCheckedChange={(v) => set({ zeroEnabled: v })} disabled={!canEdit || busy} aria-label={t("elmiCtl.secZero")} />
+              <div>
+                <h3 className="text-sm font-semibold">{t("ems.secZeroSettings")}</h3>
+                <p className="text-xs text-muted-foreground">{t(usedModes.includes("zero_grid") ? "elmiCtl.zeroHint" : "stSetup.zeroOffHint")}</p>
               </div>
-              {form.zeroEnabled && (<>
-              <div className="grid md:grid-cols-3 gap-3">
-                <div><Label>{t("elmiCtl.schedule")}</Label>
-                  <Select value={form.zeroScheduleMode} onValueChange={(v) => set({ zeroScheduleMode: v === "window" ? "window" : "always" })} disabled={!canEdit}>
-                    <SelectTrigger aria-label={t("elmiCtl.schedule")}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="always">{t("elmiCtl.always")}</SelectItem>
-                      <SelectItem value="window">{t("elmiCtl.window")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                {form.zeroScheduleMode === "window" && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div><Label htmlFor="elmi-from">{t("elmiCtl.from")}</Label><Input id="elmi-from" type="time" value={form.zeroWindowStart} onChange={(e) => set({ zeroWindowStart: e.target.value })} disabled={!canEdit} /></div>
-                    <div><Label htmlFor="elmi-to">{t("elmiCtl.to")}</Label><Input id="elmi-to" type="time" value={form.zeroWindowEnd} onChange={(e) => set({ zeroWindowEnd: e.target.value })} disabled={!canEdit} /></div>
-                  </div>
-                )}
-              </div>
-              </>)}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {form.zeroEnabled && <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" inputMode="decimal" value={form.zeroBufferKw} onChange={(e) => set({ zeroBufferKw: e.target.value })} disabled={!canEdit} /></div>}
+                {usedModes.includes("zero_grid") && <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" inputMode="decimal" value={form.zeroBufferKw} onChange={(e) => set({ zeroBufferKw: e.target.value })} disabled={!canEdit} /></div>}
                 {minSocField}
               </div>
               {storage && <p className="text-xs text-muted-foreground flex items-center gap-1"><Lock className="h-3 w-3" />{t("elmiCtl.safety").replace("{min}", num(storage.min_setpoint_kw))}</p>}
@@ -552,7 +548,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => set({ hasBattery: false })}>{t("stSetup.batteryOffConfirm")}</AlertDialogAction>
+            <AlertDialogAction onClick={() => set(withBattery(form, false))}>{t("stSetup.batteryOffConfirm")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

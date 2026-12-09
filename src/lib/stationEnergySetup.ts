@@ -1,6 +1,19 @@
-import { normalizeChargePlan, type ChargePlan, type EmsPriority, type EmsSettings } from "../../supabase/functions/_shared/storageEms";
+import {
+  activeScheduleMode, normalizeChargePlan, normalizeSchedule, scheduleForBattery, scheduleFromLegacy,
+  type EmsPriority, type EmsSchedule, type EmsSettings, type ScheduleMode, type ScheduleWindow,
+} from "../../supabase/functions/_shared/storageEms";
 import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, type StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
 import type { LoxoneSourceValue } from "@/components/charging/LoxoneSourceFields";
+
+/** Zeitfenster im Formular: Leistung und Ziel-Ladestand als Eingabetext. */
+export interface FormWindow extends Omit<ScheduleWindow, "power_kw" | "target_soc_pct"> {
+  power_kw: string;
+  target_soc_pct: string;
+}
+export interface FormSchedule {
+  default_mode: ScheduleMode;
+  windows: FormWindow[];
+}
 
 /** Formular der Stations-Einrichtung (ELMI über Modbus): alle Schritte der Seite in einem Zustand. */
 export interface StationSetupForm {
@@ -14,15 +27,13 @@ export interface StationSetupForm {
   marginKw: string;
   refMeterId: string;
   hasBattery: boolean;
-  pvSurplus: boolean;
   priority: EmsPriority;
-  plan: ChargePlan;
-  powerKw: string;
-  targetSoc: string;
-  zeroEnabled: boolean;
-  zeroScheduleMode: "always" | "window";
-  zeroWindowStart: string;
-  zeroWindowEnd: string;
+  /** Wochenplan: Grundeinstellung und Zeitfenster mit je einer Betriebsart. */
+  schedule: FormSchedule;
+  /** PV-Überschuss: eigener Puffer und Mindest-Überschuss für den Start. */
+  pvBufferKw: string;
+  pvMinKw: string;
+  /** Puffer der Nullregelung. */
   zeroBufferKw: string;
   minSocPct: string;
   registerBindings: Record<string, string>;
@@ -36,11 +47,39 @@ export const parseDe = (v: string): number | null => {
 };
 const de = (v: unknown, fallback = ""): string => (v == null || v === "" ? fallback : String(v).replace(".", ","));
 
+export const toFormSchedule = (s: EmsSchedule): FormSchedule => ({
+  default_mode: s.default_mode,
+  windows: s.windows.map((w) => ({ ...w, power_kw: de(w.power_kw), target_soc_pct: String(w.target_soc_pct) })),
+});
+export const fromFormSchedule = (s: FormSchedule): EmsSchedule => ({
+  default_mode: s.default_mode,
+  windows: s.windows.map((w) => ({ ...w, power_kw: parseDe(w.power_kw), target_soc_pct: parseDe(w.target_soc_pct) ?? 100 })),
+});
+
+/** Neues Zeitfenster: die Betriebsart wird in der Zeile direkt gewählt. */
+export const newFormWindow = (hasBattery: boolean): FormWindow => ({
+  start: "10:00", end: "14:00", days: [], mode: hasBattery ? "grid_charge" : "pv_surplus", power_mode: "max", power_kw: "", target_soc_pct: "100",
+});
+
+/** Gespeicherter Wochenplan; ohne ihn (vor der Übernahme) die Umrechnung der alten Einstellungen. */
+export function storedSchedule(storage: Record<string, any> | null): EmsSchedule {
+  const hasBattery = storage?.has_battery !== false;
+  const schedule = normalizeSchedule(storage?.ems_schedule) ?? scheduleFromLegacy({
+    hasBattery,
+    zeroEnabled: storage?.zero_grid_enabled !== false,
+    zeroScheduleMode: storage?.zero_schedule_mode === "window" ? "window" : "always",
+    zeroWindowStart: String(storage?.zero_window_start ?? "22:00"),
+    zeroWindowEnd: String(storage?.zero_window_end ?? "08:00"),
+    plan: normalizeChargePlan(storage?.ems_charge_plan),
+    pvSurplus: !!storage?.ems_pv_surplus,
+  });
+  return scheduleForBattery(schedule, hasBattery);
+}
+
 type CpRow = { data_source?: string | null; loxone_integration_id?: string | null; loxone_bindings?: Record<string, string> | null };
 
 export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | null, houseFuseA: number | null): StationSetupForm {
   const b = cp.loxone_bindings ?? {};
-  const plan = normalizeChargePlan(storage?.ems_charge_plan);
   const mode = storage?.heartbeat_mode;
   return {
     source: cp.data_source === "loxone" ? "loxone" : "ocpp",
@@ -59,38 +98,39 @@ export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | 
     marginKw: de(storage?.ems_margin_kw, "2"),
     refMeterId: storage?.zero_ref_meter_id ?? "",
     hasBattery: storage?.has_battery !== false,
-    pvSurplus: !!storage?.ems_pv_surplus,
     priority: storage?.ems_priority === "vehicle" ? "vehicle" : "storage",
-    plan,
-    powerKw: de(plan.power_kw),
-    targetSoc: String(plan.target_soc_pct),
-    zeroEnabled: storage?.zero_grid_enabled !== false,
-    zeroScheduleMode: storage?.zero_schedule_mode === "window" ? "window" : "always",
-    zeroWindowStart: String(storage?.zero_window_start ?? "22:00").slice(0, 5),
-    zeroWindowEnd: String(storage?.zero_window_end ?? "08:00").slice(0, 5),
+    schedule: toFormSchedule(storedSchedule(storage)),
+    pvBufferKw: de(storage?.ems_pv_buffer_kw ?? storage?.zero_buffer_kw, "0,5"),
+    pvMinKw: de(storage?.ems_pv_min_kw, "5"),
     zeroBufferKw: de(storage?.zero_buffer_kw, "0,5"),
     minSocPct: de(storage?.min_soc_pct, String(MIN_SOC_FLOOR_PCT)),
     registerBindings: Object.fromEntries(Object.entries(storage?.register_bindings ?? {}).filter(([, v]) => typeof v === "string" && v)) as Record<string, string>,
   };
 }
 
-/** Einstellungen des Energiemanagements; ohne Speicher gibt es weder Ladeplan noch Vorrangwahl. */
+/** Schalter „Station hat einen Batteriespeicher“: der Wochenplan behält nur die Betriebsarten, die dazu passen. */
+export function withBattery(f: StationSetupForm, hasBattery: boolean): StationSetupForm {
+  return { ...f, hasBattery, schedule: toFormSchedule(scheduleForBattery(fromFormSchedule(f.schedule), hasBattery)) };
+}
+
+/** Einstellungen des Energiemanagements; ohne Speicher gibt es keine Vorrangwahl. */
 export function stationSetupEms(f: StationSetupForm): EmsSettings {
   return {
     hasBattery: f.hasBattery,
     houseFuseA: parseDe(f.houseFuseA),
     stationLimitA: parseDe(f.stationLimitA),
     marginKw: parseDe(f.marginKw) ?? 0,
-    plan: { ...f.plan, enabled: f.hasBattery && f.plan.enabled, power_kw: parseDe(f.powerKw), target_soc_pct: parseDe(f.targetSoc) ?? 100 },
-    pvSurplus: f.pvSurplus,
+    schedule: fromFormSchedule(f.schedule),
     priority: f.hasBattery ? f.priority : "storage",
+    pvBufferKw: parseDe(f.pvBufferKw),
+    pvMinKw: parseDe(f.pvMinKw),
   };
 }
 
 export function stationSetupInput(f: StationSetupForm, hasLocation: boolean): StationSetupInput {
   return {
     source: f.source, integrationId: f.lx.integrationId || null, setpointControlUuid: f.setpointControlUuid.trim() || null,
-    refMeterId: f.refMeterId || null, zeroEnabled: f.zeroEnabled, zeroScheduleMode: f.zeroScheduleMode, zeroWindowStart: f.zeroWindowStart, zeroWindowEnd: f.zeroWindowEnd,
+    refMeterId: f.refMeterId || null, zeroBufferKw: parseDe(f.zeroBufferKw),
     hasLocation, minSocPct: parseDe(f.minSocPct), ems: stationSetupEms(f),
   };
 }
@@ -119,13 +159,28 @@ export function stationSetupBody(chargePointId: string, f: StationSetupForm) {
     heartbeatControlUuid: f.heartbeatControlUuid.trim() || null,
     heartbeatMode: f.heartbeatMode,
     refMeterId: f.refMeterId || null,
-    zeroEnabled: f.zeroEnabled,
-    zeroScheduleMode: f.zeroScheduleMode,
-    zeroWindowStart: f.zeroWindowStart || "22:00",
-    zeroWindowEnd: f.zeroWindowEnd || "08:00",
     zeroBufferKw: Math.max(0, parseDe(f.zeroBufferKw) ?? 0),
     minSocPct: Math.min(MIN_SOC_CEIL_PCT, Math.max(MIN_SOC_FLOOR_PCT, parseDe(f.minSocPct) ?? MIN_SOC_FLOOR_PCT)),
     registerBindings: f.registerBindings,
-    ...ems,
+    hasBattery: ems.hasBattery, houseFuseA: ems.houseFuseA, stationLimitA: ems.stationLimitA, marginKw: ems.marginKw, priority: ems.priority,
+    schedule: ems.schedule,
+    // Ohne PV-Überschuss im Plan sind die Felder ausgeblendet: dann die gespeicherten bzw. Standardwerte senden.
+    pvBufferKw: Math.max(0, ems.pvBufferKw ?? 0),
+    pvMinKw: ems.pvMinKw ?? 5,
   };
+}
+
+/** Tagesübersicht: Minutenbereiche je Betriebsart für einen Wochentag – Zeitfenster und Grundeinstellung in der übrigen Zeit. */
+export function scheduleDayRows(schedule: EmsSchedule, weekday: number): Partial<Record<ScheduleMode, Array<[number, number]>>> {
+  const rows: Partial<Record<ScheduleMode, Array<[number, number]>>> = {};
+  let from = 0;
+  let mode = activeScheduleMode(schedule, 0, weekday).mode;
+  for (let m = 1; m <= 1440; m++) {
+    const next = m < 1440 ? activeScheduleMode(schedule, m, weekday).mode : null;
+    if (next === mode) continue;
+    (rows[mode] ??= []).push([from, m]);
+    from = m;
+    if (next) mode = next;
+  }
+  return rows;
 }

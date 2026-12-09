@@ -36,8 +36,10 @@ export const STATION_ENERGY_SECTIONS = [
 ] as const;
 export type StationEnergySection = (typeof STATION_ENERGY_SECTIONS)[number];
 
-/** Nur mit Batteriespeicher sichtbar: Vorrangwahl und der Bereich „Energiemanagement Speicher“. */
+/** Nur mit Batteriespeicher sichtbar: Vorrangwahl und der Bereich „Energiemanagement Speicher“ (Wochenplan mit allen Betriebsarten). */
 const BATTERY_ONLY_SECTIONS: StationEnergySection[] = ["priority", "storage"];
+/** Nur ohne Batteriespeicher: verkürzter Wochenplan mit PV-Überschuss (`pv`) und die eigene Karte „Regelung“ (`mode`). */
+const STATION_ONLY_SECTIONS: StationEnergySection[] = ["pv", "mode"];
 
 /**
  * Sichtbare Abschnitte: OCPP endet nach der Datenquelle; Modbus zeigt die ganze Abfolge,
@@ -45,8 +47,8 @@ const BATTERY_ONLY_SECTIONS: StationEnergySection[] = ["priority", "storage"];
  */
 export function stationEnergySections(o: { dataSource: string | null | undefined; hasBattery: boolean }): StationEnergySection[] {
   if (chargePointConnection(o.dataSource) === "ocpp") return ["source"];
-  // Mit Speicher sitzt „Automatik/Manuell“ im Bereich „Energiemanagement Speicher“ bei der Nullregelung; ohne Speicher bleibt die eigene Karte.
-  return STATION_ENERGY_SECTIONS.filter((s) => (o.hasBattery ? s !== "mode" : !BATTERY_ONLY_SECTIONS.includes(s)));
+  // Mit Speicher sitzen „Automatik/Manuell“, Wochenplan und PV-Überschuss im Bereich „Energiemanagement Speicher“.
+  return STATION_ENERGY_SECTIONS.filter((s) => !(o.hasBattery ? STATION_ONLY_SECTIONS : BATTERY_ONLY_SECTIONS).includes(s));
 }
 
 /** Registergruppen, die ohne Batteriespeicher nichts anzeigen. */

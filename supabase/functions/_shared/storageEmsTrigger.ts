@@ -1,5 +1,5 @@
 import { resolveMeterPower } from "./meterPower.ts";
-import { availableGridKw, needsFastRun, vehicleChargingFromSensors } from "./storageEms.ts";
+import { availableGridKw, needsFastRun, stationGridKwFromSensors, stationPower, vehicleChargingFromSensors } from "./storageEms.ts";
 import type { LoxoneSensorValue } from "./loxoneChargePointLive.ts";
 import { fetchHouseFuseA, runZeroGridStorages } from "./zeroGrid.ts";
 
@@ -25,7 +25,9 @@ export async function triggerFastEmsRuns(admin: any, locationIntegrationId: stri
         const houseFuseA = await fetchHouseFuseA(admin, s);
         const reference = houseFuseA ? await resolveMeterPower(admin, s.zero_ref_meter_id) : null;
         if (reference && reference.kw !== null) {
-          cap = availableGridKw({ houseFuseA, stationLimitA: Number(s.station_limit_a), marginKw: Number(s.ems_margin_kw ?? 2), gridKw: reference.kw, currentSetpointKw: lastSetpointKw });
+          cap = availableGridKw({ houseFuseA, stationLimitA: Number(s.station_limit_a), marginKw: Number(s.ems_margin_kw ?? 2), gridKw: reference.kw, currentSetpointKw: lastSetpointKw,
+            // Die Sensoren stammen aus der Lieferung, die diesen Lauf ausgelöst hat – nur mit einem Zählerwert aus dem Snapshot vergleichbar.
+            stationKw: reference.source === "snapshot" ? stationPower({ measuredKw: stationGridKwFromSensors(s.register_bindings, sensors), lastSetpointKw }).kw : lastSetpointKw });
         }
       }
       const reason = needsFastRun({ vehicleCharging, storedVehicleCharging: s.ems_vehicle_charging, lastSetpointKw, cap });

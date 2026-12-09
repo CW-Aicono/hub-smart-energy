@@ -25,6 +25,8 @@ export interface StorageSetpointInput {
   gridKw: number;
   /** Zuletzt gesetzter Speicher-Sollwert in kW (bereits in gridKw enthalten). */
   currentSetpointKw: number;
+  /** Leistung der Station im Zählerwert (gemessen aus 1070/1072); fehlt sie, gilt der letzte Sollwert. */
+  stationKw?: number | null;
   /** Sicherheitsabstand in kW. */
   bufferKw: number;
   /** Mindestleistung der AiO (Standard 5 kW). */
@@ -48,7 +50,7 @@ export interface StorageSetpointInput {
  */
 export function computeStorageSetpointKw(i: StorageSetpointInput): number {
   // Netzleistung ohne den Speicher
-  const baseGridKw = i.gridKw - i.currentSetpointKw;
+  const baseGridKw = i.gridKw - (i.stationKw ?? i.currentSetpointKw);
   const min = Math.max(0, i.minKw);
 
   if (baseGridKw < 0) {

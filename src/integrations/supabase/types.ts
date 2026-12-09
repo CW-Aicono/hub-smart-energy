@@ -5357,7 +5357,11 @@ export type Database = {
           ems_lock_until: string | null
           ems_margin_kw: number
           ems_priority: string
+          ems_pv_buffer_kw: number
+          ems_pv_low_since: string | null
+          ems_pv_min_kw: number
           ems_pv_surplus: boolean
+          ems_schedule: Json | null
           ems_vehicle_charging: boolean | null
           gateway_device_id: string | null
           has_battery: boolean
@@ -5413,7 +5417,11 @@ export type Database = {
           ems_lock_until?: string | null
           ems_margin_kw?: number
           ems_priority?: string
+          ems_pv_buffer_kw?: number
+          ems_pv_low_since?: string | null
+          ems_pv_min_kw?: number
           ems_pv_surplus?: boolean
+          ems_schedule?: Json | null
           ems_vehicle_charging?: boolean | null
           gateway_device_id?: string | null
           has_battery?: boolean
@@ -5468,7 +5476,11 @@ export type Database = {
           ems_lock_until?: string | null
           ems_margin_kw?: number
           ems_priority?: string
+          ems_pv_buffer_kw?: number
+          ems_pv_low_since?: string | null
+          ems_pv_min_kw?: number
           ems_pv_surplus?: boolean
+          ems_schedule?: Json | null
           ems_vehicle_charging?: boolean | null
           gateway_device_id?: string | null
           has_battery?: boolean
@@ -14594,6 +14606,8 @@ export type Database = {
           max_discharge_kw: number | null
           mode: string | null
           prev_setpoint_kw: number | null
+          pv_min_kw: number | null
+          pv_surplus_kw: number | null
           ref_age_s: number | null
           ref_kw: number | null
           ref_measured_at: string | null
@@ -14606,6 +14620,7 @@ export type Database = {
           soc_updated_at: string | null
           state: string
           station_grid_kw: number | null
+          station_source: string | null
           storage_id: string
           tenant_id: string
           vehicle_charging: boolean | null
@@ -14630,6 +14645,8 @@ export type Database = {
           max_discharge_kw?: number | null
           mode?: string | null
           prev_setpoint_kw?: number | null
+          pv_min_kw?: number | null
+          pv_surplus_kw?: number | null
           ref_age_s?: number | null
           ref_kw?: number | null
           ref_measured_at?: string | null
@@ -14642,6 +14659,7 @@ export type Database = {
           soc_updated_at?: string | null
           state: string
           station_grid_kw?: number | null
+          station_source?: string | null
           storage_id: string
           tenant_id: string
           vehicle_charging?: boolean | null
@@ -14665,6 +14683,8 @@ export type Database = {
           max_discharge_kw?: number | null
           mode?: string | null
           prev_setpoint_kw?: number | null
+          pv_min_kw?: number | null
+          pv_surplus_kw?: number | null
           ref_age_s?: number | null
           ref_kw?: number | null
           ref_measured_at?: string | null
@@ -14677,6 +14697,7 @@ export type Database = {
           soc_updated_at?: string | null
           state?: string
           station_grid_kw?: number | null
+          station_source?: string | null
           storage_id?: string
           tenant_id?: string
           vehicle_charging?: boolean | null
@@ -17388,6 +17409,18 @@ export type Database = {
           context: string
           exists_flag: boolean
         }[]
+      }
+      ems_schedule_from_legacy: {
+        Args: {
+          p_has_battery: boolean
+          p_plan: Json
+          p_pv: boolean
+          p_zero_enabled: boolean
+          p_zero_end: string
+          p_zero_mode: string
+          p_zero_start: string
+        }
+        Returns: Json
       }
       end_license_sale: { Args: { p_sale: string }; Returns: undefined }
       ensure_at_least_one_admin: {
