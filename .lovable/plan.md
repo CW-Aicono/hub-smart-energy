@@ -1,105 +1,130 @@
-# Plan v1.61.0 – PV-Überschussladen und Ladeplan verbinden (ELMI über Modbus)
+# Plan v1.61.0 – Ein gemeinsamer Wochenplan für Netzladen, Nullregelung und PV-Überschuss (ELMI über Modbus)
 
 ## Ziel
 
-PV-Überschussladen und Ladeplan schließen sich nicht mehr gegenseitig aus. Im Ladeplan legst du je Zeitfenster und Wochentag fest, ob der Akku aus dem Netz oder nur mit PV-Überschuss geladen wird. PV-Überschussladen bekommt wieder ein eigenes Feld „Mindest-Überschuss für Start" und zieht in den Bereich „9. Energiemanagement Speicher" unter den Ladeplan.
+Statt drei getrennter Einstellungen (Zeitfenster der Nullregelung, Ladeplan, PV-Schalter) gibt es einen Wochenplan. Jedes Zeitfenster hat genau eine Betriebsart; für die nicht belegte Zeit gilt eine Grundeinstellung. PV-Überschussladen bekommt einen Mindest-Überschuss für den Start mit Hysterese, und der Regler rechnet mit der gemessenen Stationsleistung.
 
 ## Ausgangslage (geprüft)
 
-- Heute gilt „entweder Ladeplan oder PV": Die Schalter sperren sich gegenseitig, der Server lehnt beides zusammen ab, und die Datenbank verbietet es zusätzlich.
-- PV-Überschussladen hat kein eigenes Mindest-Feld. Es nutzt die feste Mindestleistung der Station (5 kW) und teilt sich den Sicherheitspuffer mit der Nullregelung – dasselbe Feld erscheint an zwei Stellen.
-- PV-Überschussladen steht als Schritt 7 in der Einrichtung der Station, nicht beim Speicher.
-- Rangfolge im Regler heute: Heartbeat → Fahrzeugvorrang → Nullregelung im Zeitfenster → Ladeplan → PV-Überschuss in der übrigen Zeit → 0 kW.
+- Der Regler prüft die Nullregelung vor dem Ladeplan. Steht sie auf „immer", greift kein Ladefenster; die Oberfläche verhindert das heute nur über eine Überschneidungs-Sperre.
+- Ladeplan und PV-Überschuss schließen sich aus (Oberfläche, Server und eine Datenbank-Regel).
+- PV-Überschuss hat kein eigenes Mindest-Feld und teilt sich den Puffer mit der Nullregelung.
+- Überschuss und Gebäudebezug werden als „Hausanschluss minus zuletzt gesendeter Sollwert" gerechnet. Die gemessene Stationsleistung (1070/1072) ist an deiner ELMI zugeordnet, wird aber nur im Regelverlauf mitgeschrieben.
+- Deine ELMI heute: Nullregelung 22:00–06:00, Netzladen 06:00–22:00 an allen Tagen (maximal verfügbar, Ziel 70 %), PV aus, Fahrzeug hat Vorrang.
 
-## Was sich auf der Seite ändert
+## 1. Der Wochenplan
+
+| Betriebsart | Verhalten | Als Grundeinstellung wählbar |
+|---|---|---|
+| Netzladen | Akku lädt mit fester oder maximal verfügbarer Leistung bis zum Ziel-Ladestand des Fensters | nein |
+| Nullregelung | Hausanschluss auf ±0 kW: lädt bei Einspeisung, entlädt bei Bezug (wie heute) | ja |
+| PV-Überschuss | lädt nur mit Überschuss; nie aus dem Netz, nie Entladen | ja |
+| Ruhe | 0 kW | ja |
+
+- Ein Zeitfenster: von – bis, Wochentage, Betriebsart. Bei Netzladen zusätzlich Leistung und Ziel-Ladestand je Fenster.
+- Zeitfenster dürfen sich am selben Wochentag nicht überschneiden (auch nicht über Mitternacht). Damit gibt es nie zwei Betriebsarten gleichzeitig und keine versteckte Rangfolge mehr.
+- Das eigene Zeitfenster der Nullregelung und die Auswahl „immer / Zeitfenster" entfallen.
+- Folge: Der eigene Ein/Aus-Schalter der Nullregelung (v1.60.0) entfällt ebenfalls. Nullregelung ist aus, wenn weder ein Zeitfenster noch die Grundeinstellung sie nutzt.
+- Station ohne Speicher: Es gibt nur „PV-Überschuss" und „Maximal verfügbar" (Fahrzeug bekommt die verfügbare Netzleistung). Netzladen, Nullregelung und Ruhe sind ausgeblendet.
+
+Rangfolge im Regler (neu):
+
+| Rang | Stufe |
+|---|---|
+| 1 | Heartbeat fehlt → 0 kW |
+| 2 | Fahrzeug lädt und hat Vorrang |
+| 3 | Betriebsart des aktuellen Zeitfensters |
+| 4 | Grundeinstellung |
+
+Immer vorrangig und unverändert: Leistungsbegrenzung (Hausanschluss, Stations-Sicherung, Register 1074), Akkuschutz, Sperre bei Netzbezug während des Ladens.
+
+## 2. PV-Überschuss: Start und Hysterese
+
+Überschuss = Einspeisung am Hausanschluss ohne die Station, minus PV-Puffer.
+
+| Zustand | Bedingung | Gesendet |
+|---|---|---|
+| lädt nicht | Überschuss ≥ Mindest-Überschuss | Überschuss (begrenzt) |
+| lädt nicht | Überschuss darunter | 0 kW |
+| lädt | Überschuss ≥ 5 kW | Überschuss (begrenzt) |
+| lädt | 1. Lauf unter 5 kW | 5 kW (Mindestleistung der Station) |
+| lädt | 2. Lauf in Folge unter 5 kW | 0 kW |
+
+Einschränkung, die ich bewusst einbaue: Im geduldeten ersten Lauf werden die 5 kW nur gesendet, wenn die Einspeisung ohne Puffer dafür reicht. Sonst geht der Wert sofort auf 0. Die Duldung verbraucht also nur den Puffer, nie Netzstrom. Die bestehende Sperre bei gemessenem Netzbezug bleibt davor.
+
+## 3. Gemessene Stationsleistung statt Sollwert
+
+- Gebäudebezug ohne Station = Hausanschluss − Stationsleistung aus 1070 (Bezug) / 1072 (Abgabe).
+- Das gilt für alle drei Rechnungen: verfügbare Leistung unter den Sicherungen, Nullregelung und PV-Überschuss.
+- Der letzte Sollwert ist nur Ersatz: wenn 1070/1072 nicht zugeordnet sind, der Wert fehlt oder nicht aus derselben aktuellen Miniserver-Lieferung wie der Hausanschluss stammt.
+- Der Regelverlauf zeigt je Lauf, welche Quelle benutzt wurde.
+- Erster Schritt der Umsetzung, vor jeder Änderung am Regler: Aus dem vorhandenen Regelverlauf deiner ELMI vergleiche ich gemessene Stationsleistung und gesendeten Sollwert (Vorzeichen, Größe, Verzögerung). Passen die Werte nicht zusammen, bleibt der Sollwert die Quelle und ich melde dir das Ergebnis, statt umzustellen.
+
+## 4. Übernahme der heutigen Einstellungen
+
+| Heute | Wochenplan |
+|---|---|
+| Nullregelung „immer" | Grundeinstellung Nullregelung |
+| Nullregelung mit Zeitfenster | ein Fenster Nullregelung, alle Tage |
+| Nullregelung aus | kein Nullregelungs-Fenster |
+| Ladeplan-Fenster (eingeschaltet) | Fenster Netzladen mit Leistung und Ziel-Ladestand des Plans |
+| PV-Überschuss ein | Grundeinstellung PV-Überschuss |
+| sonst | Grundeinstellung Ruhe |
+| ohne Speicher, PV ein / aus | Grundeinstellung PV-Überschuss / Maximal verfügbar |
+
+- Deine ELMI wird: Nullregelung 22:00–06:00, Netzladen 06:00–22:00 (maximal, Ziel 70 %), Grundeinstellung Ruhe.
+- Die Übernahme läuft nur, wenn noch kein Wochenplan gespeichert ist, und kann beliebig oft wiederholt werden.
+- Die alten Felder bleiben mit ihren Werten erhalten und werden als abgelöst markiert; der Regler liest sie nicht mehr.
+- Mindest-Überschuss startet mit 5 kW; der PV-Puffer übernimmt den bisherigen gemeinsamen Wert.
+
+## 5. Klarstellungen
+
+- Puffer: PV-Überschuss bekommt einen eigenen Puffer. Der Puffer der Nullregelung gilt nur noch für die Nullregelung.
+- Im PV-Fenster wird nie entladen und nie aus dem Netz geladen; geladen wird bis 100 %.
+- Ohne Speicher gilt derselbe Mindest-Überschuss (mindestens 5 kW) und dieselbe Hysterese. Unter dem Wert bekommt das Fahrzeug im PV-Betrieb keine Netzleistung.
+- Pflichtangaben je benutzter Betriebsart: Netzladen (Leistung ab 5 kW oder „maximal", Ziel 10–100 %), Nullregelung (Puffer, Mindest-Ladestand 10–100 %), PV (Puffer, Mindest-Überschuss ab 5 kW). Für jede ladende Betriebsart: Sicherungen und Zähler am Hausanschluss. Fehlt etwas, lässt sich nicht speichern.
+
+## Seite
 
 ```text
 9. Energiemanagement Speicher
  ├── Automatik / Manuell
- ├── Tagesübersicht (Nullregelung, Netzladen, PV-Laden – je eine Zeile)
- ├── Ladeplan
- │     Zeitfenster: von – bis, Wochentage, Ladequelle [Netz | PV-Überschuss]
- │     Netzladen: feste Leistung oder maximal verfügbar
- │     Ziel-Ladestand
- ├── PV-Überschussladen  (neu an dieser Stelle)
- │     Schalter
- │     Sicherheitspuffer (kW) – eigener Wert
- │     Mindest-Überschuss für Start (kW) – Pflicht, ab 5 kW
- │     Aktiv: [in der gesamten übrigen Zeit | nur in den PV-Zeitfenstern]
- └── Nullregelung am Hausanschluss (±0 kW)
+ ├── Wochenplan
+ │     Tagesübersicht (heute, eine Zeile je Betriebsart)
+ │     Grundeinstellung [Nullregelung | PV-Überschuss | Ruhe]
+ │     Zeitfenster: von – bis, Wochentage, Betriebsart
+ │        bei Netzladen: Leistung, Ziel-Ladestand
+ ├── Einstellungen Nullregelung: Puffer, Mindest-Ladestand
+ └── Einstellungen PV-Überschuss: Puffer, Mindest-Überschuss für Start
 ```
 
-- Schritt 7 „PV-Überschussladen" entfällt oben bei Stationen mit Speicher. Die Schritte danach rücken auf.
-- Station ohne Speicher: PV-Überschussladen bleibt oben in der Einrichtung, mit denselben Feldern (Puffer, Mindest-Überschuss). Einen Ladeplan gibt es dort weiterhin nicht.
-- Die gegenseitige Sperre der beiden Schalter und ihr Hinweistext entfallen.
-- Ein Zeitfenster mit Ladequelle „PV-Überschuss" lässt sich nur wählen, wenn PV-Überschussladen eingeschaltet ist.
+Schritt 7 „PV-Überschussladen" entfällt bei Stationen mit Speicher. Ohne Speicher steht an seiner Stelle der verkürzte Wochenplan mit den PV-Einstellungen. Einstellungen einer Betriebsart erscheinen nur, wenn sie im Plan vorkommt.
 
-## Regeln
+## Kontrolle
 
-1. Netz-Zeitfenster: wie heute – feste oder maximal verfügbare Leistung bis zum Ziel-Ladestand.
-2. PV-Zeitfenster: Es wird nur mit Überschuss geladen, nie aus dem Netz. Überschuss = Einspeisung am Hausanschluss ohne den eigenen Ladeanteil, minus Sicherheitspuffer.
-3. Mindest-Überschuss für Start: Der Akku beginnt erst zu laden, wenn der Überschuss den eingetragenen Wert erreicht. Läuft das PV-Laden bereits, läuft es weiter, solange der Überschuss mindestens 5 kW beträgt (Mindestleistung der Station). Das verhindert ständiges Ein- und Ausschalten bei Wolken.
-4. „In der gesamten übrigen Zeit" entspricht dem heutigen Verhalten: PV-Laden außerhalb von Nullregelung und Ladeplan. „Nur in den PV-Zeitfenstern" beschränkt es auf den Ladeplan.
-5. Zeitfenster verschiedener Ladequellen dürfen sich am selben Wochentag nicht überschneiden. Zeitfenster dürfen sich wie bisher nicht mit der Nullregelung überschneiden.
-6. Der Ziel-Ladestand gilt für alle Zeitfenster des Ladeplans. PV-Laden in der übrigen Zeit lädt wie heute bis 100 %.
-7. Unverändert und immer vorrangig: Leistungsbegrenzung (Hausanschluss, Stations-Sicherung, Register 1074), Akkuschutz, Sperre bei Netzbezug während des Ladens, Fahrzeugvorrang.
-
-### Rangfolge im Regler (neu)
-
-| Rang | Stufe | Änderung |
-|---|---|---|
-| 1 | Heartbeat fehlt → 0 kW | keine |
-| 2 | Fahrzeug lädt und hat Vorrang | keine |
-| 3 | Nullregelung im Zeitfenster (wenn eingeschaltet) | keine |
-| 4 | Ladeplan-Zeitfenster: Netz oder PV-Überschuss | neu: Ladequelle je Fenster |
-| 5 | PV-Überschuss in der übrigen Zeit (nur bei Auswahl „übrige Zeit") | neu: abschaltbar |
-| 6 | sonst 0 kW | keine |
-
-### Übernahme bestehender Einstellungen
-
-- Vorhandene Zeitfenster werden Netz-Zeitfenster.
-- Ein eingeschaltetes PV-Überschussladen behält „in der gesamten übrigen Zeit".
-- Der neue PV-Puffer übernimmt den bisherigen gemeinsamen Pufferwert; der Mindest-Überschuss startet mit 5 kW.
-- Damit verhält sich jede Station nach der Umstellung genau wie vorher, bis jemand etwas ändert.
-
-## Strategie zur Kontrolle
-
-| Stufe | Was wird geprüft | Wie |
-|---|---|---|
-| 1. Rechentests | Schwelle und Rangfolge | Automatische Tests: Überschuss 4,9 kW bei Start 5 kW → 0; 7,0 bei 8 → 0; 8,5 bei 8 → 8,5 kW; läuft bereits und Überschuss 6 bei Start 8 → 6 kW; unter 5 kW → 0; Netzbezug während PV-Laden → 0; PV-Fenster nie über Sicherung und 1074; Wechsel Netzfenster → PV-Fenster → Nullregelung; Wochentag und Fenster über Mitternacht; PV „nur in Fenstern" außerhalb → 0 |
-| 2. Speichern | Pflichtangaben und Sperren | Tests für Oberfläche und Server mit derselben Regel: Start unter 5 kW, PV-Fenster ohne eingeschaltetes PV, Überschneidung Netz/PV, Überschneidung mit Nullregelung; Audit-Eintrag mit altem und neuem Wert |
-| 3. Übernahme | Bestandsstationen unverändert | Vergleich vor und nach der Datenbankänderung: gleiche Entscheidung des Reglers bei gleichen Eingangswerten; Regelläufe deiner ELMI direkt danach im Regelverlauf |
-| 4. Regelverlauf | Nachweis im Betrieb | Jeder Lauf zeigt Betriebsart (Netzladen / PV-Überschuss), gemessenen Überschuss, Startwert und Grund, z. B. „Überschuss 6 kW unter Startwert 8 kW → 0 kW" |
-| 5. Sichtprüfung | Seite an deiner ELMI | Angemeldet auf Desktop und Mobil: neue Position, Felder, Tagesübersicht, Station ohne Speicher (ohne zu speichern) |
-| 6. Dein Praxistest | Verhalten an der Anlage | Checkliste unten |
-
-Checkliste für deinen Test an der Anlage:
-
-1. PV-Fenster für die Mittagszeit anlegen, Start 8 kW. Bei wenig Sonne bleibt Register 1200 auf 0.
-2. Bei Einspeisung über 8 kW plus Puffer steigt 1200 auf den Überschuss; am Hausanschluss bleibt etwa der Puffer als Einspeisung.
-3. Wolke: Überschuss fällt unter 5 kW → 1200 geht auf 0; es wird kein Netzstrom geladen.
-4. Netzfenster in der Nacht lädt mit der eingestellten Leistung bis zum Ziel-Ladestand.
-5. Im Zeitfenster der Nullregelung entlädt der Akku wie bisher.
-6. Fahrzeug anschließen: Der Fahrzeugvorrang greift wie bisher, unabhängig vom Fenster.
+| Stufe | Prüfung |
+|---|---|
+| 1. Vergleichstest | Für mehrere heutige Einstellungen (Nullregelung immer / Fenster / aus, mit und ohne Ladeplan, PV, mit und ohne Speicher) und mehrere Messwert-Fälle: alter und neuer Regler liefern in jeder Minute einer Woche denselben Wert, bei Stationsleistung = letzter Sollwert |
+| 2. Zeit-Tests | Fenster über Mitternacht mit Wochentag des Starttags, einzelne Wochentage, Umstellung auf Sommerzeit (28.03.2027) und Winterzeit (31.10.2027), mit und ohne Speicher |
+| 3. PV-Tests | Jede Zeile der Hysterese-Tabelle; Duldung nur innerhalb des Puffers; Netzbezug → sofort 0; nie Entladen; nie über Sicherung und 1074 |
+| 4. Stationsleistung | Gemessener Wert wird benutzt; Ersatz bei fehlendem, altem oder nicht zugeordnetem Wert; Quelle im Regelverlauf |
+| 5. Speichern | Überschneidung, Pflichtangaben, Grenzen – dieselbe Regel in Oberfläche und Server; Audit-Eintrag |
+| 6. Übernahme | Nach der Datenbankänderung: übernommener Plan jeder Station gegen die erwartete Umrechnung; nächste Regelläufe deiner ELMI unverändert |
+| 7. Sichtprüfung | Angemeldet an deiner ELMI, Desktop und Mobil, ohne zu speichern |
+| 8. Dein Praxistest | PV-Fenster mittags mit Start 8 kW: unter 8 kW bleibt 1200 auf 0; darüber folgt 1200 dem Überschuss; Wolke → 5 kW für einen Lauf, dann 0; Netzfenster lädt bis Ziel; Nullregelungs-Fenster entlädt wie bisher; Fahrzeug anschließen → Vorrang greift |
 
 ## Technische Details
 
-- `supabase/functions/_shared/storageEms.ts`: `ChargeWindow.source: "grid" | "pv"` (fehlend = `grid`), `normalizeChargePlan` ergänzt; neue Funktion für das aktive Fenster samt Quelle; `EmsSettings`/`EmsInput` um `pvBufferKw`, `pvMinKw`, `pvScope: "rest" | "windows"`, `pvWasCharging`; `decideEms` Stufe 4/5 wie oben, PV-Zweig als eine gemeinsame Hilfsfunktion (auch für Stationen ohne Speicher); Grund `pv_min_threshold`. `validateEmsSettings`: `plan_pv_exclusive` entfällt, neu `pv_min_invalid`, `pv_buffer_invalid`, `plan_pv_window_needs_pv`, `plan_windows_overlap`.
-- `zeroGrid.ts`: neue Spalten laden und an `decideEms` übergeben; „läuft bereits" aus der gespeicherten letzten Betriebsart und dem letzten Sollwert. Nullregelungs-Rechnung in `elmiAio.ts` bleibt unverändert.
-- Migration 0110 (idempotent): Spalten `energy_storages.ems_pv_min_kw` (Standard 5, Check ≥ 5), `ems_pv_buffer_kw` (Rückfüllung aus `zero_buffer_kw`, Check ≥ 0), `ems_pv_scope` (`rest`/`windows`, Standard `rest`); Check `energy_storages_ems_plan_pv_exclusive` entfernen; `save_station_energy_setup` ersetzen, damit die neuen Werte in derselben Transaktion gespeichert und im Audit erfasst werden; Rechte weiter nur `service_role`. Das Entfernen des Checks ist rückwärtskompatibel für die alte App-Version.
-- `storage-control/stationSetup.ts` und `_shared/stationSetup.ts`: Zod-Schema und gemeinsame Prüfung um die neuen Felder.
-- Oberfläche: `EmsChargePlanSection.tsx` (Ladequelle je Fenster, Leistungsfelder nur bei Netzfenstern), neuer PV-Abschnitt als eigene Komponente für beide Positionen, `StationEnergySetup.tsx`, `stationEnergySetup.ts`, `chargePointConnection.ts` (`stationEnergySections`: `pv` oben nur ohne Speicher), Tagesübersicht mit eigener PV-Zeile, `StorageControlHistoryCard.tsx` (neuer Grund, Startwert im Detail).
-- Texte in 4 Sprachen, Handbuch, Help-Versionshistorie 1.61.0, `CHANGELOG.md`, `docs/RELEASE_NOTES.md`, Roadmap-Board, Regel in `_shared/AGENTS.md`.
-- Tests: `storageEms.test.ts`, `stationSetup.test.ts`, Abschnitts-Test in `chargePointConnection`. Danach Deploy von `storage-control`, `solar-charging-scheduler`, `loxone-api` nach Staging und Prüfung der nächsten Regelläufe.
-- Für Live muss beim Deploy zuerst die Datenbankänderung 0110 laufen.
+- `_shared/storageEms.ts`: neuer Typ `EmsSchedule { default_mode, windows[{start,end,days,mode,power_mode,power_kw,target_soc_pct}] }`, `normalizeSchedule`, `scheduleFromLegacy`, `activeScheduleMode(schedule, minutes, weekday)`, Überschneidungsprüfung je Wochentag; `decideEms` wählt die Betriebsart nur noch daraus; PV-Zweig mit `pvMinKw`, `pvBufferKw`, `pvCharging`, `pvLowRuns`; Eingang `stationPowerKw` mit Quelle. `validateEmsSettings` neu geschnitten; `plan_pv_exclusive` und `plan_overlaps_zero` entfallen.
+- `_shared/elmiAio.ts`: Rechnung der Nullregelung bleibt; sie erhält die Stationsleistung an der Stelle des bisherigen Sollwerts, die Ladesperre prüft weiter den letzten Sollwert.
+- `zeroGrid.ts`, `storageEmsTrigger.ts`, `storageControlLog.ts`: Wochenplan und Stationsleistung laden, Zähler der Läufe unter 5 kW speichern, Quelle und PV-Grund (`pv_min_threshold`, `pv_hold`) protokollieren.
+- Migration 0110 (idempotent): `energy_storages.ems_schedule` (jsonb), `ems_pv_min_kw` (Standard 5, ≥ 5), `ems_pv_buffer_kw` (aus `zero_buffer_kw`), `ems_pv_low_runs`; Log-Spalte für die Quelle; Übernahme nur wo `ems_schedule` leer ist; Regel `energy_storages_ems_plan_pv_exclusive` entfernen; alte Spalten bleiben, mit Kommentar `DEPRECATED`; `save_station_energy_setup` ersetzen (weiter nur `service_role`, Audit um Wochenplan-Werte). Der alte Vergleichs-Regler bleibt nur als Testreferenz im Testordner.
+- `storage-control/stationSetup.ts`, `_shared/stationSetup.ts`: Schema und gemeinsame Prüfung.
+- Oberfläche: `EmsChargePlanSection.tsx` wird der Wochenplan, `StationEnergySetup.tsx`, `stationEnergySetup.ts`, `chargePointConnection.ts`, `StorageControlHistoryCard.tsx`.
+- Texte und Handbuch in 4 Sprachen, Help-Versionshistorie, `CHANGELOG.md`, `docs/RELEASE_NOTES.md`, Version 1.61.0, Roadmap-Board, Regeln in `_shared/AGENTS.md`.
+- Deploy nach Staging: `storage-control`, `solar-charging-scheduler`, `loxone-api`. Für Live muss zuerst die Datenbankänderung 0110 laufen.
 
 ## Nicht Teil dieses Plans
 
-- Günstig-Laden nach Börsenpreis.
-- Ist-Leistung der Station aus Register 1070/1072.
-- OCPP-Stationen und andere Hersteller.
-
-## Optionale Ideen
-
-- Eigener Ziel-Ladestand je Zeitfenster (z. B. nachts aus dem Netz nur bis 60 %, damit mittags Platz für PV bleibt).
-- Eigene Ladeleistung je Netz-Zeitfenster.
+- Günstig-Laden nach Börsenpreis, OCPP-Stationen, andere Hersteller.
+- Die offenen Punkte vor einem Fahrzeugtest (Bestätigung von ELMI zu Register 1200, Schutz je Phase im Miniserver, 10 kW in Register 1074).
