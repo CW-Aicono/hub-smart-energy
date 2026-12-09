@@ -12,7 +12,7 @@
 - Register 1070/1072 messen die Netzleistung der Station. Das ist der passende Ist-Wert zu 1200.
 - Register 1024: Laden positiv, Entladen negativ.
 - Fahrzeug lädt = Status 3 an Anschluss A (1308) oder B (1358).
-- Ohne Verbindung wechselt die Station auf ihren eigenen EMS-Plan; das wird hier nicht behandelt.
+- Kommt kein Heartbeat mehr, wechselt die Station nach 30 Minuten auf ihren eigenen EMS-Plan; das wird hier nicht behandelt.
 
 Damit ist der Fahrzeugvorrang baubar. Offen bleibt nur der Nachweis mit einem echten Fahrzeug.
 
@@ -89,7 +89,7 @@ Zeitstrahl über 24 Stunden mit Nullregelung, Ladeplan und der aktiven Betriebsa
 8. Auswahl „mit Speicher“ oder „ohne Speicher“ beim Anlegen.
 9. Alle neuen Funktionen sind in Staging sofort scharf, sobald du sie einschaltest; nichts wird automatisch aktiviert.
 
-Geltungsbereich: nur die ELMI-Vorlage über Modbus. OCPP-Stationen bleiben unverändert. Eine OCPP-Variante kommt erst, wenn ein Test zeigt, dass die Station per OCPP dasselbe tut.
+Geltungsbereich: nur die ELMI-Vorlage über Modbus. OCPP-Stationen bleiben unverändert. Für AC/DC-Ladestationen anderer Hersteller wird die Oberfläche später je Vorlage angepasst (eigene Registeradressen und Pflichtangaben); die Karte wird deshalb an die Vorlage gebunden, nicht fest an die Seite. Eine OCPP-Variante kommt erst, wenn ein Test zeigt, dass die Station per OCPP dasselbe tut.
 
 ## Testreihenfolge für dich
 1. Ladeplan und PV-Überschussladen ohne Fahrzeug.
