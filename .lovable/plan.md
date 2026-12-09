@@ -6,7 +6,7 @@
 - **Warnung „Verbindung getrennt“:** Sie hängt am OCPP-Status der Station (steht bei der ELMI fest auf „offline“), nicht am Heartbeat.
 - **Reiter:** Alle neun Reiter werden immer angezeigt, unabhängig von der Anbindungsart. OCPP-ID und Passwort sind im Bearbeiten-Dialog Pflichtfelder.
 - **Anlegen:** Es gibt zwei getrennte Knöpfe („Modbus-Wallbox“ und „Ladepunkt hinzufügen“).
-- **Zählerstand:** AICONO zeigt aktuell **26 kWh**. Der Wert kommt aus dem Loxone-Zählerbaustein „ELMi AiO 360_Netzleistung“ (Gesamtzähler), weil für Leistung und Zählerstand derselbe Baustein hinterlegt ist. Der Jahreswert desselben Bausteins steht bei 26,093 kWh – die Nachkommastellen gehen also verloren. Ob das die ganze Abweichung erklärt, ist noch nicht bestätigt (siehe Schritt 5).
+- **Zählerstand:** AICONO zeigt aktuell **26 kWh**. Das ist laut deiner Rückmeldung der Ausgang **MrD (gelieferte kWh)** des Loxone-Zählerbausteins „ELMi AiO 360_Netzleistung“. Richtig für die Bewertung wäre **MrC (aufgenommene kWh, ca. 800 kWh)**. AICONO wählt bei Zweirichtungszählern heute automatisch nur eine Richtung aus und speichert die andere nicht.
 
 ## Umsetzung
 
@@ -34,14 +34,17 @@ Bei OCPP-Ladepunkten bleibt alles exakt wie heute. Die interne OCPP-Kennung des 
 - Die automatische Störungsaufgabe bei „offline“ richtet sich bei diesen Ladepunkten ebenfalls nach dem Heartbeat.
 - OCPP-Ladepunkte: unverändert.
 
-### 5. Zählerstand
-- Zuerst prüfen, welche Werte der Miniserver für den Baustein liefert (Gesamt, Bezug, Lieferung) und warum nur „26“ ohne Nachkommastellen gespeichert wird.
-- Danach korrigieren: voller Wert mit Nachkommastellen; bei Zweirichtungszählern Bezug und Einspeisung getrennt statt eines gemischten Werts.
-- Dafür brauche ich von dir den Wert, den Loxone gerade anzeigt, und an welchem Baustein du ihn abliest – dann kann ich das Ergebnis direkt gegenprüfen.
+### 5. Zählerstand: Bezug und Lieferung
+- Der Miniserver-Abruf speichert künftig **beide** Zählerstände des Bausteins: MrC (Bezug) und MrD (Lieferung).
+- Beim Ladepunkt werden beide angezeigt: **„Zählerstand Bezug“** (MrC) als Hauptwert und **„Zählerstand Lieferung“** (MrD) daneben, jeweils mit Nachkommastellen. PF bleibt die aktuelle Leistung.
+- Der mit dem Ladepunkt verknüpfte Zähler nutzt für die Auswertung den Bezug (MrC).
+- Die automatische Richtungswahl für alle anderen Loxone-Zähler (z. B. PV) bleibt unverändert, damit dort keine Werte springen.
+- Prüfung: Anzeige muss ca. 800 kWh Bezug und 26 kWh Lieferung zeigen.
 
 ### 6. ELMI-Registertabelle bereinigen
 - Entfernt: **1002, 1048, 1050, 1054, 1056, 1064, 1080, 1082** (Lesen) und **1202** (Schreiben).
-- Bereits gespeicherte Zuordnungen zu diesen Registern werden nicht gelöscht, nur nicht mehr angezeigt. Regelung, Heartbeat und Ladestatus nutzen keines dieser Register.
+- Die dahinterliegenden gespeicherten Zuordnungen dieser Register werden bei allen ELMI-Speichern **mitgelöscht** – es bleiben keine unsichtbaren Verknüpfungen zurück. Alle anderen Zuordnungen bleiben erhalten.
+- Vor dem Löschen prüfe ich, dass Regelung, Heartbeat und Ladestatus keines dieser Register verwenden.
 
 ### 7. Begleitend
 - Handbuch und Versionshinweise in allen vier Sprachen, Version 1.53.0, Changelog, Roadmap-Karte.
@@ -53,8 +56,8 @@ Bei OCPP-Ladepunkten bleibt alles exakt wie heute. Die interne OCPP-Kennung des 
 - Migration 0101 (wiederholbar): `charge_points.loxone_online boolean`, `loxone_online_checked_at timestamptz`; `snapshot_charge_point_uptime()` erweitert um `data_source = 'loxone'` (online = `loxone_online` und `loxone_online_checked_at` jünger als 10 min); OCPP-Zweig unverändert. `live-release-check.sql` prüft Spalten und Funktion. OCPP-Felder bleiben unberührt.
 - Online-Regel: `resolveLoxoneChargePointLive`/`heartbeatAckOnline` bleiben die einzige Quelle; der serverseitige Aufruf erfolgt im `loxone-api`-Sensorabruf über eine nach `_shared/` verlegte, vom Frontend re-exportierte Fassung. Keine zusätzlichen Cron-Jobs, keine zusätzlichen Miniserver-Aufrufe.
 - UI: `ChargePointDetail.tsx` (Reiter, Formular, Warnungen, Störungsaufgabe über `data_source`), `ChargingPoints.tsx` (ein Dialog mit Verbindungsart, `ModbusWallboxWizard` als eingebettete Maske statt eigenem Knopf; Gateway-Assistent `RemoteDeviceWizard` behält seinen Einstieg).
-- Zählerstand: `loxone-api` (Auswahl `total`/`totalConsumption`/`totalDelivery`) und `sensorEnergyKwh` in `src/lib/loxoneChargePoint.ts`; Anzeige in `LoxoneLiveSourceCard`.
-- Register: `src/lib/elmiRegisters.ts`, `ElmiStorageControlCard.tsx` (Zeile 1202), Übersetzungsschlüssel, `elmiRegisters.test.ts`. `wallbox_modbus_templates.read_map` bleibt unverändert.
+- Zählerstand: `loxone-api` ergänzt je Sensor additiv `totalConsumption`/`totalDelivery` im Snapshot (bestehende Felder `secondaryValue` und Richtungslogik unverändert); `src/lib/loxoneChargePoint.ts` liefert `energyKwh` (Bezug) und neu `deliveryKwh`; Anzeige in `LoxoneLiveSourceCard`/`LoxoneLiveValues`. Schreibweg des gespiegelten Zählers (`linked_meter_id`) wird für Loxone-Ladepunkte auf Bezug geprüft.
+- Register: `src/lib/elmiRegisters.ts`, `ElmiStorageControlCard.tsx` (Zeile 1202), Übersetzungsschlüssel, `elmiRegisters.test.ts`. Migration 0101 entfernt zusätzlich die Schlüssel der gestrichenen Register aus `energy_storages.register_bindings` (wiederholbar, nur diese Schlüssel). `wallbox_modbus_templates.read_map` bleibt unverändert.
 - Live: Migration 0101 muss vor dem Frontend laufen.
 
 ## Optionale Ideen
