@@ -8,7 +8,7 @@ Die Nullregelung soll den Netzanschluss möglichst bei **0 kW** halten:
 
 - **Netzbezug:** Der Speicher entlädt und reduziert den Bezug.
 - **Einspeisung/PV-Überschuss:** Der Speicher lädt und reduziert die Einspeisung.
-- **Entladen ins öffentliche Netz:** gesperrt.
+- **Entladen ins öffentliche Netz:** Der Algorithmus begrenzt die Entladung rechnerisch auf den Eigenverbrauch; wegen der Annahmen an Ist-Leistung und Zählerfrische ist das keine physische Garantie (siehe Restrisiken).
 - **Vorzeichen des Sollwerts:** positiv = laden, negativ = entladen.
 - **Vorzeichen am Referenzzähler:** positiv = Netzbezug, negativ = Einspeisung.
 
@@ -43,7 +43,7 @@ Deshalb gilt aktuell:
 - SOH aus Register 1006: **100 %**,
 - intern für die Regelung gespeicherter Ladestand: **100 %**.
 
-Die Regelung kann deshalb bei Einspeisung den Speicher fälschlich als voll behandeln und das Laden auf 0 kW setzen. Die Tests „voller Speicher“ und „Mindest-Ladestand“ sind mit dieser Zuordnung nicht aussagekräftig.
+**Sicherheitswarnung:** Die Regelung sieht dauerhaft 100 %. Dadurch kann sie bei Einspeisung nicht laden, und die 10-%-Grenze verhindert derzeit nicht zuverlässig eine Tiefentladung. Es bleibt nur der eigene Schutz der ELMI. Bis zur Korrektur sind die Tests „voller Speicher“ und „Mindest-Ladestand“ nicht aussagekräftig; Handtests mit Entladen werden ganz ausgesetzt.
 
 ## 3. Ablauf eines Regellaufs
 
@@ -61,10 +61,12 @@ Die Regelung kann deshalb bei Einspeisung den Speicher fälschlich als voll beha
 In dieser Reihenfolge wird gelesen:
 
 1. frischer, exakt zugeordneter Miniserver-Snapshot: höchstens **5 Minuten** alt,
-2. aktuelle Gateway-Rohwerte: höchstens **5 Minuten** alt,
+2. aktuelle Gateway-Rohwerte: höchstens **5 Minuten** alt; dabei werden nach erfolgloser exakter Suche auch plausible benachbarte Loxone-UUIDs derselben Familie verwendet,
 3. historische 5-Minuten- oder Rohmesswerte: höchstens **12 Minuten** alt.
 
-Gibt es keinen verwertbaren Wert, wird sofort **0 kW** gesendet und der Status lautet **„Kein aktueller Wert vom Referenzzähler“**. Es gibt derzeit bewusst keine Funktion, die den vorherigen Sollwert über diesen Zeitraum hinaus festhält.
+Gibt es keinen verwertbaren Wert, wird sofort **0 kW** gesendet und der Status lautet **„Kein aktueller Wert vom Referenzzähler“**. Es gibt derzeit bewusst keine Sollwert-Haltefunktion.
+
+**Restrisiko Zähleralter:** Ein 5-Minuten-Mittelwert kann vor der letzten Sollwertänderung entstanden sein oder beide Betriebszustände mischen. Betriebstests sind deshalb nur aussagekräftig, wenn die Historie als Quelle einen frischen, exakt zugeordneten Miniserver-Snapshot ausweist.
 
 ## 4. Berechnung des Sollwerts
 
