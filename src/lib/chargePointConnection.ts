@@ -20,7 +20,7 @@ export function chargePointConnection(dataSource: string | null | undefined): Ch
  * An die Vorlage gebunden: andere Hersteller und eine ELMI mit OCPP behalten die OCPP-Karten.
  */
 export function usesStationEnergyManagement(cp: { data_source?: string | null; vendor?: string | null; model?: string | null } | null | undefined): boolean {
-  return !!cp && chargePointConnection(cp.data_source) === "modbus" && /elmi/i.test(`${cp.vendor ?? ""} ${cp.model ?? ""}`);
+  return chargePointConnection(cp?.data_source) === "modbus" && isElmiChargePoint(cp);
 }
 
 /** OCPP-Ladepunkte zeigen alle Reiter; Modbus-Ladepunkte keine reinen OCPP-Reiter. */
@@ -28,4 +28,32 @@ export function visibleChargePointTabs(dataSource: string | null | undefined): C
   return chargePointConnection(dataSource) === "ocpp"
     ? [...CHARGE_POINT_TABS]
     : CHARGE_POINT_TABS.filter((tab) => !OCPP_ONLY_TABS.includes(tab));
+}
+
+/** Abschnitte der Energiemanagement-Seite einer ELMI-Station, in der Reihenfolge der Einrichtung. */
+export const STATION_ENERGY_SECTIONS = [
+  "source", "miniserver", "powerSensors", "energySensor", "limits", "battery", "pv", "priority", "mode", "storage", "registers", "history",
+] as const;
+export type StationEnergySection = (typeof STATION_ENERGY_SECTIONS)[number];
+
+/** Nur mit Batteriespeicher sichtbar: Vorrangwahl und der Bereich „Energiemanagement Speicher“. */
+const BATTERY_ONLY_SECTIONS: StationEnergySection[] = ["priority", "storage"];
+
+/**
+ * Sichtbare Abschnitte: OCPP endet nach der Datenquelle; Modbus zeigt die ganze Abfolge,
+ * ohne Speicher entfällt alles, was den Akku steuert oder abfragt.
+ */
+export function stationEnergySections(o: { dataSource: string | null | undefined; hasBattery: boolean }): StationEnergySection[] {
+  if (chargePointConnection(o.dataSource) === "ocpp") return ["source"];
+  return STATION_ENERGY_SECTIONS.filter((s) => o.hasBattery || !BATTERY_ONLY_SECTIONS.includes(s));
+}
+
+/** Registergruppen, die ohne Batteriespeicher nichts anzeigen. */
+export function hiddenRegisterGroups(hasBattery: boolean): string[] {
+  return hasBattery ? [] : ["battery", "inverter"];
+}
+
+/** ELMI-Vorlage: die neue Abfolge gilt nur für diese Stationen. */
+export function isElmiChargePoint(cp: { vendor?: string | null; model?: string | null } | null | undefined): boolean {
+  return !!cp && /elmi/i.test(`${cp.vendor ?? ""} ${cp.model ?? ""}`);
 }

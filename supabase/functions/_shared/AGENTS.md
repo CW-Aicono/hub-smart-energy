@@ -15,3 +15,5 @@
 - Write control history through `storageControlLog.ts` only after the setpoint was sent and never let it throw; control and history share `resolveMeterPower` — history must not change control behaviour and must show exactly the value the control used.
 
 - Battery protection applies to automatic and manual setpoints alike (no discharge at minimum or unknown state of charge, no charge when full; minimum power is automatic-only), and the charge-import guard may only lower a setpoint — protection rules must never differ by operating mode.
+
+- Save an ELMI station's setup only through `storage-control` `station_setup`: validate with `validateStationSetup` (same rule in UI and server), then write charge point, location fuse and station settings in the single `save_station_energy_setup` transaction, which also audits safety values; "no battery" is refused while a current state of charge is reported — partial saves and an accidental switch must never leave a battery unprotected.

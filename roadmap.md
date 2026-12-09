@@ -1,5 +1,11 @@
 # Roadmap
 
+## ELMI: Energiemanagement-Seite als Abfolge (09.12., Leon)
+- [x] v1.58.0: Abfolge Datenquelle → Miniserver → Sensoren → Leistungsbegrenzung → Speicher ja/nein → PV → Vorrang → Regelung → Energiemanagement Speicher → Register → Regelverlauf; ein Speichern (Transaktion, Migration 0108), Akkuschutz-Sperre am Speicher-Schalter, Audit-Eintrag, Steuerungs-Eintrag wird automatisch angelegt.
+- [ ] Vorschlag (eigener Plan): Ist-Leistung der Station (1070/1072) statt letztem Sollwert für die Reserve am Hausanschluss.
+- [ ] Wartet auf Nutzer: schriftliche ELMI-Bestätigung zu Register 1200 bei Fahrzeugladung; Schutz je Phase im Miniserver; 1074 in der ELMI-Weboberfläche (derzeit 10 kW) begrenzt auch den Netzbezug fürs Fahrzeug.
+- [ ] Extern: Live-Deploy v1.58.0 (Migration 0108 zuerst, dann `storage-control`, dann Oberfläche).
+
 ## ELMI: gemeinsames Energiemanagement (09.12., Leon)
 - [x] v1.57.1: Modbus-Registertabelle je Obergruppe auf-/zuklappbar, alle Gruppen starten eingeklappt; Zuordnungen und Regelung unverändert.
 - [x] v1.57.0: ein Regler für Register 1200 (Leistungsbegrenzung → Fahrzeugvorrang → Nullregelung → Ladeplan → PV-Überschuss), Karte „Energiemanagement Speicher und Station“ mit Pflichtangaben je Bereich und Tagesübersicht, Option „ohne Speicher“, Laufsperre, Sollwert-Wiederholversuch, Sofort-Regellauf, Regelverlauf mit Betriebsart/Fahrzeug/Grenze. Vier OCPP-Karten bei ELMI über Modbus ausgeblendet, OCPP-Dienste überspringen Modbus-Ladepunkte. Migration 0107.

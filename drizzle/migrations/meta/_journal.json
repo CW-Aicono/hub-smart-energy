@@ -757,6 +757,13 @@
       "when": 1796814899648,
       "tag": "0107_storage_ems_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796821097189,
+      "tag": "0108_station_energy_setup_save",
+      "breakpoints": true
     }
   ]
 }

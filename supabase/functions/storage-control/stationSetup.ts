@@ -1,0 +1,110 @@
+import { z } from "https://esm.sh/zod@3.23.8";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { canAdminTenant, jsonResponse, type Caller } from "../_shared/authz.ts";
+import { normalizeChargePlan } from "../_shared/storageEms.ts";
+import { validateStationSetup } from "../_shared/stationSetup.ts";
+
+const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const sensorId = z.string().trim().max(100);
+
+/** Planfelder des Ladeplans; auch von `ems_settings` verwendet. */
+export const ChargePlanBody = z.object({
+  enabled: z.boolean(),
+  windows: z.array(z.object({ start: TIME, end: TIME, days: z.array(z.number().int().min(1).max(7)).max(7).optional() })).max(12),
+  power_mode: z.enum(["fixed", "max"]),
+  power_kw: z.number().finite().min(0).max(1000).nullable(),
+  target_soc_pct: z.number().finite().min(1).max(100),
+});
+
+/** Einrichtung einer ELMI-Station: alle Schritte der Seite in einem Speichern. */
+export const StationSetupBody = z.object({
+  action: z.literal("station_setup"),
+  chargePointId: z.string().uuid(),
+  source: z.enum(["ocpp", "loxone"]),
+  integrationId: z.string().uuid().nullable(),
+  bindings: z.object({
+    power_sensor_id: sensorId.optional(), energy_sensor_id: sensorId.optional(), power_kind: z.enum(["grid"]).optional(),
+    vehicle_power_sensor_id: sensorId.optional(), vehicle_status_sensor_id: sensorId.optional(),
+    charging_values: sensorId.optional(), connected_values: sensorId.optional(), heartbeat_ack_sensor_id: sensorId.optional(),
+  }).strict(),
+  setpointControlUuid: z.string().trim().max(100).nullable(),
+  heartbeatControlUuid: z.string().trim().max(100).nullable(),
+  heartbeatMode: z.enum(["pulse", "counter", "enable"]),
+  refMeterId: z.string().uuid().nullable(),
+  zeroScheduleMode: z.enum(["always", "window"]),
+  zeroWindowStart: TIME,
+  zeroWindowEnd: TIME,
+  zeroBufferKw: z.number().finite().min(0).max(1000),
+  minSocPct: z.number().finite().min(0).max(100),
+  registerBindings: z.record(z.string().regex(/^[a-z0-9_]{1,60}$/), sensorId)
+    .refine((r) => Object.keys(r).length <= 120, "Zu viele Zuordnungen"),
+  hasBattery: z.boolean(),
+  houseFuseA: z.number().finite().positive().max(10000).nullable(),
+  stationLimitA: z.number().finite().positive().max(10000).nullable(),
+  marginKw: z.number().finite().min(0).max(1000),
+  pvSurplus: z.boolean(),
+  priority: z.enum(["storage", "vehicle"]),
+  plan: ChargePlanBody,
+});
+export type StationSetupRequest = z.infer<typeof StationSetupBody>;
+
+/**
+ * Prüft Berechtigung, Zugehörigkeit aller IDs zum Tenant und die Pflichtangaben und speichert danach
+ * Ladepunkt, Standort-Sicherung und Stations-Einstellungen in einer Transaktion (save_station_energy_setup).
+ */
+export async function handleStationSetup(svc: SupabaseClient, caller: Caller, body: StationSetupRequest, cors: Record<string, string>): Promise<Response> {
+  const { data: cp } = await svc.from("charge_points")
+    .select("id, tenant_id, location_id, name, vendor, model").eq("id", body.chargePointId).maybeSingle();
+  if (!cp || !(await canAdminTenant(svc, caller, cp.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
+
+  const { data: storage } = await svc.from("energy_storages")
+    .select("id, device_template, current_soc_pct, soc_updated_at")
+    .eq("charge_point_id", cp.id).eq("tenant_id", cp.tenant_id).order("created_at").limit(1).maybeSingle();
+  const elmi = /elmi/i.test(`${cp.vendor ?? ""} ${cp.model ?? ""}`) || storage?.device_template === "elmi_aio";
+  if (!elmi) return jsonResponse({ success: false, error: "Nur für die ELMI-Vorlage verfügbar" }, 409, cors);
+
+  const modbus = body.source === "loxone";
+  // IDs aus der Anfrage gelten erst, wenn sie zum Tenant des Ladepunkts gehören.
+  if (modbus && body.integrationId) {
+    const { data: li } = await svc.from("location_integrations")
+      .select("id, locations!inner(tenant_id)").eq("id", body.integrationId).eq("locations.tenant_id", cp.tenant_id).maybeSingle();
+    if (!li) return jsonResponse({ error: "Forbidden" }, 403, cors);
+  }
+  if (modbus && body.refMeterId) {
+    const { data: meter } = await svc.from("meters").select("id").eq("id", body.refMeterId).eq("tenant_id", cp.tenant_id).maybeSingle();
+    if (!meter) return jsonResponse({ error: "Forbidden" }, 403, cors);
+  }
+
+  const plan = normalizeChargePlan({ ...body.plan, enabled: body.hasBattery && body.plan.enabled });
+  const ems = {
+    hasBattery: body.hasBattery, houseFuseA: body.houseFuseA, stationLimitA: body.stationLimitA, marginKw: body.marginKw,
+    plan, pvSurplus: body.pvSurplus, priority: body.hasBattery ? body.priority : "storage" as const,
+  };
+  const errors = validateStationSetup({
+    source: body.source, integrationId: body.integrationId, setpointControlUuid: body.setpointControlUuid, refMeterId: body.refMeterId,
+    zeroScheduleMode: body.zeroScheduleMode, zeroWindowStart: body.zeroWindowStart, zeroWindowEnd: body.zeroWindowEnd,
+    hasLocation: !!cp.location_id, ems,
+  }, { pct: storage?.current_soc_pct ?? null, updatedAt: storage?.soc_updated_at ?? null });
+  if (errors.length > 0) return jsonResponse({ success: false, error: "Einstellungen unvollständig", errors }, 200, cors);
+
+  const { data, error } = await svc.rpc("save_station_energy_setup", {
+    p_charge_point_id: cp.id,
+    p_tenant_id: cp.tenant_id,
+    p_actor: { user_id: caller.userId, email: caller.email, role: caller.roles.join(",") || null },
+    p_charge_point: { data_source: body.source, loxone_integration_id: body.integrationId, loxone_bindings: body.bindings },
+    p_storage: modbus ? {
+      name: `Speicher ${cp.name}`,
+      setpoint_integration_id: body.integrationId,
+      setpoint_control_uuid: body.setpointControlUuid, heartbeat_control_uuid: body.heartbeatControlUuid, heartbeat_mode: body.heartbeatMode,
+      zero_ref_meter_id: body.refMeterId,
+      zero_schedule_mode: body.zeroScheduleMode, zero_window_start: body.zeroWindowStart, zero_window_end: body.zeroWindowEnd,
+      zero_buffer_kw: body.zeroBufferKw, min_soc_pct: body.minSocPct,
+      has_battery: ems.hasBattery, station_limit_a: body.stationLimitA, ems_margin_kw: body.marginKw,
+      ems_charge_plan: plan, ems_pv_surplus: body.pvSurplus, ems_priority: ems.priority,
+      register_bindings: body.registerBindings,
+    } : null,
+    p_house_fuse_a: body.houseFuseA,
+  });
+  if (error) throw error;
+  return jsonResponse({ success: true, storageId: (data as { storage_id?: string } | null)?.storage_id ?? null }, 200, cors);
+}

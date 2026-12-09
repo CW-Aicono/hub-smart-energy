@@ -51,7 +51,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOcppMeterValue } from "@/hooks/useOcppMeterValue";
 import { useChargePointConnectors } from "@/hooks/useChargePointConnectors";
 import { ConnectorStatusGrid } from "@/components/charging/ConnectorStatusGrid";
-import { visibleChargePointTabs, usesStationEnergyManagement } from "@/lib/chargePointConnection";
+import { visibleChargePointTabs, usesStationEnergyManagement, isElmiChargePoint } from "@/lib/chargePointConnection";
+import StationEnergySetup from "@/components/charging/StationEnergySetup";
 import { useChargePointStability } from "@/hooks/useChargePointStability";
 import { useChargePointDailyUptime } from "@/hooks/useChargePointDailyUptime";
 import OcppLogViewer from "@/components/charging/OcppLogViewer";
@@ -1383,8 +1384,15 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
 
             {/* Energy Management tab */}
             <TabsContent value="energy" className="mt-6 space-y-6">
-              <LoxoneLiveSourceCard chargePoint={cp as any} live={loxoneLive} canEdit={!!isAdmin} />
-              <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />
+              {/* ELMI-Vorlage: Einrichtung als Abfolge mit einem Speichern; andere Stationen wie bisher. */}
+              {isElmiChargePoint(cp as any) && isAdmin ? (
+                <StationEnergySetup chargePoint={cp as any} live={loxoneLive} canEdit />
+              ) : usesStationEnergyManagement(cp as any) ? (
+                <StationEnergySetup chargePoint={cp as any} live={loxoneLive} canEdit={false} />
+              ) : (
+                <LoxoneLiveSourceCard chargePoint={cp as any} live={loxoneLive} canEdit={!!isAdmin} />
+              )}
+              {!usesStationEnergyManagement(cp as any) && <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />}
               {/* ELMI über Modbus: die OCPP-Energiekarten wirken dort nicht; es gilt die gemeinsame Karte der Station. */}
               {usesStationEnergyManagement(cp as any) ? null : cpGroup ? (
                 <Card>

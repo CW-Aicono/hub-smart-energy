@@ -29,6 +29,8 @@ interface Props {
   /** Zusätzliche Zuordnungen (Fahrzeug, Heartbeat) anzeigen – in der Detailansicht der Station. */
   extended?: boolean;
   hideOptional?: boolean;
+  /** Nur einen Teil anzeigen (Abfolge der Stations-Einrichtung); ohne Angabe alles. */
+  only?: "miniserver" | "power" | "energy";
   /** Diese Werte kommen ohne Auswahl aus der Registertabelle des verknüpften Speichers. */
   auto?: { heartbeatAck: boolean; vehicleStatus: boolean; vehiclePower: boolean };
 }
@@ -36,9 +38,11 @@ interface Props {
 const AUTO = "__auto__";
 
 /** Auswahl von Miniserver und Sensoren für Ladeleistung und Zählerstand. */
-export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled, extended, auto, hideOptional }: Props) {
+export default function LoxoneSourceFields({ tenantId, locationId, value, onChange, disabled, extended, auto, hideOptional, only }: Props) {
   const { t: tr } = useTranslation();
   const t = (k: string) => tr(k as any);
+
+  const show = (part: NonNullable<Props["only"]>) => !only || only === part;
 
   const { data: miniservers = [] } = useQuery({
     queryKey: ["tenant-loxone-miniservers", tenantId],
@@ -62,7 +66,7 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
 
   return (
     <div className="space-y-3">
-      <div>
+      {show("miniserver") && <div>
         <Label>{t("lxCp.miniserver")} *</Label>
         <Select
           value={value.integrationId}
@@ -82,11 +86,11 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
             {options.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">{t("lxCp.noMiniserver")}</div>}
           </SelectContent>
         </Select>
-      </div>
+      </div>}
 
       {value.integrationId && (
         <div className="space-y-3">
-          <div>
+          {show("power") && <div>
             <Label>{t("lxCp.powerSensor")}</Label>
             <Select value={value.powerSensorId} disabled={disabled} onValueChange={(id) => onChange({ ...value, powerSensorId: id })}>
               <SelectTrigger><SelectValue placeholder={t("lxCp.chooseSensor")} /></SelectTrigger>
@@ -97,8 +101,8 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
                 )}
               </SelectContent>
             </Select>
-          </div>
-          <div>
+          </div>}
+          {show("energy") && <div>
             <Label>{t("lxCp.energySensor")}</Label>
             <Select
               value={value.energySensorId || AUTO}
@@ -111,8 +115,8 @@ export default function LoxoneSourceFields({ tenantId, locationId, value, onChan
                 {energySensors.map((s) => <SelectItem key={s.id} value={s.id}>{label(s)}</SelectItem>)}
               </SelectContent>
             </Select>
-          </div>
-          {extended && (
+          </div>}
+          {extended && show("power") && (
             <>
               <div>
                 <Label>{t("lxCp.powerKind")}</Label>

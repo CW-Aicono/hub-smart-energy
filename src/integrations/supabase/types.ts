@@ -18096,6 +18096,17 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      save_station_energy_setup: {
+        Args: {
+          p_actor: Json
+          p_charge_point: Json
+          p_charge_point_id: string
+          p_house_fuse_a: number
+          p_storage: Json
+          p_tenant_id: string
+        }
+        Returns: Json
+      }
       set_license_sale_term: {
         Args: { p_auto_renew: boolean; p_sale: string; p_term_months: number }
         Returns: undefined

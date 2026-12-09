@@ -1,0 +1,128 @@
+import { normalizeChargePlan, type ChargePlan, type EmsPriority, type EmsSettings } from "../../supabase/functions/_shared/storageEms";
+import type { StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
+import type { LoxoneSourceValue } from "@/components/charging/LoxoneSourceFields";
+
+/** Formular der Stations-Einrichtung (ELMI über Modbus): alle Schritte der Seite in einem Zustand. */
+export interface StationSetupForm {
+  source: "ocpp" | "loxone";
+  lx: LoxoneSourceValue;
+  setpointControlUuid: string;
+  heartbeatControlUuid: string;
+  heartbeatMode: "pulse" | "counter" | "enable";
+  houseFuseA: string;
+  stationLimitA: string;
+  marginKw: string;
+  refMeterId: string;
+  hasBattery: boolean;
+  pvSurplus: boolean;
+  priority: EmsPriority;
+  plan: ChargePlan;
+  powerKw: string;
+  targetSoc: string;
+  zeroScheduleMode: "always" | "window";
+  zeroWindowStart: string;
+  zeroWindowEnd: string;
+  zeroBufferKw: string;
+  minSocPct: string;
+  registerBindings: Record<string, string>;
+}
+
+/** Zahl aus einer Eingabe im deutschen Format; leer oder ungültig = null. */
+export const parseDe = (v: string): number | null => {
+  if (v.trim() === "") return null;
+  const n = Number(v.replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+};
+const de = (v: unknown, fallback = ""): string => (v == null || v === "" ? fallback : String(v).replace(".", ","));
+
+type CpRow = { data_source?: string | null; loxone_integration_id?: string | null; loxone_bindings?: Record<string, string> | null };
+
+export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | null, houseFuseA: number | null): StationSetupForm {
+  const b = cp.loxone_bindings ?? {};
+  const plan = normalizeChargePlan(storage?.ems_charge_plan);
+  const mode = storage?.heartbeat_mode;
+  return {
+    source: cp.data_source === "loxone" ? "loxone" : "ocpp",
+    lx: {
+      integrationId: cp.loxone_integration_id ?? storage?.setpoint_integration_id ?? "",
+      powerSensorId: b.power_sensor_id ?? "", energySensorId: b.energy_sensor_id ?? "", powerKind: b.power_kind ?? "charging",
+      vehiclePowerSensorId: b.vehicle_power_sensor_id ?? "", vehicleStatusSensorId: b.vehicle_status_sensor_id ?? "",
+      chargingValues: b.charging_values ?? "", connectedValues: b.connected_values ?? "", heartbeatAckSensorId: b.heartbeat_ack_sensor_id ?? "",
+    },
+    setpointControlUuid: storage?.setpoint_control_uuid ?? "",
+    heartbeatControlUuid: storage?.heartbeat_control_uuid ?? "",
+    // Register 1204 der ELMI muss sich laufend ändern: neue Stationen starten mit „Zähler“.
+    heartbeatMode: mode === "pulse" || mode === "enable" || mode === "counter" ? mode : "counter",
+    houseFuseA: de(houseFuseA),
+    stationLimitA: de(storage?.station_limit_a),
+    marginKw: de(storage?.ems_margin_kw, "2"),
+    refMeterId: storage?.zero_ref_meter_id ?? "",
+    hasBattery: storage?.has_battery !== false,
+    pvSurplus: !!storage?.ems_pv_surplus,
+    priority: storage?.ems_priority === "vehicle" ? "vehicle" : "storage",
+    plan,
+    powerKw: de(plan.power_kw),
+    targetSoc: String(plan.target_soc_pct),
+    zeroScheduleMode: storage?.zero_schedule_mode === "window" ? "window" : "always",
+    zeroWindowStart: String(storage?.zero_window_start ?? "22:00").slice(0, 5),
+    zeroWindowEnd: String(storage?.zero_window_end ?? "08:00").slice(0, 5),
+    zeroBufferKw: de(storage?.zero_buffer_kw, "0,5"),
+    minSocPct: de(storage?.min_soc_pct, "5"),
+    registerBindings: Object.fromEntries(Object.entries(storage?.register_bindings ?? {}).filter(([, v]) => typeof v === "string" && v)) as Record<string, string>,
+  };
+}
+
+/** Einstellungen des Energiemanagements; ohne Speicher gibt es weder Ladeplan noch Vorrangwahl. */
+export function stationSetupEms(f: StationSetupForm): EmsSettings {
+  return {
+    hasBattery: f.hasBattery,
+    houseFuseA: parseDe(f.houseFuseA),
+    stationLimitA: parseDe(f.stationLimitA),
+    marginKw: parseDe(f.marginKw) ?? 0,
+    plan: { ...f.plan, enabled: f.hasBattery && f.plan.enabled, power_kw: parseDe(f.powerKw), target_soc_pct: parseDe(f.targetSoc) ?? 100 },
+    pvSurplus: f.pvSurplus,
+    priority: f.hasBattery ? f.priority : "storage",
+  };
+}
+
+export function stationSetupInput(f: StationSetupForm, hasLocation: boolean): StationSetupInput {
+  return {
+    source: f.source, integrationId: f.lx.integrationId || null, setpointControlUuid: f.setpointControlUuid.trim() || null,
+    refMeterId: f.refMeterId || null, zeroScheduleMode: f.zeroScheduleMode, zeroWindowStart: f.zeroWindowStart, zeroWindowEnd: f.zeroWindowEnd,
+    hasLocation, ems: stationSetupEms(f),
+  };
+}
+
+/** Anfrage an `storage-control` (`station_setup`): der Server prüft dieselben Regeln und speichert alles zusammen. */
+export function stationSetupBody(chargePointId: string, f: StationSetupForm) {
+  const ems = stationSetupEms(f);
+  const lx = f.lx;
+  const status = lx.vehicleStatusSensorId;
+  return {
+    action: "station_setup" as const,
+    chargePointId,
+    source: f.source,
+    integrationId: lx.integrationId || null,
+    bindings: {
+      ...(lx.powerSensorId ? { power_sensor_id: lx.powerSensorId } : {}),
+      ...(lx.energySensorId ? { energy_sensor_id: lx.energySensorId } : {}),
+      ...(lx.powerKind === "grid" ? { power_kind: "grid" as const } : {}),
+      ...(lx.vehiclePowerSensorId ? { vehicle_power_sensor_id: lx.vehiclePowerSensorId } : {}),
+      ...(status ? { vehicle_status_sensor_id: status } : {}),
+      ...(status && lx.chargingValues?.trim() ? { charging_values: lx.chargingValues.trim().slice(0, 100) } : {}),
+      ...(status && lx.connectedValues?.trim() ? { connected_values: lx.connectedValues.trim().slice(0, 100) } : {}),
+      ...(lx.heartbeatAckSensorId ? { heartbeat_ack_sensor_id: lx.heartbeatAckSensorId } : {}),
+    },
+    setpointControlUuid: f.setpointControlUuid.trim() || null,
+    heartbeatControlUuid: f.heartbeatControlUuid.trim() || null,
+    heartbeatMode: f.heartbeatMode,
+    refMeterId: f.refMeterId || null,
+    zeroScheduleMode: f.zeroScheduleMode,
+    zeroWindowStart: f.zeroWindowStart || "22:00",
+    zeroWindowEnd: f.zeroWindowEnd || "08:00",
+    zeroBufferKw: Math.max(0, parseDe(f.zeroBufferKw) ?? 0),
+    minSocPct: Math.min(100, Math.max(0, parseDe(f.minSocPct) ?? 0)),
+    registerBindings: f.registerBindings,
+    ...ems,
+  };
+}

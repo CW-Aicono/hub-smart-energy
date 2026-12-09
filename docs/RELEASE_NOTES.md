@@ -1,5 +1,12 @@
 # Versionshinweise
 
+## v1.58.0 – 09.12.2026
+- ELMI-Stationen über Modbus: Die Seite „Energiemanagement“ führt jetzt Schritt für Schritt von oben nach unten – Datenquelle, Miniserver, Sensoren, Leistungsbegrenzung, Speicher ja/nein, PV-Überschussladen, Vorrang, Regelung, Energiemanagement Speicher, Register und Regelverlauf.
+- Station ohne Speicher: Mit dem Schalter „Station hat einen Batteriespeicher“ verschwinden alle Bereiche, die den Akku steuern oder abfragen. Meldet die Station einen Ladestand, lässt sich „ohne Speicher“ zum Schutz des Akkus nicht speichern.
+- Ein Knopf „Alles speichern“ für die ganze Seite: Es wird entweder alles gespeichert oder nichts.
+- Änderungen an Sicherungen, Zähler am Hausanschluss und Speicher-Schalter stehen im Audit-Protokoll.
+- Die Regelung selbst ist unverändert.
+
 ## v1.57.1 – 09.12.2026
 - Die lange ELMI-Registertabelle ist jetzt deutlich kompakter: Jede Obergruppe lässt sich über ihre Überschrift auf- und zuklappen. Beim Öffnen sind alle Gruppen eingeklappt; Zuordnungen und aktuelle Werte bleiben unverändert.
 

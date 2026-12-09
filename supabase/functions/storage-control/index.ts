@@ -11,6 +11,7 @@ import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
 import { sendHeartbeatWithRetry } from "../_shared/heartbeatReliability.ts";
 import { sendLoxoneValue } from "../_shared/loxoneCommand.ts";
 import { runZeroGridStorages } from "../_shared/zeroGrid.ts";
+import { ChargePlanBody, handleStationSetup, StationSetupBody } from "./stationSetup.ts";
 
 /**
  * Schreibbefehle an einen Batteriespeicher (ELMI AiO) über den Loxone Miniserver:
@@ -21,6 +22,8 @@ import { runZeroGridStorages } from "../_shared/zeroGrid.ts";
  *               damit die Automatik den Wert nicht überschreibt.
  *  - mode:      auto   → Nullregelung einschalten und sofort den eigenen Sollwert senden
  *               manual → Automatik aus, Sollwert 0 kW senden (neutral)
+ *  - station_setup: ganze Einrichtung einer ELMI-Station (Datenquelle, Miniserver, Sensoren, Leistungsbegrenzung,
+ *               Speicher ja/nein, Funktionen) geprüft und in einer Transaktion gespeichert; legt den Steuerungs-Eintrag bei Bedarf an
  * Nur Tenant-Admins des Speichers (bzw. Partner/Portal mit Admin-Recht).
  */
 const Body = z.discriminatedUnion("action", [
@@ -35,17 +38,9 @@ const Body = z.discriminatedUnion("action", [
     marginKw: z.number().finite().min(0).max(1000),
     pvSurplus: z.boolean(),
     priority: z.enum(["storage", "vehicle"]),
-    plan: z.object({
-      enabled: z.boolean(),
-      windows: z.array(z.object({
-        start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-        days: z.array(z.number().int().min(1).max(7)).max(7).optional(),
-      })).max(12),
-      power_mode: z.enum(["fixed", "max"]),
-      power_kw: z.number().finite().min(0).max(1000).nullable(),
-      target_soc_pct: z.number().finite().min(1).max(100),
-    }),
+    plan: ChargePlanBody,
   }),
+  StationSetupBody,
 ]);
 
 Deno.serve(async (req) => {
@@ -59,6 +54,8 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return jsonResponse({ error: parsed.error.flatten() }, 400, cors);
     const body = parsed.data;
+
+    if (body.action === "station_setup") return await handleStationSetup(svc, caller, body, cors);
 
     const { data: s } = await svc
       .from("energy_storages")

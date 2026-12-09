@@ -1,5 +1,14 @@
 # Änderungsprotokoll (intern)
 
+## v1.58.0 – 09.12.2026
+- ELMI über Modbus: Reiter „Energiemanagement“ als Abfolge (Leon, freigegebener Plan). Neue Komponente `StationEnergySetup` mit einem Formularzustand: Datenquelle → Miniserver (inkl. Sollwert-/Heartbeat-Eingang) → Leistungssensoren → Sensor Zählerstand → Leistungsbegrenzung (inkl. Zähler am Hausanschluss) → Schalter „Station hat einen Batteriespeicher“ → PV-Überschussladen → Vorrang → Regelung Automatik/Manuell → Energiemanagement Speicher (Tagesübersicht, Ladeplan, Nullregelung) → Register → Regelverlauf. Sichtbarkeit aus `stationEnergySections`/`hiddenRegisterGroups` (`chargePointConnection.ts`); OCPP endet nach Schritt 1, ohne Speicher entfallen Vorrang, Speicher-Bereich und die Registergruppen Batterie/Wechselrichter.
+- Ein Speichern für alles: `storage-control` Aktion `station_setup` (`storage-control/stationSetup.ts`) prüft Berechtigung, Tenant-Zugehörigkeit von Miniserver und Zähler sowie `validateStationSetup` (`_shared/stationSetup.ts`, gleiche Regel in der Oberfläche) und ruft danach nur `save_station_energy_setup` (Migration 0108, wiederholbar, nur `service_role`): Ladepunkt, Standort-Sicherung und Stations-Einstellungen in einer Transaktion; legt den Steuerungs-Eintrag (`energy_storages`, `elmi_aio`) bei Bedarf an. Der Knopf „Speicher anlegen“ entfällt.
+- Akkuschutz am Speicher-Schalter: Rückfrage vor dem Ausschalten; solange Register 1004 einen aktuellen Ladestand über 0 % meldet (höchstens 15 Minuten alt), sperren Oberfläche und Server das Speichern (`battery_reported`).
+- Audit: Änderungen an Datenquelle, Hausanschluss-Sicherung, Stations-Obergrenze, Sicherheitsabstand, Zähler am Hausanschluss, Speicher-Schalter und Mindest-Ladestand landen mit Alt/Neu in `audit_logs` (`station_energy_setup.update`).
+- Gemeinsame Bausteine herausgelöst: `ElmiRegisterTable`, `EmsChargePlanSection`; `LoxoneSourceFields` mit `only`. Regelung unverändert (`storageEms.ts`, `zeroGrid.ts`, `elmiAio.ts` nicht angefasst); `ems_settings` bleibt für andere Aufrufer. Betriebsart, Heartbeat-Schalter und Handsollwert bleiben Sofort-Aktionen; die Betriebsart ist bei ungespeicherten Änderungen gesperrt.
+- Offen (nicht Teil dieser Version, vor Fahrzeugtest/Live klären): schriftliche ELMI-Bestätigung zu Register 1200, Schutz je Phase im Miniserver, Ist-Leistung 1070/1072 statt letztem Sollwert (eigener Plan), 1074 begrenzt auch den Netzbezug fürs Fahrzeug.
+- Tests `stationSetup.test.ts`; Handbuch (4 Sprachen), Hilfe-Versionsverlauf. Live: Migration 0108 vor Funktion `storage-control` und Oberfläche.
+
 ## v1.57.1 – 09.12.2026
 - ELMI-Registertabelle: die vorhandenen Obergruppen Batterie, Wechselrichter, Zustand, Netzanschluss, Ladepunkt A/B und Schreibregister sind über ihre Überschrift einzeln auf- und zuklappbar; beim Öffnen sind alle Gruppen eingeklappt. Zuordnungen, Werte und Regelung bleiben unverändert. Handbuch DE/EN/ES/NL.
 
