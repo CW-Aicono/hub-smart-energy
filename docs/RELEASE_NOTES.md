@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.59.0 – 09.12.2026
+- ELMI: Die Nullregelung lässt sich direkt im Bereich „Energiemanagement Speicher“ über „Automatik / Manuell“ ein- und ausschalten; je nach Betriebsart erscheinen nur die passenden Einstellungen.
+
 ## v1.58.1 – 09.12.2026
 - Der Mindest-Ladestand der Batterie lässt sich nur noch von 10 % bis 100 % einstellen.
 

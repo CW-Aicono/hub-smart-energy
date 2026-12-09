@@ -195,6 +195,49 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
   const stationKw = fuseKw(ems.stationLimitA);
   const limits = storage ? elmiPowerLimits(storage, sensors) : null;
   const limitText = (v: number | null | undefined) => (v == null ? "–" : `${num(v)} kW`);
+  const modeToggle = storage && (
+    <>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="inline-flex rounded-full border p-0.5" role="group" aria-label={t("elmiCtl.mode")}>
+                    <Button size="sm" className="rounded-full" variant={isAuto ? "default" : "ghost"} aria-pressed={isAuto}
+                      onClick={() => !isAuto && setMode("auto")} disabled={!canEdit || busy || dirty}>{t("elmiCtl.modeAuto")}</Button>
+                    <Button size="sm" className="rounded-full" variant={!isAuto ? "default" : "ghost"} aria-pressed={!isAuto}
+                      onClick={() => isAuto && setMode("manual")} disabled={!canEdit || busy || dirty}>{t("elmiCtl.modeManual")}</Button>
+                  </div>
+                  <p className="text-sm">
+                    <span className="text-muted-foreground">{t("elmiCtl.lastSetpoint")}: </span>
+                    <span className="font-semibold">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * storageSetpointFactor(storage), 3)})` : "–"}</span>
+                    <span className="text-xs text-muted-foreground"> · {when(storage.last_setpoint_at)}</span>
+                  </p>
+                </div>
+                {dirty && <p className="text-xs text-muted-foreground">{t("stSetup.saveFirst")}</p>}
+                {storage.last_setpoint_error && <p className="text-sm text-destructive">{t("elmiCtl.lastError")}: {storage.last_setpoint_error}</p>}
+    </>
+  );
+  const manualControl = storage && (
+    <>
+                {canEdit && (
+                  <div className="space-y-1">
+                    <Label htmlFor="st-manual">{t("stSetup.manualTitle")}</Label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input id="st-manual" className="w-24" inputMode="decimal" value={manualKw} onChange={(e) => setManualKw(e.target.value)} aria-label={t("elmiCtl.manualKw")} />
+                      <span className="text-sm text-muted-foreground">kW</span>
+                      <Button size="sm" variant="outline" onClick={sendManual} disabled={busy || !storage.setpoint_control_uuid || !storage.setpoint_integration_id}>
+                        <Send className="h-3.5 w-3.5 mr-1" />{t("elmiCtl.send")}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{t("elmiCtl.manualHint")}</p>
+                  </div>
+                )}
+    </>
+  );
+  const minSocField = (
+                <div><Label htmlFor="elmi-soc">{t("elmiCtl.minSoc")} (%)</Label><Input id="elmi-soc" type="number" min={MIN_SOC_FLOOR_PCT} max={MIN_SOC_CEIL_PCT} step="1" value={form.minSocPct.replace(",", ".")} onChange={(e) => set({ minSocPct: e.target.value })}
+                    onBlur={() => set({ minSocPct: String(Math.min(MIN_SOC_CEIL_PCT, Math.max(MIN_SOC_FLOOR_PCT, parseDe(form.minSocPct) ?? MIN_SOC_FLOOR_PCT))).replace(".", ",") })} disabled={!canEdit} />
+                  <p className="text-xs text-muted-foreground mt-1">{t("stSetup.minSocRange")}</p></div>
+  );
+  // Ohne gespeicherten Eintrag gibt es noch keine Betriebsart: dann die Einstellungen der Automatik zeigen.
+  const showAuto = !storage || isAuto;
   const liveValue = (key: string) => {
     const s = sensorById.get(storage?.register_bindings?.[key] ?? "");
     return s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : null;
@@ -364,34 +407,8 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
           <CardContent className="space-y-4">
             {!storage ? <p className="text-sm text-muted-foreground">{t("stSetup.modeNoStorage")}</p> : (
               <>
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="inline-flex rounded-full border p-0.5" role="group" aria-label={t("elmiCtl.mode")}>
-                    <Button size="sm" className="rounded-full" variant={isAuto ? "default" : "ghost"} aria-pressed={isAuto}
-                      onClick={() => !isAuto && setMode("auto")} disabled={!canEdit || busy || dirty}>{t("elmiCtl.modeAuto")}</Button>
-                    <Button size="sm" className="rounded-full" variant={!isAuto ? "default" : "ghost"} aria-pressed={!isAuto}
-                      onClick={() => isAuto && setMode("manual")} disabled={!canEdit || busy || dirty}>{t("elmiCtl.modeManual")}</Button>
-                  </div>
-                  <p className="text-sm">
-                    <span className="text-muted-foreground">{t("elmiCtl.lastSetpoint")}: </span>
-                    <span className="font-semibold">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * storageSetpointFactor(storage), 3)})` : "–"}</span>
-                    <span className="text-xs text-muted-foreground"> · {when(storage.last_setpoint_at)}</span>
-                  </p>
-                </div>
-                {dirty && <p className="text-xs text-muted-foreground">{t("stSetup.saveFirst")}</p>}
-                {storage.last_setpoint_error && <p className="text-sm text-destructive">{t("elmiCtl.lastError")}: {storage.last_setpoint_error}</p>}
-                {canEdit && (
-                  <div className="space-y-1">
-                    <Label htmlFor="st-manual">{t("stSetup.manualTitle")}</Label>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Input id="st-manual" className="w-24" inputMode="decimal" value={manualKw} onChange={(e) => setManualKw(e.target.value)} aria-label={t("elmiCtl.manualKw")} />
-                      <span className="text-sm text-muted-foreground">kW</span>
-                      <Button size="sm" variant="outline" onClick={sendManual} disabled={busy || !storage.setpoint_control_uuid || !storage.setpoint_integration_id}>
-                        <Send className="h-3.5 w-3.5 mr-1" />{t("elmiCtl.send")}
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{t("elmiCtl.manualHint")}</p>
-                  </div>
-                )}
+                {modeToggle}
+                {manualControl}
               </>
             )}
           </CardContent>
@@ -414,6 +431,24 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
               <div className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{t("elmiCtl.maxDischarge")}</p><p className="font-semibold">{limitText(limits?.maxDischargeKw)}</p></div>
             </div>
 
+            <section className="space-y-3" data-testid="storage-mode">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">{t("stSetup.zeroModeTitle")}</h3>
+                {storage && (
+                  <div className="flex flex-wrap gap-2">
+                    {isAuto && storage.ems_vehicle_charging && <Badge variant="outline">{t("ems.vehicleCharging")}</Badge>}
+                    <Badge variant={emsMode && emsMode !== "idle" ? "default" : "secondary"}>{emsMode ? t(`ems.mode.${emsMode}`) : t("ems.mode.manual")}</Badge>
+                    {isAuto && <Badge variant={stateKey === "active" ? "default" : "secondary"}>{t(`elmiCtl.state.${stateKey}`)}</Badge>}
+                  </div>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">{t(!storage ? "stSetup.modeNoStorage" : isAuto ? "stSetup.zeroModeAutoHint" : "stSetup.zeroModeManualHint")}</p>
+              {modeToggle}
+              {!showAuto && manualControl}
+              {!showAuto && <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{minSocField}</div>}
+            </section>
+
+            {showAuto && (<>
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">{t("ems.dayTitle")}</h3>
               <TimelineRow label={t("ems.day.zero")} segments={zeroSegments} className="bg-primary" now={now} />
@@ -453,12 +488,11 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" inputMode="decimal" value={form.zeroBufferKw} onChange={(e) => set({ zeroBufferKw: e.target.value })} disabled={!canEdit} /></div>
-                <div><Label htmlFor="elmi-soc">{t("elmiCtl.minSoc")} (%)</Label><Input id="elmi-soc" type="number" min={MIN_SOC_FLOOR_PCT} max={MIN_SOC_CEIL_PCT} step="1" value={form.minSocPct.replace(",", ".")} onChange={(e) => set({ minSocPct: e.target.value })}
-                    onBlur={() => set({ minSocPct: String(Math.min(MIN_SOC_CEIL_PCT, Math.max(MIN_SOC_FLOOR_PCT, parseDe(form.minSocPct) ?? MIN_SOC_FLOOR_PCT))).replace(".", ",") })} disabled={!canEdit} />
-                  <p className="text-xs text-muted-foreground mt-1">{t("stSetup.minSocRange")}</p></div>
+                {minSocField}
               </div>
               {storage && <p className="text-xs text-muted-foreground flex items-center gap-1"><Lock className="h-3 w-3" />{t("elmiCtl.safety").replace("{min}", num(storage.min_setpoint_kw))}</p>}
             </section>
+            </>)}
           </CardContent>
         </Card>
       )}

@@ -1,5 +1,8 @@
 # Änderungsprotokoll (intern)
 
+## v1.59.0 – 09.12.2026
+- ELMI-Energiemanagement: „Automatik/Manuell“ sitzt bei Stationen mit Speicher im Bereich „Energiemanagement Speicher“ (Nullregelung ein/aus); `stationEnergySections` liefert `mode` nur noch ohne Speicher. Automatik zeigt Tagesübersicht, Ladeplan, Nullregelung; Manuell zeigt Sollwert von Hand und Mindest-Ladestand. Reine Anzeige – `storage-control` (`action: "mode"`) und Regler unverändert. Test, Handbuch (4 Sprachen).
+
 ## v1.58.1 – 09.12.2026
 - Mindest-Ladestand der Batterie nur noch 10–100 % (Leon): `MIN_SOC_FLOOR_PCT`/`MIN_SOC_CEIL_PCT` in `_shared/stationSetup.ts`, Regel `min_soc_invalid` in `validateStationSetup` (Oberfläche und Server, nur mit Speicher), Eingabefeld begrenzt und korrigiert beim Verlassen (neue Abfolge und bisherige Speicher-Karte). Keine Datenbankänderung; bereits gespeicherte kleinere Werte bleiben bis zur nächsten Änderung bestehen. Test, Handbuch (4 Sprachen).
 

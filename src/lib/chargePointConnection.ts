@@ -45,7 +45,8 @@ const BATTERY_ONLY_SECTIONS: StationEnergySection[] = ["priority", "storage"];
  */
 export function stationEnergySections(o: { dataSource: string | null | undefined; hasBattery: boolean }): StationEnergySection[] {
   if (chargePointConnection(o.dataSource) === "ocpp") return ["source"];
-  return STATION_ENERGY_SECTIONS.filter((s) => o.hasBattery || !BATTERY_ONLY_SECTIONS.includes(s));
+  // Mit Speicher sitzt „Automatik/Manuell“ im Bereich „Energiemanagement Speicher“ bei der Nullregelung; ohne Speicher bleibt die eigene Karte.
+  return STATION_ENERGY_SECTIONS.filter((s) => (o.hasBattery ? s !== "mode" : !BATTERY_ONLY_SECTIONS.includes(s)));
 }
 
 /** Registergruppen, die ohne Batteriespeicher nichts anzeigen. */

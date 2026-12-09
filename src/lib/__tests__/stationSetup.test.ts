@@ -23,7 +23,7 @@ describe("Abschnitte der Energiemanagement-Seite", () => {
   });
   it("Modbus mit Speicher zeigt die ganze Abfolge in fester Reihenfolge", () => {
     expect(stationEnergySections({ dataSource: "loxone", hasBattery: true })).toEqual([
-      "source", "miniserver", "powerSensors", "energySensor", "limits", "battery", "pv", "priority", "mode", "storage", "registers", "history",
+      "source", "miniserver", "powerSensors", "energySensor", "limits", "battery", "pv", "priority", "storage", "registers", "history",
     ]);
   });
   it("Modbus ohne Speicher blendet Vorrang und Speicher-Bereich aus, Leistungsbegrenzung und PV bleiben", () => {
