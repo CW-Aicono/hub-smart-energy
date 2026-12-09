@@ -1,5 +1,10 @@
 # Roadmap
 
+## Referenzzähler: aktuelle Datenbasis (09.12., Leon)
+- [x] Lösung 1: frischen Loxone-Snapshot bevorzugen, Historienfenster auf 12 Minuten erweitern; keine Sollwert-Haltefunktion und kein neuer Abfragetakt.
+- [x] 62 Regressionstests bestanden; solar-charging-scheduler, storage-control und beide DLM-Funktionen in Cloud ausgerollt. Angemeldete ELMI-Prüfung: automatischer Regellauf 08:18:01, „Aktiv (regelt)“, -30 kW, kein Sendefehler; Handbuch vier Sprachen und v1.54.1.
+- [ ] Extern: separate Live-/Hetzner-Umgebung auf v1.54.1 aktualisieren; kein Serverzugriff vorhanden. Keine neue Migration erforderlich.
+
 ## Heartbeat und Live-Ladeleistung je Anschluss (09.12., Leon)
 - [x] Sofort-Retry nach 500 ms, Fehlermeldung erst nach zwei fehlgeschlagenen Takten; keine Änderung der Online-Sicherheitsregel.
 - [x] Echte Ladeleistung je Anschluss in Übersicht und Detail, OCPP und Loxone; Netzleistung bleibt getrennt.

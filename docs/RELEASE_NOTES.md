@@ -1,5 +1,9 @@
 # Versionshinweise
 
+## v1.54.1 – 09.12.2026
+- Die Regelung nutzt für Loxone-Referenzzähler zuerst den aktuellen Miniserver-Wert statt des 5-Minuten-Verlaufs. Historische Ersatzwerte werden bis zwölf Minuten berücksichtigt, um Lücken durch verzögertes Speichern zu vermeiden.
+- Der 3-Minuten-Regelzyklus bleibt unverändert. Ohne gültigen Messwert gilt weiterhin der Schutz-Sollwert 0 kW; ein alter Sollwert wird nicht gehalten.
+
 ## v1.54.0 – 09.12.2026
 - Status und Live-Ladeleistung in kW je Anschluss in Übersicht und Details; vorhandene OCPP-Phasenströme werden angezeigt. Netzleistung bleibt separat. Fehlende oder unklare Werte werden nicht erfunden.
 - Kurzzeitig abgebrochene Heartbeat-Übertragungen werden nach 500 ms erneut versucht; Warnung erst nach zwei fehlgeschlagenen Takten, verständliche Meldung statt Netzwerkdetails. Online-Prüfung und Speichersteuerung unverändert.

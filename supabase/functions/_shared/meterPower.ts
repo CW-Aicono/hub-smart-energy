@@ -9,6 +9,7 @@
 //                                     - a charge point      (latest OCPP power)
 //                                     - a charge-point group (sum)
 //                                     - all CPs of the virtual meter's location
+//   • Loxone meters            → fresh exact-sensor Miniserver snapshot first
 //   • everything else           → latest meter_power_readings_5min, falling
 //                                   back to raw meter_power_readings within
 //                                   the recent window.
@@ -22,7 +23,12 @@
 // deno-lint-ignore no-explicit-any
 type Admin = any;
 
+import { sensorPowerKw, type LoxoneSensorValue } from "./loxoneChargePointLive.ts";
+
 const RECENT_WINDOW_MIN = 5;
+// Aggregation timestamps mark the beginning of a five-minute bucket. Allow
+// bucket rounding plus delayed persistence; this does not extend live/OCPP TTLs.
+const HISTORY_WINDOW_MIN = 12;
 
 type BridgePowerSample = {
   uuid: string;
@@ -103,8 +109,28 @@ async function readPlainMeterKw(
   meterId: string,
   sensorUuid: string | null,
   tenantId: string | null,
+  integrationId: string | null,
 ): Promise<number | null> {
   const cutoff = new Date(Date.now() - RECENT_WINDOW_MIN * 60_000).toISOString();
+
+  // Read the already fetched Miniserver state, not the history bucket or another
+  // UUID in its family. Never use formatted display values or energy counters.
+  if (sensorUuid && tenantId && integrationId) {
+    const { data: snapshot } = await admin
+      .from("gateway_sensor_snapshots")
+      .select("sensors, fetched_at")
+      .eq("location_integration_id", integrationId)
+      .eq("tenant_id", tenantId)
+      .eq("source", "loxone-api")
+      .eq("status", "fresh")
+      .gte("fetched_at", cutoff)
+      .maybeSingle();
+    const sensor = Array.isArray(snapshot?.sensors)
+      ? (snapshot.sensors as LoxoneSensorValue[]).find((s) => s.id?.toLowerCase() === sensorUuid.toLowerCase())
+      : undefined;
+    const kw = sensor?.status === "online" ? sensorPowerKw(sensor) : null;
+    if (kw !== null && Number.isFinite(kw)) return kw;
+  }
 
   // Prefer gateway raw samples. Loxone exposes related State-UUIDs for live power,
   // energy counters, and reset/max values. Older meter mappings may point at the
@@ -142,11 +168,12 @@ async function readPlainMeterKw(
     if (bridge) return Number(bridge.value);
   }
 
+  const historyCutoff = new Date(Date.now() - HISTORY_WINDOW_MIN * 60_000).toISOString();
   const { data: agg } = await admin
     .from("meter_power_readings_5min")
     .select("power_avg")
     .eq("meter_id", meterId)
-    .gte("bucket", cutoff)
+    .gte("bucket", historyCutoff)
     .order("bucket", { ascending: false })
     .limit(1);
   if (agg && agg.length > 0) return Number(agg[0].power_avg);
@@ -154,7 +181,7 @@ async function readPlainMeterKw(
     .from("meter_power_readings")
     .select("power_value")
     .eq("meter_id", meterId)
-    .gte("recorded_at", cutoff)
+    .gte("recorded_at", historyCutoff)
     .order("recorded_at", { ascending: false })
     .limit(1);
   return raw && raw.length > 0 ? Number(raw[0].power_value) : null;
@@ -170,7 +197,7 @@ export async function fetchLatestMeterPowerKw(
 
   const { data: meter } = await admin
     .from("meters")
-    .select("id, capture_type, sim_unit, location_id, sensor_uuid, tenant_id")
+    .select("id, capture_type, sim_unit, location_id, sensor_uuid, tenant_id, location_integration_id")
     .eq("id", meterId)
     .maybeSingle();
   if (!meter) return null;
@@ -238,5 +265,5 @@ export async function fetchLatestMeterPowerKw(
     return anyResolved ? total : null;
   }
 
-  return readPlainMeterKw(admin, meterId, meter.sensor_uuid as string | null, meter.tenant_id as string | null);
+  return readPlainMeterKw(admin, meterId, meter.sensor_uuid as string | null, meter.tenant_id as string | null, meter.location_integration_id as string | null);
 }

@@ -1,5 +1,10 @@
 # Änderungsprotokoll (intern)
 
+## v1.54.1 – 09.12.2026
+- Lösung 1 (Leon): `meterPower.ts` bevorzugt frische Loxone-Snapshots (5 Minuten, exakte Sensor-ID, Tenant/Integration, online, bekannte Leistungseinheit, ungerundeter Rohwert). Vorzeichen und echte Null bleiben erhalten; keine zusätzlichen Miniserver-Anfragen.
+- Separate Historientoleranz 12 Minuten für 5-Minuten-Buckets/Rohhistorie; Gateway- und OCPP-Frische bleiben bei 5 Minuten. Gemeinsame Verbraucher: Nullregelung, manueller Export-Clamp, PV-Überschuss und DLM. Keine Sollwert-Haltefunktion, kein geänderter Regelalgorithmus/Abfragetakt. Handbuch DE/EN/ES/NL und Help-Version aktualisiert.
+- Verifikation: 62 Tests grün, darunter Source-to-command-Test für den 08:06-Bucket-Aussetzer und Sicherheits-Null ohne Daten. Vier betroffene Edge Functions in Cloud deployed; angemeldete ELMI-Ansicht und automatischer Regellauf 08:18:01 mit -30 kW, Zustand active und ohne Sendefehler bestätigt. Preview-Build OK. Separate Hetzner-Live-Umgebung nicht ausgerollt; keine Datenmigration.
+
 ## v1.54.0 – 09.12.2026
 - Heartbeat: idempotente Übertragungen bei transienten Verbindungsfehlern nach 500 ms einmal wiederholen; zwei fehlgeschlagene Takte vor sichtbarer Warnung, Erfolg löscht Warnung. Auch Impuls-Rücksetzen wird geprüft. Online-/Watchdog-Logik und Nullregelung bleiben unverändert.
 - Anschlussanzeige: neue `chargePointLivePower`-Aggregation und begrenzter tenant-isolierter `useChargePointLivePower`-Abruf, je connector_id und Phase. Kein Verteilen von Stationssummen auf Anschlüsse, keine Doppelzählung Gesamt/Phasen. Strom/Spannung nur als gekennzeichnete Schätzung mit bekannten Phasen; Daten älter 5 min verfallen.
