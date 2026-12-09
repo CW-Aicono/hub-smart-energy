@@ -25,9 +25,21 @@ Dieser Plan wird in zwei Schritten umgesetzt:
 
 ## 2. Teil B – SOC-Korrektur
 
-- SOC-Zuordnung des Speichers auf Register 1004 umstellen (idempotente Migration, nur wo heute 1006 eingetragen ist).
-- Ein **fehlender** SOC und ein SOC älter als 5 Minuten gelten gleichermaßen als unbekannt: dann kein Laden und kein Entladen aus der Automatik. Heute erlaubt ein fehlender SOC beides; dafür gibt es einen eigenen Test.
-- Handtests mit Entladen bleiben bis zur Prüfung dieser Korrektur ausgesetzt.
+Im Code und in den Daten bestätigt (09.12.2026):
+
+- Der Speicher „Speicher ELMi AiO360“ hat in der Registertabelle SOC (1004) und SOH (1006) richtig zugeordnet, das SOC-Feld der Regelung zeigt aber auf den SOH-Sensor; gespeichert sind 100 %.
+- **Zwei Stellen** schreiben dieses Feld selbstständig: die Datenannahme der Gateways (überschreibt die Zuordnung bei jedem als SOC gekennzeichneten Wert und sucht ersatzweise „irgendeinen Speicher ohne Zähler“ am Standort) und die Miniserver-Synchronisation (sucht SOC-Kandidaten per Namenserkennung und ersetzt Quellen). Eine reine Datenkorrektur würde deshalb wieder überschrieben.
+- Am Standort gibt es zwei Speicher, die ELMI hat keinen Zähler – die Ersatzsuche kann sie also treffen.
+- Die Datenannahme schreibt den SOC nur bei Änderung ab 0,5 % oder nach 5 Minuten.
+
+Umsetzung:
+
+1. **Ursache klären (erster Schritt):** anhand der Protokolle feststellen, welche der beiden Stellen 1006 als SOC eingetragen hat, und genau diese Kennzeichnung korrigieren.
+2. **Eine Quelle für ELMI:** Bei ELMI-Speichern kommt der SOC ausschließlich aus der Registerzuordnung 1004. Weder Datenannahme noch Miniserver-Synchronisation dürfen eine eingetragene SOC-Zuordnung überschreiben; die Ersatzsuche nach einem Speicher ohne Zähler entfällt. Mit Tests für beide Stellen.
+3. **Migration (idempotent):** nur für ELMI-Speicher, leitet die Zuordnung aus der Registertabelle ab (keine feste Sensor-ID) und leert gespeicherten SOC und Zeitstempel, damit die falschen 100 % nicht weitergelten.
+4. **Höchstalter 15 Minuten:** Ein fehlender oder älterer SOC gilt als unbekannt – dann kein Laden und kein Entladen aus der Automatik. Heute erlaubt ein fehlender SOC beides. Tests: fehlender SOC, 6 Minuten alter SOC (gültig), 16 Minuten alter SOC (unbekannt).
+5. Speicher anderer Hersteller behalten die automatische SOC-Erkennung, solange keine Zuordnung eingetragen ist.
+6. Handtests mit Entladen bleiben bis zur Prüfung dieser Korrektur ausgesetzt.
 
 ## 3. Teil C – Regel-Historie
 
@@ -50,7 +62,7 @@ Im Reiter **Energiemanagement** entsteht **„Regelverlauf“** mit Datumsfilter
 
 ## 4. Technische Details
 
-- Migration (idempotent): SOC-Zuordnung korrigieren; Historientabelle mit Indizes, Rechten und Tenant-RLS; Schreiben nur serverseitig.
+- Migration (idempotent): SOC-Zuordnung wie in Teil B; Historientabelle mit Indizes, Rechten und Tenant-RLS; Schreiben nur serverseitig.
 - Ein gemeinsamer Resolver liefert Referenzwert, Quelle und Messzeitpunkt für Regelung und Historie; die bisherige Funktion bleibt ein Wrapper.
 - Lesen und CSV über eine autorisierte Funktion mit Tenant aus der Sitzung; `safeCell` gegen Formel-Einschleusung.
 - Tägliche Löschung älter als 90 Tage als reine SQL-Aufgabe; keine häufiger laufenden Zeitpläne.
@@ -58,7 +70,7 @@ Im Reiter **Energiemanagement** entsteht **„Regelverlauf“** mit Datumsfilter
 
 ## 5. Tests und Prüfung
 
-- SOC: fehlender SOC, alter SOC, voller Akku, Mindest-Ladestand; Migration ändert nur Speicher mit Zuordnung 1006.
+- SOC: Tests aus Teil B, dazu voller Akku und Mindest-Ladestand; nach zwei Synchronisationsläufen zeigt die Zuordnung weiter auf 1004.
 - Historie: Lauf- und Modusprotokolle, nicht störende Schreibfehler, Resolver-Gleichheit, 1078-Zuordnung, Tenant-Trennung, Aufbewahrung, CSV-Schutz.
 - Browserprüfung an deiner ELMI über mindestens einen Regelzyklus: echter SOC (ca. 60 %) wird verwendet, Verlauf füllt sich.
 - Handtests mit Entladen erst nach bestandener SOC-Prüfung.
