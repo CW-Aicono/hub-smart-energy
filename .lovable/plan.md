@@ -1,54 +1,61 @@
-# PV-Überschuss → Ladestation → Speicher: sichtbar und prüfbar machen
+# Modbus-/Loxone-Ladepunkt sauber von OCPP trennen (v1.53.0)
 
-## Was die Prüfung ergeben hat
-- **Energiefluss im ESB-Tenant:** Das Dashboard zeigt nur „Strom → Zentrale ESB 143,82 kWh". Das ist eine Tagessumme ohne PV, Netz, Speicher oder Ladepunkte, daher nicht aussagekräftig. Die Ursache (Zuordnung der Zähler oder Widget-Logik) wird in Schritt 1 geklärt, nicht geraten.
-- **Takt:** Die PV-Überschussregelung läuft auf Staging tatsächlich **alle 5 Minuten**, nicht alle 2 Minuten (meine frühere Angabe war falsch).
-- **Ohne Speicher:** Technisch ist der Speicher schon optional, nötig ist nur ein Bezugszähler. In der Oberfläche ist das aber nicht klar erkennbar.
-- **ELMI:** Ladestation und Speicher sind ein Gerät. Die Regelung behandelt den Speicher getrennt, der Speicheranteil beim Laden wird nicht berücksichtigt.
+## Was ich geprüft habe
 
-## Ist 2 bzw. 5 Minuten üblich?
-- Üblich sind **10–60 Sekunden**. Wolken ändern die PV-Leistung innerhalb von Sekunden. Mit 5 Minuten wird oft Netzstrom bezogen oder PV ungenutzt eingespeist.
-- Vorschlag: Die schnelle Regelung läuft lokal (Gateway oder Loxone, 10–15 s). Die Cloud gibt nur Vorgaben vor und prüft alle 1 Minute. Ein häufigerer Cloud-Takt würde die Kosten erhöhen und hängt von verzögerten Messwerten ab.
+- **Statistik leer:** Für die „ELMi AiO360“ gibt es keinen einzigen Statistik-Eintrag. Die 5-Minuten-Erfassung schreibt nur für Stationen, die sich schon einmal per OCPP gemeldet haben, und bewertet „online“ ausschließlich über die OCPP-Verbindung. Deine Vermutung stimmt.
+- **Warnung „Verbindung getrennt“:** Sie hängt am OCPP-Status der Station (steht bei der ELMI fest auf „offline“), nicht am Heartbeat.
+- **Reiter:** Alle neun Reiter werden immer angezeigt, unabhängig von der Anbindungsart. OCPP-ID und Passwort sind im Bearbeiten-Dialog Pflichtfelder.
+- **Anlegen:** Es gibt zwei getrennte Knöpfe („Modbus-Wallbox“ und „Ladepunkt hinzufügen“).
+- **Zählerstand:** AICONO zeigt aktuell **26 kWh**. Der Wert kommt aus dem Loxone-Zählerbaustein „ELMi AiO 360_Netzleistung“ (Gesamtzähler), weil für Leistung und Zählerstand derselbe Baustein hinterlegt ist. Der Jahreswert desselben Bausteins steht bei 26,093 kWh – die Nachkommastellen gehen also verloren. Ob das die ganze Abweichung erklärt, ist noch nicht bestätigt (siehe Schritt 5).
 
-## Umsetzung in 5 Schritten
+## Umsetzung
 
-### 1. Energieflussmonitor reparieren (ESB)
-- Bei ESB klären, warum nur „Strom" erscheint: Rolle der Zähler (PV, Netz, Speicher, Ladepunkte) und Sichtbarkeit des Widgets.
-- Zähler-Rollen pro Liegenschaft sauber zuordnen. Es kommt ein Hinweis „Zähler fehlen", statt eines leeren oder irreführenden Bildes.
+### 1. Ein Knopf, zwei Masken
+- „Ladepunkt hinzufügen“ fragt als Erstes die **Verbindungsart**: **OCPP** oder **Modbus**.
+- OCPP → bisherige Maske (Vorlage zuerst, OCPP-ID, Passwort usw.), unverändert.
+- Modbus → bisherige Modbus-Maske (Vorlage, AC/DC, Anzahl Ladepunkte, Anbindung über Loxone Miniserver oder AICONO Gateway).
+- Der separate Knopf „Modbus-Wallbox“ entfällt. „Duplizieren“ bleibt wie bisher.
 
-### 2. Einstellungen PV-Überschussladen klarer machen
-- Zwei Modi deutlich wählbar: **„Nur Zähler"** (ohne Speicher) und **„Mit Speicher"** (Priorität Fahrzeug oder Speicher).
-- **ELMI-Modus:** Ist Ladestation = Speichergerät, wird der Speicher beim Laden automatisch als Quelle mitgerechnet. So wird ein Entladen des Speichers nicht als PV-Überschuss gewertet.
-- Prüfanzeige direkt in den Einstellungen: Bezugszähler liefert Daten (Alter des letzten Werts), Vorzeichen der Einspeisung plausibel, Ladepunkte im PV-Modus, Speicher erreichbar.
+### 2. Detailseite je nach Verbindungsart
+Bei einem Modbus-/Loxone-Ladepunkt werden ausgeblendet:
+- Reiter **OCPP-Log, Wartung, Eichrecht, Zugangssteuerung**
+- im Reiter **Details → Bearbeiten**: OCPP-ID, OCPP-Passwort und die übrigen OCPP-Einstellungen (auch in der Leseansicht)
+- OCPP-Fernbefehle (Neustart, Fernstart, Entriegeln …) und der OCPP-QR-Code, da sie ohne OCPP nichts bewirken
 
-### 3. Interaktive Live-Energiefluss-Grafik (neue Ansicht)
-- Knoten: PV, Netz, Gebäude, Speicher (mit Ladestand), je Ladepunkt.
-- Bewegte Linien. Die Richtung zeigt den Fluss, die Dicke die Leistung, die Farbe die Quelle (PV grün).
-- Klick auf einen Knoten: aktuelle Werte, Zeitpunkt der letzten Messung, verknüpfter Zähler.
-- Aktualisierung etwa alle 15 s. Veraltete Werte werden ausgegraut markiert.
+Bei OCPP-Ladepunkten bleibt alles exakt wie heute. Die interne OCPP-Kennung des Modbus-Ladepunkts bleibt unsichtbar gespeichert, damit bestehende Verknüpfungen (Zähler, Abrechnungstabellen) nicht brechen.
 
-### 4. Regelentscheidung nachvollziehen (statt Simulationstaste)
-- Es wird nichts simuliert. Jede echte Regelentscheidung wird gespeichert und angezeigt: gemessener Überschuss, Sicherheitspuffer, Anteil Speicher, Zuteilung je Ladepunkt, Ergebnis (laden oder pausieren) und Grund.
-- Eine animierte Schritt-Grafik zeigt die Entscheidung: Überschuss → minus Puffer → Speicher → Ladepunkte. Die letzten Entscheidungen lassen sich durchblättern.
+### 3. Statistik aus dem Heartbeat
+- Der regelmäßige Miniserver-Abruf (ca. alle 2 Minuten) bewertet für jeden Loxone-Ladepunkt „online/offline“ mit **derselben Regel wie die Anzeige** (Heartbeat-Rückmeldung; ohne Rückmeldung: aktueller Miniserver-Stand) und speichert Ergebnis und Zeitpunkt am Ladepunkt.
+- Die 5-Minuten-Statistik nimmt Loxone-Ladepunkte auf und nutzt diesen Wert; ist er älter als 10 Minuten, zählt der Abschnitt als offline.
+- Stabilität (30 Tage) und Tagesverlauf füllen sich ab dem Deploy. Rückwirkend gibt es keine Werte.
 
-### 5. Analyse-Diagramm
-- Zeitverlauf übereinander: PV-Erzeugung, Netzbezug/Einspeisung, Ladeleistung, Speicher laden/entladen und Ladestand.
-- Kennzahlen: PV-Anteil am Laden, Netzbezug während PV-Laden, verschenkter Überschuss.
-- Regelentscheidungen erscheinen als Markierungen im Diagramm.
+### 4. Warnungen passend zur Verbindungsart
+- Modbus/Loxone: statt „per OCPP getrennt“ erscheint nur dann eine Warnung, wenn die Station laut Heartbeat offline ist – Text: „Keine Heartbeat-Rückmeldung von der Ladestation“ bzw. „Miniserver-Stand veraltet“, mit Zeitpunkt.
+- Die automatische Störungsaufgabe bei „offline“ richtet sich bei diesen Ladepunkten ebenfalls nach dem Heartbeat.
+- OCPP-Ladepunkte: unverändert.
 
-## Reihenfolge und Versionen
-1. Schritt 1 + 2 (Fehler beheben, Grundlage) – v1.39.0
-2. Schritt 3 (Live-Grafik) – v1.40.0
-3. Schritt 4 + 5 (Entscheidung + Analyse) – v1.41.0
-4. Jeweils Handbuch in 4 Sprachen, Versionshinweise, Roadmap, Tests der Regelrechnung, angemeldete Prüfung bei ESB.
+### 5. Zählerstand
+- Zuerst prüfen, welche Werte der Miniserver für den Baustein liefert (Gesamt, Bezug, Lieferung) und warum nur „26“ ohne Nachkommastellen gespeichert wird.
+- Danach korrigieren: voller Wert mit Nachkommastellen; bei Zweirichtungszählern Bezug und Einspeisung getrennt statt eines gemischten Werts.
+- Dafür brauche ich von dir den Wert, den Loxone gerade anzeigt, und an welchem Baustein du ihn abliest – dann kann ich das Ergebnis direkt gegenprüfen.
 
-## Offene Fragen an euch
-- Takt (entschieden): Die Cloud-Regelung läuft künftig alle 3 Minuten statt alle 5 Minuten. Das sind 480 statt 288 Läufe pro Tag, rund 14.400 statt 8.640 im Monat.
-- ELMI (entschieden): Der Speicher darf beim Laden immer entladen werden, da er vorrangig für die Ladestation da ist. Es gibt keinen Mindest-Ladestand.
+### 6. ELMI-Registertabelle bereinigen
+- Entfernt: **1002, 1048, 1050, 1054, 1056, 1064, 1080, 1082** (Lesen) und **1202** (Schreiben).
+- Bereits gespeicherte Zuordnungen zu diesen Registern werden nicht gelöscht, nur nicht mehr angezeigt. Regelung, Heartbeat und Ladestatus nutzen keines dieser Register.
+
+### 7. Begleitend
+- Handbuch und Versionshinweise in allen vier Sprachen, Version 1.53.0, Changelog, Roadmap-Karte.
+- Tests: Statistik-Regel für Loxone-Ladepunkte, Sichtbarkeit der Reiter je Verbindungsart, Registerliste.
+- Prüfung in der Vorschau: ELMI-Detailseite (Reiter, Warnung, Statistik-Eintrag nach dem nächsten Lauf) und ein OCPP-Ladepunkt als Gegenprobe.
 
 ## Technische Details
-- Scheduler `solar-charging-scheduler`: Cron `1-59/5`. Der Speicherabzug wirkt nur bei `storage_first`. ELMI-Kopplung über `energy_storages` ↔ Ladepunkt ergänzen. Neue Spalten werden über eine Migration hinzugefügt (z. B. `storage_mode`, `min_soc_for_ev`).
-- Entscheidungsprotokoll: bestehendes `logExecution` um Detailfelder erweitern (jsonb `decision`). Aufräumen nach 30 Tagen.
-- Live-Grafik: SVG + CSS-Animation, Daten aus `meter_power_readings_5min` / den neuesten Rohwerten. Mandantenfilter `tenant_id`, Zahlen im deutschen Format.
-- Energieflussmonitor: Rollenauflösung in `EnergyFlowMonitor.tsx` prüfen und korrigieren. Bestehende Widgets anderer Tenants bleiben unverändert.
-- Live (Hetzner) erst nach dem nächsten Deploy. Migrationen idempotent, in die Release-Prüfung aufnehmen.
+
+- Migration 0101 (wiederholbar): `charge_points.loxone_online boolean`, `loxone_online_checked_at timestamptz`; `snapshot_charge_point_uptime()` erweitert um `data_source = 'loxone'` (online = `loxone_online` und `loxone_online_checked_at` jünger als 10 min); OCPP-Zweig unverändert. `live-release-check.sql` prüft Spalten und Funktion. OCPP-Felder bleiben unberührt.
+- Online-Regel: `resolveLoxoneChargePointLive`/`heartbeatAckOnline` bleiben die einzige Quelle; der serverseitige Aufruf erfolgt im `loxone-api`-Sensorabruf über eine nach `_shared/` verlegte, vom Frontend re-exportierte Fassung. Keine zusätzlichen Cron-Jobs, keine zusätzlichen Miniserver-Aufrufe.
+- UI: `ChargePointDetail.tsx` (Reiter, Formular, Warnungen, Störungsaufgabe über `data_source`), `ChargingPoints.tsx` (ein Dialog mit Verbindungsart, `ModbusWallboxWizard` als eingebettete Maske statt eigenem Knopf; Gateway-Assistent `RemoteDeviceWizard` behält seinen Einstieg).
+- Zählerstand: `loxone-api` (Auswahl `total`/`totalConsumption`/`totalDelivery`) und `sensorEnergyKwh` in `src/lib/loxoneChargePoint.ts`; Anzeige in `LoxoneLiveSourceCard`.
+- Register: `src/lib/elmiRegisters.ts`, `ElmiStorageControlCard.tsx` (Zeile 1202), Übersetzungsschlüssel, `elmiRegisters.test.ts`. `wallbox_modbus_templates.read_map` bleibt unverändert.
+- Live: Migration 0101 muss vor dem Frontend laufen.
+
+## Optionale Ideen
+- Reiter „Ladevorgänge“ bei Modbus-Ladepunkten ausblenden, solange Ladevorgänge nur über OCPP erfasst werden.
