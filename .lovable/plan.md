@@ -153,15 +153,15 @@ Die Auswertung erfolgt in deutscher Ortszeit. Bei **22:00–08:00 Uhr** ist 22:0
 
 ## 8. Empfohlene Prüfreihenfolge
 
-1. **Grunddaten:** Referenzzähler, 1074, 1076, SOC/SOH, Heartbeat und letzten Sollwert notieren.
-2. **Automatik:** Auf „Manuell“ und danach wieder auf „Automatik“ schalten. Erwartung: zuerst 0 kW, dann sofort ein neu berechneter Sollwert.
-3. **Skalierung:** „Letzter Sollwert × 10.000“ mit dem Wert in Register 1078 nach der nächsten Loxone-Aktualisierung vergleichen. Beispiel: −26,8 kW entsprechen −268.000.
-4. **Entladen:** Bei mehr als 7 kW Bezug ohne Speicher und ausreichendem SOC prüfen, ob der Sollwert negativ ist und der Netzbezug im folgenden Messwert sinkt.
-5. **Laden:** Bei mehr als 7 kW Einspeisung ohne Speicher und SOC unter 100 % prüfen, ob der Sollwert positiv ist und die Einspeisung sinkt. Wegen des aktuellen SOC-Befunds ist dieser Test derzeit eingeschränkt.
+1. **Grunddaten:** Referenzzähler samt Quelle und Alter, 1074, 1076, SOC/SOH samt `soc_updated_at`, Heartbeat und letzten Sollwert notieren.
+2. **Automatik nachweisen:** Nach der Umstellung auf „Manuell“ und zurück auf „Automatik“ müssen zwei aufeinanderfolgende Historieneinträge zuerst den manuellen Neutralwert und danach den Sofortlauf mit Berechnung, Sendewert und Status zeigen. Diesen Test bis zur SOC-Korrektur nicht mit Entladen durchführen.
+3. **Skalierung nachweisen:** Im Historieneintrag „Sollwert × 10.000 = gesendeter Rohwert“ prüfen und die später ergänzte Rückmeldung 1078 samt Übereinstimmung kontrollieren. Beispiel: −26,8 kW → −268.000.
+4. **Entladen:** Bis zur SOC-Korrektur nicht gezielt auslösen. Später bei mehr als 7 kW Bezug ohne Speicher prüfen, ob der Sollwert negativ ist und der Netzbezug im folgenden Messwert sinkt.
+5. **Laden:** Wegen des internen SOC von 100 % derzeit nicht als Funktionsnachweis werten. Nach Korrektur bei mehr als 7 kW Einspeisung und SOC unter 100 % positiven Sollwert und sinkende Einspeisung erwarten.
 6. **Leistungsgrenzen:** Prüfen, ob der Sollwert betragsmäßig nie über den frischen Werten aus 1074 beziehungsweise 1076 liegt.
 7. **Ruhezone:** Unter 7 kW Abweichung ohne Speicher sollte 0 kW gesendet werden.
-8. **Zeitfenster:** Nur im Wartungsbetrieb ein kurzes Testfenster setzen; außerhalb müssen 0 kW und der entsprechende Status erscheinen. Danach 24/7 wiederherstellen.
-9. **Heartbeat:** Ausschalten und 0 kW beziehungsweise „Pausiert (Heartbeat aus)“ prüfen; nach etwa 30 s lokale ELMI-Strategie beobachten. Anschließend einschalten und wechselnde Werte in 1052 prüfen.
+8. **Zeitfenster:** Nur im Wartungsbetrieb testen; außerhalb müssen 0 kW und der entsprechende Status erscheinen. Danach 24/7 wiederherstellen.
+9. **Heartbeat:** Beim Ausschalten 0 kW beziehungsweise „Pausiert (Heartbeat aus)“ prüfen. Zusätzlich 1052 genau über den Übergang zwischen zwei 3-Minuten-Läufen beobachten; die Pause zwischen letztem und erstem Zählerwert muss unter 30 s bleiben.
 10. **Datenausfall/Sendefehler:** Nur in einer Testumgebung oder kontrollierten Wartungssituation auslösen; keinen produktiven Referenzzähler gefährden.
 
 ## 9. Protokoll für jeden Test
@@ -171,14 +171,49 @@ Je Regellauf notieren:
 - Datum und deutsche Uhrzeit,
 - Referenzzähler in kW,
 - letzter Sollwert vor dem Lauf in kW,
-- SOC aus 1004 und intern angezeigter Ladestand,
+- SOC aus 1004, intern verwendeter Ladestand und Alter des SOC-Werts,
 - Werte aus 1074 und 1076,
 - berechneter und tatsächlich angezeigter neuer Sollwert,
 - Rückmeldung 1078 nach der Loxone-Aktualisierung,
 - Status und gegebenenfalls Fehlertext,
 - Referenzzähler nach dem Eingriff.
 
-**Wichtig für die Auswertung:** Die Nullregelung schreibt derzeit keine eigene Historie in das PV-Überschussprotokoll. Der sichtbare Nachweis erfolgt über die Speicher-Karte sowie die Loxone-/ELMI-Register; für wiederholbare Langzeitprüfungen fehlt somit eine spezifische Nullregelungs-Historie.
+**Wichtig für die Auswertung:** Die Nullregelung schreibt derzeit keine eigene Historie in das PV-Überschussprotokoll. Genau diese Lücke wird mit der folgenden Umsetzung geschlossen.
+
+## 10. Umsetzung: Nullregelungs-Historie
+
+### Protokollierung je Regellauf
+
+Eine neue, tenant-isolierte Historie speichert auch Neutral-, Pausen- und Fehlerläufe:
+
+- Zeitpunkt, Speicher und Status,
+- Referenzwert, Datenquelle, Messzeitpunkt und Alter,
+- vorheriger und berechneter Sollwert in kW,
+- tatsächlich gesendeter Rohwert für Register 1200,
+- tatsächliche Wechselrichterleistung aus 1024 als Diagnosewert, ohne sie vorerst in die Regelung einzuspeisen,
+- Lade-/Entladegrenzen aus 1074/1076,
+- verwendeter SOC und `soc_updated_at`,
+- Heartbeat-Schalter, 1052-Rückmeldung und deren Messzeitpunkt,
+- Sendefehler.
+
+Bei einem späteren Loxone-Snapshot wird die Rückmeldung **1078** dem passenden offenen Historieneintrag ergänzt. Die Anzeige unterscheidet „bestätigt“, „abweichend“ und „noch keine Rückmeldung“; ein alter oder nicht eindeutig zuordenbarer Wert wird nicht als Bestätigung dargestellt.
+
+### Anzeige und Export
+
+Im Reiter **Energiemanagement** entsteht unter der Speicher-Karte der Bereich **„Nullregelung-Verlauf“** mit den letzten 50 Läufen, Detailansicht je Lauf und CSV-Export. Alle Zahlen und Zeitpunkte folgen dem deutschen Format beziehungsweise Europe/Berlin. Damit lassen sich insbesondere Automatik-Umschaltung und Sollwertskalierung ohne manuelle Parallelnotizen prüfen.
+
+### Datenschutz und Betrieb
+
+- Mandanten lesen nur eigene Historien über strikte Tenant-RLS; Schreibzugriffe bleiben ausschließlich serverseitig.
+- Idempotente Migration inklusive Tabellenrechten, Indizes und täglicher Löschung von Einträgen älter als 90 Tage.
+- Keine Änderung der bestehenden Regel-, PV-Überschuss- oder Handwertlogik in diesem Auftrag.
+
+### Absicherung und Dokumentation
+
+- Tests für Berechnungsprotokoll, Sendefehler, 1078-Zuordnung, Tenant-Trennung, Aufbewahrung und CSV-Werte.
+- Angemeldete Browserprüfung an der ELMI über mindestens einen 3-Minuten-Übergang; keine gezielte Entladung oder produktive Störung.
+- Benutzerhandbuch und Versionshistorie in vier Sprachen, CHANGELOG, RELEASE_NOTES, nächste MINOR-Version sowie Roadmap-Datei und Roadmap-Board.
+- Der separate Live-/Hetzner-Deploy bleibt ein eigener, noch ausstehender Schritt.
 
 ## Technische Grundlage
 
