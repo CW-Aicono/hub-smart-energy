@@ -1,6 +1,6 @@
 # ELMI AiO 360 – Nullregelung, Laden außerhalb des Zeitfensters und Verlauf
 
-Der Plan umfasst drei Teile: (A) Laden des Akkus außerhalb des Nullregelungs-Zeitfensters mit Sicherungsschutz, (B) die dafür zwingende SOC-Korrektur, (C) eine nachvollziehbare Regel-Historie. Das Verhalten **innerhalb** des Nullregelungs-Zeitfensters bleibt unverändert.
+Der Plan umfasst drei Teile: (A) Laden des Akkus außerhalb des Nullregelungs-Zeitfensters mit Sicherungsschutz, (B) die dafür zwingende SOC-Korrektur, (C) eine nachvollziehbare Regel-Historie. Innerhalb des Nullregelungs-Zeitfensters ändert sich nur eines: Eine laufende Fahrzeugladung hat Vorrang.
 
 ## 1. Ist-Stand (geprüft am 09.12.2026)
 
@@ -34,20 +34,21 @@ Pro Standort (nichts fest vorgegeben):
 Pro Speicher:
 
 - **PV-Überschussladen des Akkus** ein/aus,
-- **Ladeleistung außerhalb des Zeitfensters** in kW (für Netzladen),
+- **Netzladen außerhalb des Zeitfensters:** wahlweise feste Ladeleistung in kW oder „maximal verfügbare Leistung des Hausanschlusses“,
 - Messstelle Hausanschluss = der bereits gewählte Referenzzähler.
 
 ### Betriebsarten außerhalb des Zeitfensters
 
 | Situation | Sollwert an 1200 |
 |---|---|
-| PV-Überschuss aktiviert und Einspeisung vorhanden | nur Überschuss: Einspeisung minus Puffer |
-| PV-Überschuss deaktiviert | eingestellte Ladeleistung aus dem Netz |
+| PV-Überschuss aktiviert, Einspeisung vorhanden | nur Überschuss: Einspeisung minus Puffer |
+| PV-Überschuss aktiviert, keine Einspeisung | 0 kW – kein Strom aus dem Netz |
+| PV-Überschuss deaktiviert | Netzladen mit fester Ladeleistung oder maximal verfügbarer Leistung, je nach Auswahl |
 | Fahrzeug angeschlossen und lädt | maximal verfügbare Netzleistung zur Station; Akku unterstützt, wird nicht geladen |
 | Akku voll (echter SOC) | 0 kW |
 | Kein frischer Wert der Messstelle oder der Grenze 1074 | 0 kW |
 
-Offen und per Rückfrage geklärt: Verhalten bei aktiviertem PV-Überschuss ohne Einspeisung sowie der Fahrzeugvorrang innerhalb des Nullregelungs-Zeitfensters.
+**Fahrzeug hat immer Vorrang:** Sobald ein Auto lädt, gilt die Fahrzeugregel auch innerhalb des Nullregelungs-Zeitfensters; die Nullregelung pausiert so lange und setzt danach wieder ein.
 
 ### Verfügbare Leistung und Sicherungsschutz
 
@@ -56,7 +57,7 @@ Jeder Ladesollwert wird auf das Minimum folgender Werte begrenzt:
 1. **Hausanschluss:** Sicherungsleistung minus aktueller Bezug an der Messstelle ohne Speicheranteil minus Sicherheitsabstand,
 2. **Stations-Vorsicherung:** Sicherungsleistung minus Sicherheitsabstand,
 3. **Register 1074** (verfügbare Ladeleistung der ELMI),
-4. im Netzlade-Modus zusätzlich die eingestellte Ladeleistung.
+4. im Netzlade-Modus mit fester Vorgabe zusätzlich die eingestellte Ladeleistung.
 
 \[
 P_\text{max}=\min\big(P_\text{Haus}-P_\text{Bezug ohne Speicher}-P_\text{Abstand};\;P_\text{Station}-P_\text{Abstand};\;P_{1074}\big)
@@ -111,7 +112,7 @@ Im Reiter **Energiemanagement** entsteht **„Regelverlauf“** mit Datumsfilter
 ## 6. Tests und Prüfung
 
 - Rechentests: beide Sicherungen einzeln begrenzend, steigender Hausverbrauch, fehlende Sicherungsangabe, fehlender Messwert, PV-Überschuss mit und ohne Einspeisung, Netzladen, Fahrzeugladung, voller Akku, alter SOC.
-- Unverändertes Verhalten innerhalb des Zeitfensters als eigener Test.
+- Unverändertes Verhalten innerhalb des Zeitfensters ohne Fahrzeug sowie Fahrzeugvorrang im Zeitfenster als eigene Tests.
 - Historie: Lauf- und Modusprotokolle, nicht störende Schreibfehler, 1078-Zuordnung, Tenant-Trennung, Aufbewahrung, CSV-Schutz.
 - Browserprüfung an deiner ELMI über mindestens einen Regelzyklus; Netzladen zuerst mit kleiner Ladeleistung.
 - Vor-Ort-Prüfung durch dich: Fahrzeug anstecken, Erkennung und Leistungsnachführung im Regelverlauf kontrollieren.
