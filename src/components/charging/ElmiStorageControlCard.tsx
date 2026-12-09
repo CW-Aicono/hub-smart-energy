@@ -417,14 +417,6 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
                   <TableCell className="text-right font-medium">{storage.last_setpoint_at ? `${num(storage.last_setpoint_kw)} kW (→ ${num(Number(storage.last_setpoint_kw ?? 0) * Number(storage.setpoint_send_factor ?? 1), 3)})` : "–"}</TableCell>
                 </TableRow>
                 <TableRow>
-                  <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.set_reactive_power}</TableCell>
-                  <TableCell>{t("elmiCtl.reg.set_reactive_power")}</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">S32 · ×0,1 · VAR</TableCell>
-                  <TableCell>{t("elmiCtl.write")}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{t("elmiCtl.notUsed")}</TableCell>
-                  <TableCell className="text-right font-medium">–</TableCell>
-                </TableRow>
-                <TableRow>
                   <TableCell className="font-mono">{ELMI_WRITE_REGISTERS.heartbeat}</TableCell>
                   <TableCell>{t("elmiCtl.reg.heartbeat")}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">U32</TableCell>

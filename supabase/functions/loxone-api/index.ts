@@ -1,4 +1,5 @@
 import { isInternalCaller } from "../_shared/internalAuth.ts";
+import { saveLoxoneChargePointOnline } from "../_shared/loxoneChargePointOnline.ts";
 import { isWriteOnlyControlType, shouldSkipStateRead } from "../_shared/loxoneReadGuard.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { isWorkerPrimary } from "../_shared/workerStatus.ts";
@@ -38,6 +39,9 @@ interface StateValueResult {
   totalYear?: number | null;
   totalMonthLast?: number | null;
   totalDayLast?: number | null;
+  /** Zählerstände je Richtung (Loxone MrC / MrD) in kWh. */
+  totalConsumption?: number | null;
+  totalDelivery?: number | null;
 }
 
 // ── Control-type-specific state mapping table ──
@@ -337,6 +341,13 @@ async function updateSyncStatus(
   console.log(`Updated sync_status to: ${status}`);
 }
 
+/** Zählerstand als Zahl; fehlt der Ausgang am Baustein, null. */
+function meterTotal(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : parseFloat(String(value));
+  return Number.isFinite(n) ? n : null;
+}
+
 // ── Snapshot Cache Helpers (Cache-First Architecture) ──
 async function writeSensorSnapshot(
   supabase: any,
@@ -367,6 +378,12 @@ async function writeSensorSnapshot(
       .from("gateway_sensor_snapshots")
       .upsert(row, { onConflict: "location_integration_id" });
     if (error) console.warn("[snapshot] upsert failed:", error.message);
+    // Online-Bewertung der über diesen Miniserver angebundenen Ladestationen (für die Statistik).
+    try {
+      await saveLoxoneChargePointOnline(supabase, locationIntegrationId, payload.sensors ?? [], row.fetched_at as string);
+    } catch (e) {
+      console.warn("[snapshot] charge point online state failed:", e instanceof Error ? e.message : e);
+    }
     // Sensor-Verlauf: Rohwerte in sensor_readings_raw persistieren
     const { persistSensorHistory } = await import("../_shared/sensorHistory.ts");
     await persistSensorHistory(supabase, {
@@ -1391,6 +1408,8 @@ serve(async (req) => {
             totalYear: totalYear !== null && !isNaN(totalYear) ? totalYear : null,
             totalMonthLast: totalMonthLast !== null && !isNaN(totalMonthLast) ? totalMonthLast : null,
             totalDayLast: totalDayLast !== null && !isNaN(totalDayLast) ? totalDayLast : null,
+            totalConsumption: meterTotal(mappedStates["totalConsumption"]),
+            totalDelivery: meterTotal(mappedStates["totalDelivery"]),
           };
         }
       }
@@ -1485,6 +1504,9 @@ serve(async (req) => {
           totalWeek: stateData?.totalWeek ?? null,
           totalMonth: stateData?.totalMonth ?? null,
           totalYear: stateData?.totalYear ?? null,
+          // Beide Zählerstände eines Zweirichtungszählers (MrC Bezug, MrD Lieferung), unformatiert in kWh.
+          totalConsumption: stateData?.totalConsumption ?? null,
+          totalDelivery: stateData?.totalDelivery ?? null,
         });
       }
 

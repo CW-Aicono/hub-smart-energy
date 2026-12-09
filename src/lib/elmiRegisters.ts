@@ -3,8 +3,8 @@
  * Nur Anzeige/Zuordnung im Energiemanagement: der Miniserver liest die Register,
  * AICONO ordnet je Register einen Miniserver-Wert zu (energy_storages.register_bindings[key]).
  * Die Schlüssel der bisherigen zehn Register bleiben unverändert.
- * Nicht enthalten: „Battery Cumulative Charged/Discharged Energy“ – die Anleitung nennt
- * dafür keine eindeutige Adresse (dort erneut 1080).
+ * Bewusst nicht geführt (auf Wunsch entfernt, Zuordnungen gelöscht): 1002, 1048, 1050, 1054,
+ * 1056, 1064, 1080, 1082 sowie das Schreibregister 1202 (Blindleistung).
  */
 export type ElmiRegisterGroup = "battery" | "inverter" | "status" | "grid" | "cpA" | "cpB";
 
@@ -32,7 +32,6 @@ const chargePoint = (base: number, p: "a" | "b", group: ElmiRegisterGroup): Elmi
 
 export const ELMI_READ_REGISTERS: ElmiRegister[] = [
   { address: 1000, key: "stack_voltage_v", type: "U32", scale: 0.1, unit: "V", group: "battery" },
-  { address: 1002, key: "stack_current_a", type: "U32", scale: 0.01, unit: "A", group: "battery" },
   { address: 1004, key: "soc_pct", type: "U32", scale: 1, unit: "%", group: "battery" },
   { address: 1006, key: "soh_pct", type: "U32", scale: 1, unit: "%", group: "battery" },
   { address: 1008, key: "cell_voltage_min_v", type: "U32", scale: 0.1, unit: "V", group: "battery" },
@@ -55,25 +54,24 @@ export const ELMI_READ_REGISTERS: ElmiRegister[] = [
   { address: 1042, key: "frequency_hz", type: "U32", scale: 0.001, unit: "Hz", group: "inverter" },
   { address: 1044, key: "inverter_state", type: "U32", scale: 1, unit: "", group: "status", values: "0 Standby · 1 Rectify · 2 Inverter · 3 Fault · 4 Offline" },
   { address: 1046, key: "battery_state", type: "U32", scale: 1, unit: "", group: "status", values: "0 Init · 1 Standby · 2 Charge · 3 Discharge · 4 Fault" },
-  { address: 1048, key: "inverter_error", type: "U32", scale: 1, unit: "", group: "status" },
-  { address: 1050, key: "battery_error", type: "U32", scale: 1, unit: "", group: "status" },
   { address: 1052, key: "heartbeat_ack", type: "U32", scale: 1, unit: "", group: "status" },
-  { address: 1054, key: "stop_charging", type: "U32", scale: 1, unit: "", group: "status", values: "0 / 1" },
-  { address: 1056, key: "stop_discharging", type: "U32", scale: 1, unit: "", group: "status", values: "0 / 1" },
-  { address: 1064, key: "nominal_power_w", type: "U32", scale: 0.1, unit: "W", group: "status" },
   { address: 1070, key: "grid_import_w", type: "U32", scale: 0.1, unit: "W", group: "grid" },
   { address: 1072, key: "grid_export_w", type: "S32", scale: 0.1, unit: "W", group: "grid" },
   { address: 1074, key: "available_charge_w", type: "U32", scale: 0.1, unit: "W", group: "grid" },
   { address: 1076, key: "available_discharge_w", type: "U32", scale: 0.1, unit: "W", group: "grid" },
   { address: 1078, key: "setpoint_ack_w", type: "S32", scale: 0.1, unit: "W", group: "grid" },
-  { address: 1080, key: "energy_import_wh", type: "U32", scale: 1, unit: "Wh", group: "grid" },
-  { address: 1082, key: "energy_export_wh", type: "U32", scale: 1, unit: "Wh", group: "grid" },
   ...chargePoint(1300, "a", "cpA"),
   ...chargePoint(1350, "b", "cpB"),
 ];
 
-/** Schreibregister laut Anleitung. 1202 (Blindleistung) wird von AICONO nicht beschrieben. */
-export const ELMI_WRITE_REGISTERS = { set_power: 1200, set_reactive_power: 1202, heartbeat: 1204 } as const;
+/** Schreibregister, die AICONO beschreibt. */
+export const ELMI_WRITE_REGISTERS = { set_power: 1200, heartbeat: 1204 } as const;
+
+/** Schlüssel entfernter Register: ihre Zuordnungen werden nicht mehr gespeichert. */
+export const ELMI_REMOVED_REGISTER_KEYS = [
+  "stack_current_a", "inverter_error", "battery_error", "stop_charging", "stop_discharging",
+  "nominal_power_w", "energy_import_wh", "energy_export_wh",
+] as const;
 
 /** „U32 · ×0,1 · W“ für die Einrichtung des Modbus-Bausteins im Miniserver. */
 export function elmiRegisterFormat(r: Pick<ElmiRegister, "type" | "scale" | "unit">): string {

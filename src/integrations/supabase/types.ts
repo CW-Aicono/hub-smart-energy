@@ -1784,6 +1784,8 @@ export type Database = {
           longitude: number | null
           loxone_bindings: NonNullable<Json>
           loxone_integration_id: string | null
+          loxone_online: boolean | null
+          loxone_online_checked_at: string | null
           max_power_kw: number
           meter_format: string
           meter_public_key: string | null
@@ -1839,6 +1841,8 @@ export type Database = {
           longitude?: number | null
           loxone_bindings?: NonNullable<Json>
           loxone_integration_id?: string | null
+          loxone_online?: boolean | null
+          loxone_online_checked_at?: string | null
           max_power_kw?: number
           meter_format?: string
           meter_public_key?: string | null
@@ -1893,6 +1897,8 @@ export type Database = {
           longitude?: number | null
           loxone_bindings?: NonNullable<Json>
           loxone_integration_id?: string | null
+          loxone_online?: boolean | null
+          loxone_online_checked_at?: string | null
           max_power_kw?: number
           meter_format?: string
           meter_public_key?: string | null

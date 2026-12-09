@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ELMI_READ_REGISTERS, elmiRegisterFormat } from "../elmiRegisters";
+import { ELMI_READ_REGISTERS, ELMI_REMOVED_REGISTER_KEYS, ELMI_WRITE_REGISTERS, elmiRegisterFormat } from "../elmiRegisters";
 
 const at = (address: number) => ELMI_READ_REGISTERS.find((r) => r.address === address);
 
@@ -21,6 +21,12 @@ describe("ELMI-Registerliste (Protokoll v1.4)", () => {
     expect(at(1308)?.key).toBe("cp_a_status");
     expect(at(1358)?.key).toBe("cp_b_status");
     expect(at(1306)).toMatchObject({ type: "S32", scale: 0.1, unit: "W" });
+  });
+  it("führt die entfernten Register nicht mehr", () => {
+    for (const address of [1002, 1048, 1050, 1054, 1056, 1064, 1080, 1082]) expect(at(address)).toBeUndefined();
+    expect(Object.values(ELMI_WRITE_REGISTERS)).toEqual([1200, 1204]);
+    const keys = ELMI_READ_REGISTERS.map((r) => r.key);
+    for (const key of ELMI_REMOVED_REGISTER_KEYS) expect(keys).not.toContain(key);
   });
   it("zeigt Typ, Skalierung und Einheit", () => {
     expect(elmiRegisterFormat(at(1070)!)).toBe("U32 · ×0,1 · W");

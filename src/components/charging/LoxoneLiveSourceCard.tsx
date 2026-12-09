@@ -41,6 +41,9 @@ export function LoxoneLiveValues({ live }: { live: LoxoneChargePointLive | undef
       <div>
         <p className="text-sm text-muted-foreground">{t("lxCp.energy")}</p>
         <p className="text-2xl font-bold">{num(live?.energyKwh ?? null, 1)} kWh</p>
+        {live?.deliveryKwh != null && (
+          <p className="text-xs text-muted-foreground">{t("lxCp.energyDelivery")}: {num(live.deliveryKwh, 1)} kWh</p>
+        )}
       </div>
       <div>
         <p className="text-sm text-muted-foreground">{t("lxCp.updated")}</p>

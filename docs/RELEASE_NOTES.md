@@ -1,5 +1,12 @@
 # Versionshinweise
 
+## v1.53.0 – 09.12.2026
+- „Ladepunkt hinzufügen“ fragt zuerst die Verbindungsart ab: OCPP oder Modbus. Der separate Knopf „Modbus-Wallbox“ entfällt.
+- Modbus-Ladepunkte zeigen keine OCPP-Reiter (OCPP-Log, Wartung, Eichrecht, Zugangssteuerung) und keine OCPP-ID/Passwort mehr. OCPP-Ladepunkte bleiben unverändert.
+- Statistik und Warnungen von Modbus-Ladepunkten richten sich nach dem Heartbeat. Die Statistik beginnt mit dieser Version; rückwirkende Werte gibt es nicht.
+- Zählerstand: Bezug und Lieferung werden getrennt angezeigt.
+- ELMI-Registertabelle: Register 1002, 1048, 1050, 1054, 1056, 1064, 1080, 1082 und 1202 samt Zuordnungen entfernt.
+
 ## v1.52.1 – 09.12.2026
 - ELMI-Speicher: Umschalten auf „Automatik“ repariert. Eine alte Schutzregel setzte die Nullregelung wieder auf „Manuell“ zurück. Die Sperre für Entladung ins öffentliche Netz bleibt unverändert.
 

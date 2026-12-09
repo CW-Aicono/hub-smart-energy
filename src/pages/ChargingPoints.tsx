@@ -94,6 +94,28 @@ const ChargingPoints = () => {
 
 
   const [addOpen, setAddOpen] = useState(false);
+  const [modbusOpen, setModbusOpen] = useState(false);
+  // „Ladepunkt hinzufügen“ fragt zuerst die Verbindungsart ab: OCPP- oder Modbus-Maske.
+  const connectionSelect = (current: "ocpp" | "modbus") => (
+    <div>
+      <Label htmlFor="cp-connection">{t("cpConn.label" as any)} *</Label>
+      <Select
+        value={current}
+        onValueChange={(next) => {
+          if (next === current) return;
+          setAddOpen(next === "ocpp");
+          setModbusOpen(next === "modbus");
+        }}
+      >
+        <SelectTrigger id="cp-connection"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="ocpp">{t("cpConn.ocpp" as any)}</SelectItem>
+          <SelectItem value="modbus">{t("cpConn.modbus" as any)}</SelectItem>
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-muted-foreground mt-1">{t((current === "ocpp" ? "cpConn.ocppHint" : "cpConn.modbusHint") as any)}</p>
+    </div>
+  );
   const [publicLinkOpen, setPublicLinkOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [duplicateSource, setDuplicateSource] = useState<ChargePoint | null>(null);
@@ -689,6 +711,9 @@ const ChargingPoints = () => {
                             <span className="hidden sm:inline">Im Dashboard anzeigen</span>
                           </Button>
                           <ModbusWallboxWizard
+                            open={modbusOpen}
+                            onOpenChange={setModbusOpen}
+                            header={connectionSelect("modbus")}
                             onCreated={() => queryClient.invalidateQueries({ queryKey: ["charge-points"] })}
                           />
                           <Dialog open={addOpen} onOpenChange={(open) => { setAddOpen(open); if (!open) setDuplicateSource(null); }}>
@@ -709,6 +734,7 @@ const ChargingPoints = () => {
                                   </p>
                                 )}
                               </DialogHeader>
+                              {!duplicateSource && connectionSelect("ocpp")}
                               {formFields}
                               <Button onClick={handleAdd} disabled={!form.name}>{t("common.create" as any)}</Button>
                             </DialogContent>

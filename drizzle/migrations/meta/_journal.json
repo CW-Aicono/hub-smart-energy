@@ -708,6 +708,13 @@
       "when": 1796794111399,
       "tag": "0100_storage_zero_grid_mode_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796797094070,
+      "tag": "0101_loxone_charge_point_uptime_and_register_cleanup",
+      "breakpoints": true
     }
   ]
 }

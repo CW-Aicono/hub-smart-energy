@@ -28,6 +28,12 @@ BEGIN
         AND column_name IN ('charging_type','data_source','loxone_integration_id','loxone_bindings')) <> 4 THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Ladepunkt-Spalten fuer Modbus/Loxone fehlen (Migrationen 0096/0097)';
   END IF;
+  IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='charge_points'
+        AND column_name IN ('loxone_online','loxone_online_checked_at')) <> 2
+     OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid=to_regprocedure('public.snapshot_charge_point_uptime()')
+       AND prosrc LIKE '%loxone_online_checked_at%') THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Heartbeat-Statistik fuer Modbus-/Loxone-Ladepunkte fehlt (Migration 0101)';
+  END IF;
   IF public.license_period_end('2026-11-03'::date,'yearly') IS DISTINCT FROM '2026-12-31'::date
      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.license_sales'::regclass AND conname='license_sales_cadence_check' AND convalidated AND pg_get_constraintdef(oid) LIKE '%yearly%')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='license_sales' AND column_name='discount_after') THEN

@@ -1,3 +1,4 @@
+import { shouldSaveOnlineState } from "../../../supabase/functions/_shared/loxoneChargePointOnline";
 import { describe, expect, it } from "vitest";
 import { resolveLoxoneChargePointLive } from "../loxoneChargePoint";
 import { validateLoxoneBindings } from "../../../supabase/functions/wallbox-template-control/configuration";
@@ -126,6 +127,49 @@ describe("Ladestation über Loxone Miniserver", () => {
         const live = run({ setpoint_integration_id: "other", heartbeat_mode: "counter", register_bindings: reg }, [{ id: "h", rawValue: 0 }, { id: "sa", rawValue: 3 }]);
         expect(live).toMatchObject({ status: "available", online: true, heartbeatOk: null });
       });
+    });
+  });
+
+  describe("Zählerstand eines Zweirichtungszählers (Loxone MrC / MrD)", () => {
+    const fetchedAt = new Date(1_000_000).toISOString();
+    const run = (sensor: Record<string, unknown>) => resolveLoxoneChargePointLive({
+      bindings: { power_sensor_id: "m", energy_sensor_id: "m", power_kind: "grid" },
+      sensors: [{ id: "m", rawValue: 0.06, unit: "kW", status: "online", ...sensor }] as any,
+      fetchedAt, now: 1_000_000,
+    });
+    it("zeigt den Bezug als Zählerstand und die Lieferung getrennt", () => {
+      const live = run({ secondaryValue: "26", secondaryUnit: "kWh", totalConsumption: 800.4, totalDelivery: 26.093 });
+      expect(live.energyKwh).toBe(800.4);
+      expect(live.deliveryKwh).toBe(26.093);
+    });
+    it("gibt die Lieferung nicht als Bezug aus, wenn der Bezugswert fehlt", () => {
+      const live = run({ secondaryValue: "26", secondaryUnit: "kWh", totalConsumption: null, totalDelivery: 26.093 });
+      expect(live.energyKwh).toBeNull();
+      expect(live.deliveryKwh).toBe(26.093);
+    });
+    it("liest bei Zählern mit nur einer Richtung den Gesamtwert, auch mit Tausenderpunkt", () => {
+      const live = run({ secondaryValue: "1.234", secondaryUnit: "kWh" });
+      expect(live.energyKwh).toBe(1234);
+      expect(live.deliveryKwh).toBeNull();
+    });
+  });
+
+  describe("Online-Stand für die Statistik", () => {
+    it("nennt den Grund für offline", () => {
+      const base = { bindings: { power_sensor_id: "p" }, sensors: [{ id: "p", rawValue: 1, unit: "kW", status: "online" }] as any };
+      expect(resolveLoxoneChargePointLive({ ...base, fetchedAt: new Date(0).toISOString(), now: 11 * 60_000 }))
+        .toMatchObject({ online: false, offlineReason: "stale" });
+      expect(resolveLoxoneChargePointLive({
+        bindings: { power_sensor_id: "p", heartbeat_ack_sensor_id: "h" },
+        sensors: [...base.sensors, { id: "h", rawValue: 0 }] as any,
+        storage: { heartbeat_mode: "counter" }, fetchedAt: new Date(1_000_000).toISOString(), now: 1_000_000,
+      })).toMatchObject({ online: false, offlineReason: "heartbeat" });
+    });
+    it("speichert nur bei Änderung oder nach vier Minuten", () => {
+      expect(shouldSaveOnlineState(true, true, 0, 60_000)).toBe(false);
+      expect(shouldSaveOnlineState(true, false, 0, 60_000)).toBe(true);
+      expect(shouldSaveOnlineState(true, true, 0, 4 * 60_000)).toBe(true);
+      expect(shouldSaveOnlineState(null, false, NaN, 0)).toBe(true);
     });
   });
 });

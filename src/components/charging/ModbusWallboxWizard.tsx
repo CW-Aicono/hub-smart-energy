@@ -1,3 +1,4 @@
+import type React from "react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useTenant } from "@/hooks/useTenant";
@@ -38,13 +39,21 @@ interface Props {
   presetLocationId?: string;
   /** Custom trigger label (e.g. "Wallbox anlegen"). */
   triggerLabel?: string;
+  /** Von außen gesteuert (z. B. aus „Ladepunkt hinzufügen“): kein eigener Knopf. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Wird oben in der Maske angezeigt, z. B. die Auswahl der Verbindungsart. */
+  header?: React.ReactNode;
 }
 
-export default function ModbusWallboxWizard({ onCreated, presetGatewayId, presetLocationId, triggerLabel }: Props) {
+export default function ModbusWallboxWizard({ onCreated, presetGatewayId, presetLocationId, triggerLabel, open: openProp, onOpenChange, header }: Props) {
   const { toast } = useToast();
   const { t } = useTranslation();
   const { tenant } = useTenant();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? !!openProp : openState;
+  const setOpen = (next: boolean) => { if (controlled) onOpenChange?.(next); else setOpenState(next); };
   const [templates, setTemplates] = useState<Template[]>([]);
   const [gateways, setGateways] = useState<Gateway[]>([]);
   const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
@@ -150,16 +159,19 @@ export default function ModbusWallboxWizard({ onCreated, presetGatewayId, preset
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline">
-          <Cable className="h-4 w-4 mr-2" />{triggerLabel ?? t("modbusW.trigger")}
-        </Button>
-      </DialogTrigger>
+      {!controlled && (
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <Cable className="h-4 w-4 mr-2" />{triggerLabel ?? t("modbusW.trigger")}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("modbusW.title")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {header}
           {!presetGatewayId && (
             <div>
               <Label htmlFor="modbus-connection">{t("modbusW.connection")} *</Label>

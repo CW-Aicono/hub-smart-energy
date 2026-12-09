@@ -1,5 +1,10 @@
 # Roadmap
 
+## Modbus-Ladepunkt von OCPP trennen (09.12., Leon)
+- [x] v1.53.0: Ein Knopf „Ladepunkt hinzufügen“ mit Verbindungsart OCPP/Modbus; Modbus-Ladepunkte ohne OCPP-Reiter und -Felder; Statistik und Warnungen nach Heartbeat; Zählerstand Bezug (MrC) und Lieferung (MrD); Register 1002, 1048, 1050, 1054, 1056, 1064, 1080, 1082, 1202 samt Zuordnungen entfernt. Migration 0101.
+- [ ] Extern: Live-Deploy (Migration 0101 zuerst, dann `loxone-api`).
+- [ ] Offen (Vorschlag): Reiter „Ladevorgänge“ bei Modbus-Ladepunkten ausblenden, solange Ladevorgänge nur über OCPP erfasst werden.
+
 ## ELMI Automatik-Umschaltung (09.12., Leon)
 - [x] v1.52.1: Veraltete Speicher-Schutzregel repariert (Migration 0100), gespeicherte Betriebsart geprüft; SQL- und Regler-Tests, angemeldete Ansicht und isolierter inaktiver Testspeicher verifiziert. Echte Station nicht umgeschaltet.
 
