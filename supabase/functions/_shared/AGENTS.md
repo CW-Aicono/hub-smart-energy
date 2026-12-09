@@ -17,3 +17,4 @@
 - Battery protection applies to automatic and manual setpoints alike (no discharge at minimum or unknown state of charge, no charge when full; minimum power is automatic-only), and the charge-import guard may only lower a setpoint — protection rules must never differ by operating mode.
 
 - Save an ELMI station's setup only through `storage-control` `station_setup`: validate with `validateStationSetup` (same rule in UI and server), then write charge point, location fuse and station settings in the single `save_station_energy_setup` transaction, which also audits safety values; "no battery" is refused while a current state of charge is reported — partial saves and an accidental switch must never leave a battery unprotected.
+- Zero-grid control is switched per storage by `energy_storages.zero_grid_enabled`; `decideEms` only skips that stage and validation ignores its window when off — the other stages and all protections must not depend on the switch.

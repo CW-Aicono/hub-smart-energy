@@ -764,6 +764,13 @@
       "when": 1796821097189,
       "tag": "0108_station_energy_setup_save",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796823574436,
+      "tag": "0109_zero_grid_enabled_switch",
+      "breakpoints": true
     }
   ]
 }

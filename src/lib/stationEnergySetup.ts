@@ -19,6 +19,7 @@ export interface StationSetupForm {
   plan: ChargePlan;
   powerKw: string;
   targetSoc: string;
+  zeroEnabled: boolean;
   zeroScheduleMode: "always" | "window";
   zeroWindowStart: string;
   zeroWindowEnd: string;
@@ -63,6 +64,7 @@ export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | 
     plan,
     powerKw: de(plan.power_kw),
     targetSoc: String(plan.target_soc_pct),
+    zeroEnabled: storage?.zero_grid_enabled !== false,
     zeroScheduleMode: storage?.zero_schedule_mode === "window" ? "window" : "always",
     zeroWindowStart: String(storage?.zero_window_start ?? "22:00").slice(0, 5),
     zeroWindowEnd: String(storage?.zero_window_end ?? "08:00").slice(0, 5),
@@ -88,7 +90,7 @@ export function stationSetupEms(f: StationSetupForm): EmsSettings {
 export function stationSetupInput(f: StationSetupForm, hasLocation: boolean): StationSetupInput {
   return {
     source: f.source, integrationId: f.lx.integrationId || null, setpointControlUuid: f.setpointControlUuid.trim() || null,
-    refMeterId: f.refMeterId || null, zeroScheduleMode: f.zeroScheduleMode, zeroWindowStart: f.zeroWindowStart, zeroWindowEnd: f.zeroWindowEnd,
+    refMeterId: f.refMeterId || null, zeroEnabled: f.zeroEnabled, zeroScheduleMode: f.zeroScheduleMode, zeroWindowStart: f.zeroWindowStart, zeroWindowEnd: f.zeroWindowEnd,
     hasLocation, minSocPct: parseDe(f.minSocPct), ems: stationSetupEms(f),
   };
 }
@@ -117,6 +119,7 @@ export function stationSetupBody(chargePointId: string, f: StationSetupForm) {
     heartbeatControlUuid: f.heartbeatControlUuid.trim() || null,
     heartbeatMode: f.heartbeatMode,
     refMeterId: f.refMeterId || null,
+    zeroEnabled: f.zeroEnabled,
     zeroScheduleMode: f.zeroScheduleMode,
     zeroWindowStart: f.zeroWindowStart || "22:00",
     zeroWindowEnd: f.zeroWindowEnd || "08:00",

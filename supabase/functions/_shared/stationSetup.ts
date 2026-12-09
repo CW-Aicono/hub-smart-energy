@@ -14,6 +14,8 @@ export interface StationSetupInput {
   integrationId: string | null;
   setpointControlUuid: string | null;
   refMeterId: string | null;
+  /** Nullregelung eingeschaltet. */
+  zeroEnabled: boolean;
   zeroScheduleMode: "always" | "window";
   zeroWindowStart: string;
   zeroWindowEnd: string;
@@ -48,13 +50,13 @@ export function validateStationSetup(
   const usesGrid = i.ems.plan.enabled || i.ems.pvSurplus || (i.ems.hasBattery && i.ems.priority === "vehicle");
   if (usesGrid && !i.setpointControlUuid?.trim()) errors.push("setpoint_input_required");
   if (i.ems.houseFuseA !== null && !i.hasLocation) errors.push("location_required");
-  if (i.ems.hasBattery && i.zeroScheduleMode === "window"
+  if (i.ems.hasBattery && i.zeroEnabled && i.zeroScheduleMode === "window"
     && (!TIME.test(i.zeroWindowStart) || !TIME.test(i.zeroWindowEnd) || i.zeroWindowStart === i.zeroWindowEnd)) errors.push("zero_window_invalid");
   if (i.ems.hasBattery && !(i.minSocPct !== null && i.minSocPct >= MIN_SOC_FLOOR_PCT && i.minSocPct <= MIN_SOC_CEIL_PCT)) errors.push("min_soc_invalid");
   // Akkuschutz: der Schalter „ohne Speicher“ darf einen vorhandenen Akku nicht ungeschützt lassen.
   if (!i.ems.hasBattery && batteryReported(soc.pct, soc.updatedAt, now)) errors.push("battery_reported");
   errors.push(...validateEmsSettings(i.ems, {
-    hasRefMeter: !!i.refMeterId, zeroScheduleMode: i.zeroScheduleMode, zeroWindowStart: i.zeroWindowStart, zeroWindowEnd: i.zeroWindowEnd,
+    hasRefMeter: !!i.refMeterId, zeroEnabled: i.zeroEnabled, zeroScheduleMode: i.zeroScheduleMode, zeroWindowStart: i.zeroWindowStart, zeroWindowEnd: i.zeroWindowEnd,
   }));
   return [...new Set(errors)];
 }

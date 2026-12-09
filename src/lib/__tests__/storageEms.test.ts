@@ -38,6 +38,30 @@ describe("Leistungsbegrenzung", () => {
   });
 });
 
+describe("Nullregelung ausgeschaltet", () => {
+  it("eingeschaltet regelt sie im Zeitfenster, ausgeschaltet sendet der Regler 0 kW", () => {
+    const night = { nowMinutes: 23 * 60, gridKw: 20 };
+    const on = decideEms(base(night));
+    expect(on.mode).toBe("zero_grid");
+    expect(on.setpointKw).toBeLessThan(0);
+    expect(decideEms(base({ ...night, zeroEnabled: false }))).toMatchObject({ mode: "idle", setpointKw: 0, state: "outside_window" });
+  });
+  it("Ladeplan und PV-Überschussladen laufen ohne Nullregelung weiter – auch bei „immer aktiv“", () => {
+    expect(decideEms(base({ scheduleMode: "always", plan: plan() })).mode).toBe("zero_grid");
+    expect(decideEms(base({ scheduleMode: "always", plan: plan(), zeroEnabled: false }))).toMatchObject({ mode: "charge_plan", setpointKw: 20 });
+    expect(decideEms(base({ scheduleMode: "always", pvSurplus: true, gridKw: -20, zeroEnabled: false })).mode).toBe("pv_surplus");
+  });
+  it("Fahrzeugvorrang und Leistungsbegrenzung gelten unverändert", () => {
+    expect(decideEms(base({ zeroEnabled: false, vehicleCharging: true, priority: "vehicle" }))).toMatchObject({ mode: "vehicle_priority", setpointKw: 41.6, limiting: "station_limit" });
+  });
+  it("ein Ladeplan-Fenster darf dann im früheren Zeitfenster der Nullregelung liegen", () => {
+    const s = { hasBattery: true, houseFuseA: 100, stationLimitA: 63, marginKw: 2, plan: plan({ windows: [{ start: "23:00", end: "05:00" }] }), pvSurplus: false, priority: "storage" as const };
+    const ctx = { hasRefMeter: true, zeroScheduleMode: "window" as const, zeroWindowStart: "22:00", zeroWindowEnd: "08:00" };
+    expect(validateEmsSettings(s, ctx)).toContain("plan_overlaps_zero");
+    expect(validateEmsSettings(s, { ...ctx, zeroEnabled: false })).toEqual([]);
+  });
+});
+
 describe("Reihenfolge im Regler", () => {
   it("Vorrang Fahrzeug: maximal verfügbare Netzleistung, auch im Nullregelungs-Zeitfenster", () => {
     const d = decideEms(base({ vehicleCharging: true, priority: "vehicle", nowMinutes: 23 * 60 }));

@@ -7,7 +7,7 @@ import { berlinWeekday, decideEms, EMS_LOCK_MS, EMS_VEHICLE_MAX_AGE_MS, normaliz
 import { sendSetpointWithRetry } from "./heartbeatReliability.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
 
-const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw";
+const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw";
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -116,6 +116,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       };
       const decision = decideEms({
         ...calc,
+        zeroEnabled: s.zero_grid_enabled !== false,
         scheduleMode: s.zero_schedule_mode === "window" ? "window" : "always",
         windowStart: s.zero_window_start,
         windowEnd: s.zero_window_end,

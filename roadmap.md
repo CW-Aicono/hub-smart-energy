@@ -4,6 +4,7 @@
 - [x] v1.58.0: Abfolge Datenquelle → Miniserver → Sensoren → Leistungsbegrenzung → Speicher ja/nein → PV → Vorrang → Regelung → Energiemanagement Speicher → Register → Regelverlauf; ein Speichern (Transaktion, Migration 0108), Akkuschutz-Sperre am Speicher-Schalter, Audit-Eintrag, Steuerungs-Eintrag wird automatisch angelegt.
 - [x] v1.58.1: Mindest-Ladestand der Batterie nur von 10 % bis 100 % einstellbar (Oberfläche und Server).
 - [x] v1.59.0: Nullregelung abschaltbar – Schalter Automatik/Manuell im Bereich „Energiemanagement Speicher“, Felder je nach Betriebsart.
+- [x] v1.60.0: Eigener Ein/Aus-Schalter für die Nullregelung (wie beim Ladeplan); Ladeplan und PV laufen ausgeschaltet weiter.
 - [ ] Vorschlag (eigener Plan): Ist-Leistung der Station (1070/1072) statt letztem Sollwert für die Reserve am Hausanschluss.
 - [ ] Wartet auf Nutzer: schriftliche ELMI-Bestätigung zu Register 1200 bei Fahrzeugladung; Schutz je Phase im Miniserver; 1074 in der ELMI-Weboberfläche (derzeit 10 kW) begrenzt auch den Netzbezug fürs Fahrzeug.
 - [ ] Extern: Live-Deploy v1.58.0 (Migration 0108 zuerst, dann `storage-control`, dann Oberfläche).

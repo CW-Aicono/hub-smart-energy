@@ -5389,6 +5389,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
           zero_buffer_kw: number
+          zero_grid_enabled: boolean
           zero_last_state: string | null
           zero_ref_meter_id: string | null
           zero_schedule_mode: string
@@ -5444,6 +5445,7 @@ export type Database = {
           tenant_id: string
           updated_at?: string
           zero_buffer_kw?: number
+          zero_grid_enabled?: boolean
           zero_last_state?: string | null
           zero_ref_meter_id?: string | null
           zero_schedule_mode?: string
@@ -5498,6 +5500,7 @@ export type Database = {
           tenant_id?: string
           updated_at?: string
           zero_buffer_kw?: number
+          zero_grid_enabled?: boolean
           zero_last_state?: string | null
           zero_ref_meter_id?: string | null
           zero_schedule_mode?: string

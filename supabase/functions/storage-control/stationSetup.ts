@@ -31,6 +31,7 @@ export const StationSetupBody = z.object({
   heartbeatControlUuid: z.string().trim().max(100).nullable(),
   heartbeatMode: z.enum(["pulse", "counter", "enable"]),
   refMeterId: z.string().uuid().nullable(),
+  zeroEnabled: z.boolean().default(true),
   zeroScheduleMode: z.enum(["always", "window"]),
   zeroWindowStart: TIME,
   zeroWindowEnd: TIME,
@@ -82,7 +83,7 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
   };
   const errors = validateStationSetup({
     source: body.source, integrationId: body.integrationId, setpointControlUuid: body.setpointControlUuid, refMeterId: body.refMeterId,
-    zeroScheduleMode: body.zeroScheduleMode, zeroWindowStart: body.zeroWindowStart, zeroWindowEnd: body.zeroWindowEnd,
+    zeroEnabled: body.zeroEnabled, zeroScheduleMode: body.zeroScheduleMode, zeroWindowStart: body.zeroWindowStart, zeroWindowEnd: body.zeroWindowEnd,
     hasLocation: !!cp.location_id, minSocPct: body.minSocPct, ems,
   }, { pct: storage?.current_soc_pct ?? null, updatedAt: storage?.soc_updated_at ?? null });
   if (errors.length > 0) return jsonResponse({ success: false, error: "Einstellungen unvollständig", errors }, 200, cors);
@@ -97,7 +98,7 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
       setpoint_integration_id: body.integrationId,
       setpoint_control_uuid: body.setpointControlUuid, heartbeat_control_uuid: body.heartbeatControlUuid, heartbeat_mode: body.heartbeatMode,
       zero_ref_meter_id: body.refMeterId,
-      zero_schedule_mode: body.zeroScheduleMode, zero_window_start: body.zeroWindowStart, zero_window_end: body.zeroWindowEnd,
+      zero_grid_enabled: body.zeroEnabled, zero_schedule_mode: body.zeroScheduleMode, zero_window_start: body.zeroWindowStart, zero_window_end: body.zeroWindowEnd,
       zero_buffer_kw: body.zeroBufferKw, min_soc_pct: body.minSocPct,
       has_battery: ems.hasBattery, station_limit_a: body.stationLimitA, ems_margin_kw: body.marginKw,
       ems_charge_plan: plan, ems_pv_surplus: body.pvSurplus, ems_priority: ems.priority,

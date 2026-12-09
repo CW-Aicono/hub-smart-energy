@@ -8,7 +8,7 @@ const stale = "2026-12-09T11:40:00Z";
 
 const base = (patch: Partial<StationSetupInput> = {}, ems: Partial<StationSetupInput["ems"]> = {}): StationSetupInput => ({
   source: "loxone", integrationId: "ms-1", setpointControlUuid: "uuid-1200", refMeterId: "meter-1",
-  zeroScheduleMode: "window", zeroWindowStart: "22:00", zeroWindowEnd: "08:00", hasLocation: true, minSocPct: 10,
+  zeroScheduleMode: "window", zeroWindowStart: "22:00", zeroWindowEnd: "08:00", hasLocation: true, minSocPct: 10, zeroEnabled: true,
   ems: {
     hasBattery: true, houseFuseA: 63, stationLimitA: 63, marginKw: 2, pvSurplus: false, priority: "storage",
     plan: { enabled: false, windows: [], power_mode: "fixed", power_kw: null, target_soc_pct: 100 }, ...ems,
@@ -83,6 +83,22 @@ describe("Pflichtangaben der Abfolge", () => {
 });
 
 import { buildStationSetupForm, stationSetupBody } from "../stationEnergySetup";
+
+describe("Nullregelung getrennt ein- und ausschaltbar", () => {
+  const plan = { enabled: true, windows: [{ start: "23:00", end: "05:00" }], power_mode: "fixed" as const, power_kw: 10, target_soc_pct: 90 };
+  it("eingeschaltet: ein Ladeplan-Fenster im Zeitfenster der Nullregelung ist gesperrt", () => {
+    expect(validateStationSetup(base({ zeroScheduleMode: "window" }, { plan }), noSoc, NOW)).toContain("plan_overlaps_zero");
+  });
+  it("ausgeschaltet: derselbe Ladeplan ist speicherbar und ein ungültiges Zeitfenster stört nicht", () => {
+    expect(validateStationSetup(base({ zeroEnabled: false, zeroScheduleMode: "window", zeroWindowStart: "08:00", zeroWindowEnd: "08:00" }, { plan }), noSoc, NOW)).toEqual([]);
+  });
+  it("die Anfrage überträgt den Schalter", () => {
+    const f = buildStationSetupForm({ data_source: "loxone" }, null, null);
+    expect(f.zeroEnabled).toBe(true);
+    expect(stationSetupBody("cp-1", { ...f, zeroEnabled: false }).zeroEnabled).toBe(false);
+    expect(buildStationSetupForm({ data_source: "loxone" }, { zero_grid_enabled: false } as any, null).zeroEnabled).toBe(false);
+  });
+});
 
 describe("Mindest-Ladestand des Akkus", () => {
   it("ist nur von 10 % bis 100 % speicherbar", () => {

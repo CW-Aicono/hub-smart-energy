@@ -1,5 +1,8 @@
 # Änderungsprotokoll (intern)
 
+## v1.60.0 – 09.12.2026
+- ELMI: Nullregelung getrennt ein-/ausschaltbar (Leon). Migration 0109 `zero_grid_enabled_switch`: `energy_storages.zero_grid_enabled` (Default true, Bestand unverändert) und `save_station_energy_setup` speichert/auditiert den Schalter (fehlender Schlüssel lässt den Wert stehen). `decideEms` überspringt bei `zeroEnabled: false` nur die Stufe Nullregelung; Fahrzeugvorrang, Ladeplan, PV, Akkuschutz und Leistungsbegrenzung unverändert. `validateEmsSettings`/`validateStationSetup` prüfen Zeitfenster und Ladeplan-Überschneidung nur bei eingeschalteter Nullregelung. Überschrift des Betriebsart-Schalters heißt jetzt „Betriebsart: Automatik / Manuell“. Tests, Handbuch (4 Sprachen). Für Live zuerst Migration 0109.
+
 ## v1.59.0 – 09.12.2026
 - ELMI-Energiemanagement: „Automatik/Manuell“ sitzt bei Stationen mit Speicher im Bereich „Energiemanagement Speicher“ (Nullregelung ein/aus); `stationEnergySections` liefert `mode` nur noch ohne Speicher. Automatik zeigt Tagesübersicht, Ladeplan, Nullregelung; Manuell zeigt Sollwert von Hand und Mindest-Ladestand. Reine Anzeige – `storage-control` (`action: "mode"`) und Regler unverändert. Test, Handbuch (4 Sprachen).
 

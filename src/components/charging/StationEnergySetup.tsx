@@ -242,7 +242,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
     const s = sensorById.get(storage?.register_bindings?.[key] ?? "");
     return s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : null;
   };
-  const zeroSegments = form.zeroScheduleMode === "always" ? [[0, 1440] as [number, number]] : windowSegments(form.zeroWindowStart, form.zeroWindowEnd);
+  const zeroSegments = !form.zeroEnabled ? [] : form.zeroScheduleMode === "always" ? [[0, 1440] as [number, number]] : windowSegments(form.zeroWindowStart, form.zeroWindowEnd);
   const planSegments = ems.plan.enabled ? ems.plan.windows.filter((w) => w.start && w.end && w.start !== w.end).flatMap((w) => windowSegments(w.start, w.end)) : [];
   const auto = resolveLoxoneSources({}, linkedStorage, form.lx.integrationId || null).auto;
   const lxFields = (only: "miniserver" | "power" | "energy") => (
@@ -464,11 +464,15 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
             <ChargePlanSection plan={form.plan} powerKw={form.powerKw} targetSoc={form.targetSoc} pvSurplus={form.pvSurplus} canEdit={canEdit} busy={busy}
               onPlan={setPlan} onPowerKw={(v) => set({ powerKw: v })} onTargetSoc={(v) => set({ targetSoc: v })} />
 
-            <section className="space-y-3">
-              <div>
-                <h3 className="text-sm font-semibold">{t("elmiCtl.secZero")}</h3>
-                <p className="text-xs text-muted-foreground">{t("elmiCtl.zeroHint")}</p>
+            <section className="space-y-3" data-testid="zero-grid-section">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold">{t("elmiCtl.secZero")}</h3>
+                  <p className="text-xs text-muted-foreground">{t(form.zeroEnabled ? "elmiCtl.zeroHint" : "stSetup.zeroOffHint")}</p>
+                </div>
+                <Switch checked={form.zeroEnabled} onCheckedChange={(v) => set({ zeroEnabled: v })} disabled={!canEdit || busy} aria-label={t("elmiCtl.secZero")} />
               </div>
+              {form.zeroEnabled && (<>
               <div className="grid md:grid-cols-3 gap-3">
                 <div><Label>{t("elmiCtl.schedule")}</Label>
                   <Select value={form.zeroScheduleMode} onValueChange={(v) => set({ zeroScheduleMode: v === "window" ? "window" : "always" })} disabled={!canEdit}>
@@ -486,8 +490,9 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
                   </div>
                 )}
               </div>
+              </>)}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" inputMode="decimal" value={form.zeroBufferKw} onChange={(e) => set({ zeroBufferKw: e.target.value })} disabled={!canEdit} /></div>
+                {form.zeroEnabled && <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" inputMode="decimal" value={form.zeroBufferKw} onChange={(e) => set({ zeroBufferKw: e.target.value })} disabled={!canEdit} /></div>}
                 {minSocField}
               </div>
               {storage && <p className="text-xs text-muted-foreground flex items-center gap-1"><Lock className="h-3 w-3" />{t("elmiCtl.safety").replace("{min}", num(storage.min_setpoint_kw))}</p>}

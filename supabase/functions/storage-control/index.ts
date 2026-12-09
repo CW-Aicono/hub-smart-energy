@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
 
     const { data: s } = await svc
       .from("energy_storages")
-      .select("id, tenant_id, device_template, register_bindings, control_mode, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id, setpoint_send_factor, heartbeat_mode, heartbeat_enabled, current_soc_pct, soc_updated_at, min_soc_pct, location_id, charge_point_id, zero_schedule_mode, zero_window_start, zero_window_end")
+      .select("id, tenant_id, device_template, register_bindings, control_mode, max_charge_kw, max_discharge_kw, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, heartbeat_control_uuid, zero_ref_meter_id, setpoint_send_factor, heartbeat_mode, heartbeat_enabled, current_soc_pct, soc_updated_at, min_soc_pct, location_id, charge_point_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end")
       .eq("id", body.storageId)
       .maybeSingle();
     if (!s || !(await canAdminTenant(svc, caller, s.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
@@ -73,6 +73,7 @@ Deno.serve(async (req) => {
       };
       const errors = validateEmsSettings(settings, {
         hasRefMeter: !!s.zero_ref_meter_id,
+        zeroEnabled: s.zero_grid_enabled !== false,
         zeroScheduleMode: s.zero_schedule_mode === "window" ? "window" : "always",
         zeroWindowStart: String(s.zero_window_start ?? "22:00"), zeroWindowEnd: String(s.zero_window_end ?? "08:00"),
       });

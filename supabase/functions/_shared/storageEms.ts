@@ -132,6 +132,8 @@ export interface EmsSettings {
 }
 export interface EmsSettingsContext {
   hasRefMeter: boolean;
+  /** Nullregelung eingeschaltet; fehlt die Angabe, gilt sie als eingeschaltet. */
+  zeroEnabled?: boolean;
   zeroScheduleMode: "always" | "window";
   zeroWindowStart: string;
   zeroWindowEnd: string;
@@ -153,7 +155,7 @@ export function validateEmsSettings(s: EmsSettings, ctx: EmsSettingsContext): Em
     if (!s.hasBattery) errors.push("plan_needs_battery");
     if (s.plan.windows.length === 0) errors.push("plan_window_required");
     else if (s.plan.windows.some((w) => !TIME.test(w.start) || !TIME.test(w.end) || w.start === w.end)) errors.push("plan_window_invalid");
-    else {
+    else if (ctx.zeroEnabled !== false) {
       const zero = ctx.zeroScheduleMode === "always" ? [[0, 1440] as [number, number]] : windowSegments(ctx.zeroWindowStart, ctx.zeroWindowEnd);
       if (s.plan.windows.some((w) => overlaps(windowSegments(w.start, w.end), zero))) errors.push("plan_overlaps_zero");
     }
@@ -165,6 +167,8 @@ export function validateEmsSettings(s: EmsSettings, ctx: EmsSettingsContext): Em
 
 export interface EmsInput extends ZeroGridInput, Omit<EmsLimitInput, "gridKw" | "currentSetpointKw"> {
   hasBattery: boolean;
+  /** Nullregelung eingeschaltet; false = die Stufe wird übersprungen, Ladeplan und PV-Überschuss laufen weiter. */
+  zeroEnabled?: boolean;
   /** Anschluss A oder B meldet „lädt“. */
   vehicleCharging: boolean;
   priority: EmsPriority;
@@ -227,7 +231,7 @@ export function decideEms(i: EmsInput): EmsDecision {
   }
 
   // Nullregelung im Zeitfenster – unverändert, nur der Ladewert wird auf die Sicherungen begrenzt.
-  if (i.scheduleMode === "always" || isWithinWindow(i.nowMinutes, i.windowStart, i.windowEnd)) {
+  if (i.zeroEnabled !== false && (i.scheduleMode === "always" || isWithinWindow(i.nowMinutes, i.windowStart, i.windowEnd))) {
     const z = computeZeroGridSetpoint(i);
     if (z.state !== "active" || z.setpointKw <= 0 || !cap || z.setpointKw <= cap.capKw) return done(z.setpointKw, z.state, "zero_grid");
     const kw = floor1(cap.capKw);

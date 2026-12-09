@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.60.0 – 09.12.2026
+- ELMI: Die Nullregelung hat einen eigenen Ein/Aus-Schalter. Ausgeschaltet laufen Ladeplan, PV-Überschussladen und Fahrzeugvorrang weiter.
+
 ## v1.59.0 – 09.12.2026
 - ELMI: Die Nullregelung lässt sich direkt im Bereich „Energiemanagement Speicher“ über „Automatik / Manuell“ ein- und ausschalten; je nach Betriebsart erscheinen nur die passenden Einstellungen.
 

@@ -786,6 +786,7 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
               <li>{T("manual.elmi.step27")}</li>
               <li>{T("manual.elmi.step28")}</li>
               <li>{T("manual.elmi.step29")}</li>
+              <li>{T("manual.elmi.step30")}</li>
             </ol>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.elmi.safety")}</p>
           </section>

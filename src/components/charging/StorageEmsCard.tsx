@@ -88,7 +88,7 @@ export default function StorageEmsCard({ storage, locationId, canEdit }: Props) 
   const zeroMode = storage.zero_schedule_mode === "window" ? "window" as const : "always" as const;
   const zeroStart = String(storage.zero_window_start ?? "22:00").slice(0, 5);
   const zeroEnd = String(storage.zero_window_end ?? "08:00").slice(0, 5);
-  const errors = [...new Set([...validateEmsSettings(settings, { hasRefMeter: !!storage.zero_ref_meter_id, zeroScheduleMode: zeroMode, zeroWindowStart: zeroStart, zeroWindowEnd: zeroEnd }), ...serverErrors])];
+  const errors = [...new Set([...validateEmsSettings(settings, { hasRefMeter: !!storage.zero_ref_meter_id, zeroEnabled: (storage as any).zero_grid_enabled !== false, zeroScheduleMode: zeroMode, zeroWindowStart: zeroStart, zeroWindowEnd: zeroEnd }), ...serverErrors])];
 
   const save = async () => {
     if (errors.length > 0) return;
