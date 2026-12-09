@@ -96,7 +96,7 @@ AICONO sendet 18 Zählerwerte im 10-s-Abstand je 3-Minuten-Lauf. 1052 steuert de
 
 ### Protokollierung
 
-Eine neue, tenant-isolierte Historie speichert jeden Regellauf sowie Moduswechsel und Handbefehle, einschließlich Neutral-, Pausen- und Fehlerfällen:
+Eine neue, tenant-isolierte Historie speichert jeden Regellauf sowie Moduswechsel und Handbefehle, einschließlich Neutral-, Pausen- und Fehlerfällen. Der Eintrag erfolgt erst nach dem Sollwertversand; ein Schreibfehler wird nur protokolliert und verändert weder Sollwert noch Heartbeat-Ablauf. Dafür gibt es einen eigenen Test. Erfasst werden:
 
 - Zeitpunkt, Speicher und Status,
 - Referenzwert, Quelle, Messzeitpunkt und Alter,
@@ -110,18 +110,19 @@ Ein späterer Loxone-Snapshot ergänzt **1078** am zeitlich und wertemäßig ein
 
 ### Anzeige und Export
 
-Im Reiter **Energiemanagement** entsteht **„Nullregelung-Verlauf“** mit den letzten 50 Läufen, Details und CSV-Export. Zahlen erscheinen im deutschen Format, Zeiten in Europe/Berlin. Damit sind Automatik-Umschaltung und Skalierung ohne manuelle Parallelnotizen prüfbar.
+Im Reiter **Energiemanagement** entsteht **„Nullregelung-Verlauf“** mit Datumsfilter, zunächst den letzten 50 Läufen, Details und CSV-Export für den gewählten Zeitraum. Zahlen erscheinen im deutschen Format, Zeiten in Europe/Berlin. Damit sind auch Langzeitprüfungen, Automatik-Umschaltung und Skalierung ohne Parallelnotizen möglich.
 
 ### Technik und Betrieb
 
-- Idempotente Migration mit Indizes, Tabellenrechten und strikter Tenant-RLS; Lesen für berechtigte Tenants, Schreiben ausschließlich serverseitig.
-- Tägliche Löschung von Einträgen älter als 90 Tage.
-- Der bestehende Messwert-Resolver erhält eine Diagnosevariante für Quelle und Messzeitpunkt; das Auswahlverhalten bleibt unverändert.
+- Idempotente Migration mit Indizes, Tabellenrechten und strikter Tenant-RLS; Schreiben ausschließlich serverseitig.
+- Lesen und CSV-Export laufen über eine autorisierte Funktion, die den Tenant aus der Sitzung ableitet; `safeCell` verhindert CSV-Formel-Einschleusung.
+- Tägliche Löschung von Einträgen älter als 90 Tage als reine SQL-Aufgabe in pg_cron.
+- Eine gemeinsame Resolver-Funktion liefert Wert, Quelle und Messzeitpunkt; die bisherige Funktion bleibt ein Wrapper. Ein Test beweist, dass Regelung und Historie denselben kW-Wert verwenden.
 - Keine Änderung der Regel-, PV-Überschuss- oder Handwertlogik.
 
 ### Absicherung und Dokumentation
 
-- Tests für Lauf-/Modusprotokolle, Sendefehler, eindeutige 1078-Zuordnung, Tenant-Trennung, Aufbewahrung und CSV-Werte.
+- Tests für Lauf-/Modusprotokolle, nicht störende Historienfehler, Resolver-Gleichheit, Sendefehler, eindeutige 1078-Zuordnung, Tenant-Trennung, Aufbewahrung und CSV-Schutz.
 - Angemeldete Browserprüfung an der ELMI über mindestens einen 3-Minuten-Übergang; keine gezielte Entladung oder produktive Störung.
 - Handbuch und Versionshistorie in vier Sprachen, CHANGELOG, RELEASE_NOTES, nächste MINOR-Version sowie Roadmap-Datei und Roadmap-Board.
 - Der separate Live-/Hetzner-Deploy bleibt ausstehend.
