@@ -31,7 +31,7 @@ Stand der Prüfung: 09.12.2026, etwa 10:00 Uhr deutscher Zeit.
 | Sollwert-Umrechnung | fest 10.000 |
 | Heartbeat | aktiv, Zählerwert alle 10 s |
 | Heartbeat-Rückmeldung | Register 1052 |
-| Netzentladung | gesperrt |
+| Netzentladung | rechnerisch begrenzt; Restrisiko siehe unten |
 
 ### Wichtiger Befund vor den SOC-Tests
 
@@ -47,14 +47,7 @@ Deshalb gilt aktuell:
 
 ## 3. Ablauf eines Regellaufs
 
-1. Der Regler läuft **alle 3 Minuten**; beim Einschalten der Automatik erfolgt zusätzlich ein Sofortlauf.
-2. Er prüft Miniserver und Sollwert-Eingang.
-3. Er liest den Referenzzähler.
-4. Er liest die aktuellen Leistungsgrenzen aus Register 1074 und 1076.
-5. Er berücksichtigt den zuletzt erfolgreich gesendeten Speicher-Sollwert.
-6. Er berechnet den neuen Sollwert und sendet ihn an den Miniserver.
-7. Der Miniserver schreibt den Wert in **Register 1200**.
-8. Die Karte zeigt Status, letzten erfolgreichen Sollwert, Zeitpunkt und gegebenenfalls den Sendefehler.
+Der Regler läuft **alle 3 Minuten** und beim Einschalten der Automatik sofort. Er prüft die Konfiguration, liest Referenzzähler sowie 1074/1076, berücksichtigt den letzten erfolgreichen Sollwert und sendet den neuen Wert über den Miniserver an **Register 1200**. Die Karte zeigt Status, letzten erfolgreichen Sollwert, Zeitpunkt und Sendefehler.
 
 ### Datenquellen und Frische des Referenzzählers
 
@@ -153,30 +146,16 @@ Die Auswertung erfolgt in deutscher Ortszeit. Bei **22:00–08:00 Uhr** ist 22:0
 
 ## 8. Empfohlene Prüfreihenfolge
 
-1. **Grunddaten:** Referenzzähler samt Quelle und Alter, 1074, 1076, SOC/SOH samt `soc_updated_at`, Heartbeat und letzten Sollwert notieren.
-2. **Automatik nachweisen:** Nach der Umstellung auf „Manuell“ und zurück auf „Automatik“ müssen zwei aufeinanderfolgende Historieneinträge zuerst den manuellen Neutralwert und danach den Sofortlauf mit Berechnung, Sendewert und Status zeigen. Diesen Test bis zur SOC-Korrektur nicht mit Entladen durchführen.
-3. **Skalierung nachweisen:** Im Historieneintrag „Sollwert × 10.000 = gesendeter Rohwert“ prüfen und die später ergänzte Rückmeldung 1078 samt Übereinstimmung kontrollieren. Beispiel: −26,8 kW → −268.000.
-4. **Entladen:** Bis zur SOC-Korrektur nicht gezielt auslösen. Später bei mehr als 7 kW Bezug ohne Speicher prüfen, ob der Sollwert negativ ist und der Netzbezug im folgenden Messwert sinkt.
-5. **Laden:** Wegen des internen SOC von 100 % derzeit nicht als Funktionsnachweis werten. Nach Korrektur bei mehr als 7 kW Einspeisung und SOC unter 100 % positiven Sollwert und sinkende Einspeisung erwarten.
-6. **Leistungsgrenzen:** Prüfen, ob der Sollwert betragsmäßig nie über den frischen Werten aus 1074 beziehungsweise 1076 liegt.
-7. **Ruhezone:** Unter 7 kW Abweichung ohne Speicher sollte 0 kW gesendet werden.
-8. **Zeitfenster:** Nur im Wartungsbetrieb testen; außerhalb müssen 0 kW und der entsprechende Status erscheinen. Danach 24/7 wiederherstellen.
-9. **Heartbeat:** Beim Ausschalten 0 kW beziehungsweise „Pausiert (Heartbeat aus)“ prüfen. Zusätzlich 1052 genau über den Übergang zwischen zwei 3-Minuten-Läufen beobachten; die Pause zwischen letztem und erstem Zählerwert muss unter 30 s bleiben.
-10. **Datenausfall/Sendefehler:** Nur in einer Testumgebung oder kontrollierten Wartungssituation auslösen; keinen produktiven Referenzzähler gefährden.
+1. **Grunddaten:** Referenzquelle/-alter, 1074/1076, SOC/SOH samt `soc_updated_at`, Heartbeat und letzten Sollwert prüfen.
+2. **Automatik:** Der Moduswechsel „Manuell → Automatik“ muss den manuellen Neutralwert und danach den Sofortlauf mit Berechnung, Sendewert und Status protokollieren. Bis zur SOC-Korrektur nicht mit Entladen testen.
+3. **Skalierung:** „Sollwert × 10.000 = Rohwert“ und spätere 1078-Rückmeldung vergleichen; Beispiel −26,8 kW → −268.000.
+4. **Regelrichtung:** Entladen bis zur SOC-Korrektur nicht auslösen; Laden ist wegen intern 100 % derzeit kein gültiger Nachweis. Später bei über 7 kW Bezug/Einspeisung negatives/positives Vorzeichen und entsprechende Netzreaktion erwarten.
+5. **Grenzen/Ruhezone:** Sollwert darf 1074/1076 nie überschreiten; unter 7 kW Abweichung ohne Speicher sind 0 kW zu erwarten.
+6. **Sonderfälle:** Zeitfenster und Heartbeat nur im Wartungsbetrieb testen und danach zurücksetzen. 1052 über einen 3-Minuten-Übergang beobachten; die Heartbeat-Pause muss unter 30 s bleiben. Daten- oder Sendeausfall nur kontrolliert, niemals durch gefährdende produktive Eingriffe testen.
 
 ## 9. Protokoll für jeden Test
 
-Je Regellauf notieren:
-
-- Datum und deutsche Uhrzeit,
-- Referenzzähler in kW,
-- letzter Sollwert vor dem Lauf in kW,
-- SOC aus 1004, intern verwendeter Ladestand und Alter des SOC-Werts,
-- Werte aus 1074 und 1076,
-- berechneter und tatsächlich angezeigter neuer Sollwert,
-- Rückmeldung 1078 nach der Loxone-Aktualisierung,
-- Status und gegebenenfalls Fehlertext,
-- Referenzzähler nach dem Eingriff.
+Je Lauf gehören deutsche Uhrzeit, Referenzwert und Quelle, alter und neuer Sollwert, SOC aus 1004 plus internem SOC und Alter, 1074/1076, Rohwert, 1078-Rückmeldung, Status/Fehler und anschließender Referenzwert ins Protokoll. Die neue Historie übernimmt diese Angaben automatisch.
 
 **Wichtig für die Auswertung:** Die Nullregelung schreibt derzeit keine eigene Historie in das PV-Überschussprotokoll. Genau diese Lücke wird mit der folgenden Umsetzung geschlossen.
 
