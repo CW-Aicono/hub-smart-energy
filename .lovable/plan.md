@@ -1,130 +1,125 @@
-# Nullregelung der ELMI AiO 360 – Funktions- und Prüfleitfaden
+# ELMI AiO 360 – Nullregelung, Laden außerhalb des Zeitfensters und Verlauf
 
-**Geplant ist nur eine nachvollziehbare Nullregelungs-Historie mit Anzeige und Export.** Die SOC-Zuordnung und das Regelverhalten bleiben unverändert. Korrekturen an SOC-Logik, Ist-Leistung, Zählerfrische oder Heartbeat-Rückmeldung warten auf eine separate Freigabe.
+Der Plan umfasst drei Teile: (A) Laden des Akkus außerhalb des Nullregelungs-Zeitfensters mit Sicherungsschutz, (B) die dafür zwingende SOC-Korrektur, (C) eine nachvollziehbare Regel-Historie. Das Verhalten **innerhalb** des Nullregelungs-Zeitfensters bleibt unverändert.
 
-## 1. Ziel und Vorzeichen
-
-Die Nullregelung soll den Netzanschluss möglichst bei **0 kW** halten: Bei Netzbezug entlädt der Speicher, bei Einspeisung lädt er. Positive Sollwerte bedeuten Laden, negative Entladen. Beim Referenzzähler bedeuten positive Werte Bezug und negative Einspeisung. Die Betriebsart läuft unabhängig von der Fahrzeug-PV-Überschussladung und ersetzt beim Aktivieren sofort einen Handsollwert.
-
-## 2. Aktuelle ELMI-Einstellungen
-
-Stand: 09.12.2026, etwa 10:00 Uhr deutscher Zeit.
+## 1. Ist-Stand (geprüft am 09.12.2026)
 
 | Einstellung | Wert |
 |---|---:|
 | Betriebsart / Zeitraum | Automatik / 24/7 |
-| Referenzzähler | Leistung Gebäudeanschluss_Shelly Pro3EM |
+| Referenzzähler (Messstelle Hausanschluss) | Gebäudeanschluss Shelly Pro3EM |
 | Sicherheitspuffer / Mindestleistung | 2 kW / 5 kW |
 | Mindest-Ladestand | 10 % |
 | Ladegrenze 1074 / Entladegrenze 1076 | 10 kW / 30 kW |
-| Sollwertfaktor | fest 10.000 |
-| Heartbeat | aktiv, Zähler alle 10 s; Rückmeldung 1052 |
-| Netzentladung | rechnerisch begrenzt; Restrisiko siehe unten |
+| Sollwert an Register 1200 | kW × 10.000, alle 3 Minuten |
+| Fahrzeuganschlüsse A/B | Status 0, Leistung 0 |
+| Lastmanagement am Standort | 50 kW hinterlegt, inaktiv |
 
-### Sicherheitswarnung SOC/SOH
+- Außerhalb des Zeitfensters werden heute immer 0 kW gesendet; der Akku wird also nie gezielt geladen.
+- Das SOC-Feld der Regelung zeigt auf **1006 (SOH = 100 %)** statt **1004 (SOC = 60 %)**. Die Automatik hält den Akku daher für voll und würde nie laden; die 10-%-Grenze schützt nicht.
+- Die Berechnung nutzt den letzten Sollwert, nicht die Ist-Leistung 1024. Ohne Referenzwert werden sofort 0 kW gesendet.
+- 1052 (Heartbeat-Rückmeldung) steuert nur die Online-Anzeige.
 
-Register 1004 (SOC) und 1006 (SOH) sind in der Registertabelle richtig zugeordnet. Das separate SOC-Feld der Regelung verweist jedoch auf **1006 (SOH)**. Aktuell betragen der echte SOC **60 %**, der SOH **100 %** und der intern verwendete SOC **100 %**.
+## 2. Teil A – Laden außerhalb des Nullregelungs-Zeitfensters
 
-Dadurch kann die Automatik bei Einspeisung nicht laden, und die 10-%-Grenze schützt derzeit nicht zuverlässig vor Tiefentladung. Es bleibt nur der eigene ELMI-Schutz. SOC-Tests sind nicht aussagekräftig; **Handtests mit Entladen werden bis zur Korrektur ausgesetzt.**
+### Neue Einstellungen
 
-## 3. Regellauf und Referenzdaten
+Pro Standort (nichts fest vorgegeben):
 
-Der Regler läuft **alle 3 Minuten** und beim Einschalten der Automatik sofort. Er liest Referenzzähler und 1074/1076, berücksichtigt den letzten erfolgreichen Sollwert und sendet den neuen Wert über den Miniserver an **Register 1200**.
+- **Hausanschluss-Vorsicherung** in Ampere,
+- **Stations-Vorsicherung** in Ampere,
+- **Anschlussart** (Phasen/Spannung) zur Umrechnung in kW; bis zu deiner Antwort als dreiphasig 400 V vorbelegt, aber änderbar,
+- **Sicherheitsabstand** zur Sicherung in kW.
 
-Referenzquellen in dieser Reihenfolge:
+Pro Speicher:
 
-1. exakt zugeordneter Miniserver-Snapshot, höchstens **5 Minuten** alt,
-2. Gateway-Rohwerte, höchstens **5 Minuten** alt; nach erfolgloser exakter Suche auch plausible benachbarte Loxone-UUIDs,
-3. 5-Minuten- oder Rohhistorie, höchstens **12 Minuten** alt.
+- **PV-Überschussladen des Akkus** ein/aus,
+- **Ladeleistung außerhalb des Zeitfensters** in kW (für Netzladen),
+- Messstelle Hausanschluss = der bereits gewählte Referenzzähler.
 
-Ohne verwertbaren Wert werden sofort **0 kW** gesendet; es gibt keine Sollwert-Haltefunktion. Ein alter Mittelwert kann vor der letzten Sollwertänderung entstanden sein oder beide Zustände mischen. Betriebstests sind nur aussagekräftig, wenn die Historie einen frischen, exakt zugeordneten Snapshot ausweist.
+### Betriebsarten außerhalb des Zeitfensters
 
-## 4. Berechnung und Erwartungswerte
+| Situation | Sollwert an 1200 |
+|---|---|
+| PV-Überschuss aktiviert und Einspeisung vorhanden | nur Überschuss: Einspeisung minus Puffer |
+| PV-Überschuss deaktiviert | eingestellte Ladeleistung aus dem Netz |
+| Fahrzeug angeschlossen und lädt | maximal verfügbare Leistung (siehe unten) |
+| Akku voll (echter SOC) | 0 kW |
+| Kein frischer Wert der Messstelle oder der Grenze 1074 | 0 kW |
 
-Die Regelung schätzt den Netzwert ohne Speicher aus dem letzten **Sollwert**, nicht aus der tatsächlichen Speicherleistung 1024:
+Offen und per Rückfrage geklärt: Verhalten bei aktiviertem PV-Überschuss ohne Einspeisung sowie der Fahrzeugvorrang innerhalb des Nullregelungs-Zeitfensters.
+
+### Verfügbare Leistung und Sicherungsschutz
+
+Jeder Ladesollwert wird auf das Minimum folgender Werte begrenzt:
+
+1. **Hausanschluss:** Sicherungsleistung minus aktueller Bezug an der Messstelle ohne Speicheranteil minus Sicherheitsabstand,
+2. **Stations-Vorsicherung:** Sicherungsleistung minus Sicherheitsabstand,
+3. **Register 1074** (verfügbare Ladeleistung der ELMI),
+4. im Netzlade-Modus zusätzlich die eingestellte Ladeleistung.
 
 \[
-P_\text{ohne Speicher}=P_\text{Referenz}-P_\text{letzter Sollwert}
+P_\text{max}=\min\big(P_\text{Haus}-P_\text{Bezug ohne Speicher}-P_\text{Abstand};\;P_\text{Station}-P_\text{Abstand};\;P_{1074}\big)
 \]
 
-Bei Einspeisung wird \( +\min(|P_\text{ohne Speicher}|-2\,\text{kW};10\,\text{kW}) \) geladen, bei Bezug \( -\min(P_\text{ohne Speicher}-2\,\text{kW};30\,\text{kW}) \) entladen. Ergibt die Rechnung weniger als **5 kW**, wird 0 gesendet. Mit Puffer und Mindestleistung liegt die praktische Ruhezone daher unter **7 kW**; genau 7 kW ergeben 5 kW.
+Ergibt die Rechnung 0 oder weniger, wird nicht geladen. Fehlt eine Sicherungsangabe, bleibt die neue Ladefunktion gesperrt und die Oberfläche zeigt den Grund. Steigt der Hausverbrauch, sinkt der Sollwert im nächsten Lauf. Das Entladeverbot ins Netz bleibt bestehen.
 
-Beispiele mit letztem Sollwert 0 kW:
+**Restrisiko:** Der Regler läuft alle 3 Minuten. Ein Lastsprung im Haus zwischen zwei Läufen wird erst im nächsten Lauf ausgeglichen; der Sicherheitsabstand muss das abdecken. Der Plan sieht deshalb bei erkannter Fahrzeugladung und bei Bezug oberhalb der Hausgrenze einen sofortigen Zusatzlauf über die vorhandenen Miniserver-Messwerte (2-Minuten-Takt) vor, keinen neuen Dauer-Zeitplan.
 
-| Netz ohne Speicher | Sollwert | Rohwert an 1200 |
-|---:|---:|---:|
-| 6 kW Bezug / Einspeisung | 0 kW | 0 |
-| 12 kW Bezug | −10 kW | −100.000 |
-| 40 kW Bezug | −30 kW durch 1076 | −300.000 |
-| 12 kW Einspeisung | +10 kW | +100.000 |
-| 20 kW Einspeisung | +10 kW durch 1074 | +100.000 |
+### Fahrzeug angeschlossen und lädt
 
-**Restrisiko Netzentladung:** Liefert der Speicher abweichend vom Sollwert, kann die Schätzung falsch sein. Beispiel: Sollwert −8 kW, tatsächlich 0 kW, Referenz 10 kW Bezug. Die Regelung nimmt 18 kW Grundbezug an und setzt −16 kW; real wären etwa 6 kW Einspeisung möglich. Die Sperre ist deshalb kein garantierter physischer Schutz.
+- Erkennung über Status und Leistung der Anschlüsse A/B (1308/1358, 1306/1356). Beide melden derzeit 0; die Erkennung ist deshalb ein eigener Testpunkt mit einem echten Fahrzeug.
+- Während der Ladung wird 1200 auf die oben berechnete maximal verfügbare Leistung gesetzt und in jedem Lauf nachgeführt.
+- Endet die Ladung, gilt wieder PV-Überschuss oder Netzladen.
 
-## 5. Schutz- und Sonderfälle
+## 3. Teil B – SOC-Korrektur (Voraussetzung)
 
-| Situation | Aktuelles Verhalten |
-|---|---|
-| Heartbeat in AICONO aus | 0 kW, „Pausiert (Heartbeat aus)“ |
-| Außerhalb Zeitfenster | 0 kW, entsprechender Pausenstatus |
-| Kein Referenzwert | 0 kW, „Kein aktueller Wert vom Referenzzähler“ |
-| SOC mindestens 100 % / höchstens 10 % | kein Laden / kein Entladen |
-| SOC alt | `soc_updated_at` wird nicht geprüft |
-| 1052 meldet offline | Sollwerte werden trotzdem gesendet |
-| 1074 oder 1076 fehlt/offline/über 5 min alt | betroffene Richtung wird auf 0 kW begrenzt |
-| Miniserver/Sollwert-Eingang fehlt | kein Versand, Konfigurationsfehler |
-| Sendefehler | Fehlerstatus; letzter erfolgreicher Sollwert bleibt gespeichert |
+- SOC-Zuordnung des Speichers auf Register 1004 umstellen (idempotente Migration, nur wo heute 1006 eingetragen ist).
+- SOC älter als 5 Minuten gilt als unbekannt: dann kein Laden und kein Entladen aus der Automatik.
+- Handtests mit Entladen bleiben bis zur Prüfung dieser Korrektur ausgesetzt.
 
-„Aktiv (regelt)“ kann auch mit 0 kW erscheinen, etwa in der Ruhezone oder bei fehlender Grenze. Zeitfenster verwenden Europe/Berlin; bei 22:00–08:00 ist 08:00 bereits pausiert, Start gleich Ende bedeutet ganztägig.
-
-## 6. Heartbeat und Handbetrieb
-
-AICONO sendet 18 Zählerwerte im 10-s-Abstand je 3-Minuten-Lauf. 1052 steuert derzeit nur die Online-Anzeige, nicht die Regelpause. Beim Ausschalten geht der Eingang sofort und nach 3 s erneut auf 0. Kurze Verbindungsfehler werden nach 500 ms wiederholt; eine Warnung erscheint erst nach zwei aufeinanderfolgenden Fehlern.
-
-„Manuell“ stoppt die Automatik und sendet 0 kW. Handwerte schalten die Automatik ebenfalls aus. Laden wird durch 1074, Entladen durch 1076 und den geschätzten Netzbezug begrenzt; bei Einspeisung oder fehlendem Zählerwert ist manuelles Entladen gesperrt. **Mindestleistung und SOC-Grenzen gelten im Handbetrieb nicht.**
-
-## 7. Empfohlene Prüfreihenfolge
-
-1. **Grunddaten:** Referenzquelle/-alter, 1074/1076, SOC/SOH samt `soc_updated_at`, Heartbeat und letzten Sollwert prüfen.
-2. **Automatik:** Der Moduswechsel „Manuell → Automatik“ muss den manuellen Neutralwert und danach den Sofortlauf mit Berechnung, Sendewert und Status protokollieren. Bis zur SOC-Korrektur nicht mit Entladen testen.
-3. **Skalierung:** „Sollwert × 10.000 = Rohwert“ und spätere 1078-Rückmeldung vergleichen; Beispiel −26,8 kW → −268.000.
-4. **Regelrichtung:** Entladen bis zur SOC-Korrektur nicht auslösen; Laden ist wegen intern 100 % derzeit kein gültiger Nachweis. Später bei über 7 kW Bezug/Einspeisung negatives/positives Vorzeichen und entsprechende Netzreaktion erwarten.
-5. **Grenzen/Ruhezone:** Sollwert darf 1074/1076 nie überschreiten; unter 7 kW Abweichung ohne Speicher sind 0 kW zu erwarten.
-6. **Sonderfälle:** Zeitfenster und Heartbeat nur im Wartungsbetrieb testen und danach zurücksetzen. 1052 über einen 3-Minuten-Übergang beobachten; die Heartbeat-Pause muss unter 30 s bleiben. Daten- oder Sendeausfall nur kontrolliert, niemals durch gefährdende produktive Eingriffe testen.
-
-## 8. Umsetzung: Nullregelungs-Historie
+## 4. Teil C – Regel-Historie
 
 ### Protokollierung
 
-Eine neue, tenant-isolierte Historie speichert jeden Regellauf sowie Moduswechsel und Handbefehle, einschließlich Neutral-, Pausen- und Fehlerfällen. Der Eintrag erfolgt erst nach dem Sollwertversand; ein Schreibfehler wird nur protokolliert und verändert weder Sollwert noch Heartbeat-Ablauf. Dafür gibt es einen eigenen Test. Erfasst werden:
+Eine tenant-isolierte Historie speichert jeden Regellauf, Moduswechsel und Handbefehl, auch Pausen und Fehler. Der Eintrag entsteht erst nach dem Sollwertversand; ein Schreibfehler verändert weder Sollwert noch Heartbeat. Erfasst werden:
 
-- Zeitpunkt, Speicher und Status,
+- Zeitpunkt, Speicher, Status und **Betriebsart** (Nullregelung, PV-Überschuss, Netzladen, Fahrzeugladung),
 - Referenzwert, Quelle, Messzeitpunkt und Alter,
-- vorheriger und berechneter Sollwert sowie gesendeter Rohwert für 1200,
-- Ist-Wechselrichterleistung 1024 nur als Diagnosewert,
-- Grenzen 1074/1076, verwendeter SOC und `soc_updated_at`,
-- Heartbeat-Schalter, 1052-Wert und Messzeitpunkt,
-- Sendefehler.
+- vorheriger und berechneter Sollwert, gesendeter Rohwert für 1200,
+- **begrenzender Faktor** (Hausanschluss, Stations-Vorsicherung, 1074, Ladeleistung) mit den Rechenwerten,
+- Ist-Leistung 1024 als Diagnosewert, 1074/1076, SOC mit Zeitpunkt,
+- Heartbeat-Schalter, 1052 und Sendefehler.
 
-Ein späterer Loxone-Snapshot ergänzt **1078** am zeitlich und wertemäßig eindeutig passenden Eintrag. Die Anzeige unterscheidet „bestätigt“, „abweichend“ und „keine eindeutige Rückmeldung“; alte oder mehrdeutige Werte gelten nicht als Bestätigung.
+Ein späterer Snapshot ergänzt **1078** am eindeutig passenden Eintrag: „bestätigt“, „abweichend“ oder „keine eindeutige Rückmeldung“.
 
 ### Anzeige und Export
 
-Im Reiter **Energiemanagement** entsteht **„Nullregelung-Verlauf“** mit Datumsfilter, zunächst den letzten 50 Läufen, Details und CSV-Export für den gewählten Zeitraum. Zahlen erscheinen im deutschen Format, Zeiten in Europe/Berlin. Damit sind auch Langzeitprüfungen, Automatik-Umschaltung und Skalierung ohne Parallelnotizen möglich.
+Im Reiter **Energiemanagement** entsteht **„Regelverlauf“** mit Datumsfilter, standardmäßig den letzten 50 Läufen, Details und CSV-Export. Zahlen im deutschen Format, Zeiten in Europe/Berlin.
 
-### Technik und Betrieb
+## 5. Technische Details
 
-- Idempotente Migration mit Indizes, Tabellenrechten und strikter Tenant-RLS; Schreiben ausschließlich serverseitig.
-- Lesen und CSV-Export laufen über eine autorisierte Funktion, die den Tenant aus der Sitzung ableitet; `safeCell` verhindert CSV-Formel-Einschleusung.
-- Tägliche Löschung von Einträgen älter als 90 Tage als reine SQL-Aufgabe in pg_cron.
-- Eine gemeinsame Resolver-Funktion liefert Wert, Quelle und Messzeitpunkt; die bisherige Funktion bleibt ein Wrapper. Ein Test beweist, dass Regelung und Historie denselben kW-Wert verwenden.
-- Keine Änderung der Regel-, PV-Überschuss- oder Handwertlogik.
+- Migration (idempotent): Sicherungs- und Anschlussfelder am Standort, Ladeeinstellungen am Speicher, Historientabelle mit Indizes, Rechten und Tenant-RLS; Schreiben nur serverseitig.
+- Die Sicherungsberechnung liegt als eine gemeinsame Funktion neben der bestehenden Sollwertberechnung und wird von Automatik und Handbetrieb genutzt; die vorhandene Ampere/kW-Umrechnung des Lastmanagements wird wiederverwendet.
+- Sollwerte bleiben in kW und werden erst beim Senden umgerechnet; der Versand läuft weiter nur über den bestehenden Sollwertpfad.
+- Ein gemeinsamer Resolver liefert Referenzwert, Quelle und Messzeitpunkt für Regelung und Historie.
+- Lesen und CSV über eine autorisierte Funktion mit Tenant aus der Sitzung; `safeCell` gegen Formel-Einschleusung.
+- Tägliche Löschung älter als 90 Tage als reine SQL-Aufgabe; keine häufiger laufenden Zeitpläne.
 
-### Absicherung und Dokumentation
+## 6. Tests und Prüfung
 
-- Tests für Lauf-/Modusprotokolle, nicht störende Historienfehler, Resolver-Gleichheit, Sendefehler, eindeutige 1078-Zuordnung, Tenant-Trennung, Aufbewahrung und CSV-Schutz.
-- Angemeldete Browserprüfung an der ELMI über mindestens einen 3-Minuten-Übergang; keine gezielte Entladung oder produktive Störung.
-- Handbuch und Versionshistorie in vier Sprachen, CHANGELOG, RELEASE_NOTES, nächste MINOR-Version sowie Roadmap-Datei und Roadmap-Board.
-- Der separate Live-/Hetzner-Deploy bleibt ausstehend.
+- Rechentests: beide Sicherungen einzeln begrenzend, steigender Hausverbrauch, fehlende Sicherungsangabe, fehlender Messwert, PV-Überschuss mit und ohne Einspeisung, Netzladen, Fahrzeugladung, voller Akku, alter SOC.
+- Unverändertes Verhalten innerhalb des Zeitfensters als eigener Test.
+- Historie: Lauf- und Modusprotokolle, nicht störende Schreibfehler, 1078-Zuordnung, Tenant-Trennung, Aufbewahrung, CSV-Schutz.
+- Browserprüfung an deiner ELMI über mindestens einen Regelzyklus; Netzladen zuerst mit kleiner Ladeleistung.
+- Vor-Ort-Prüfung durch dich: Fahrzeug anstecken, Erkennung und Leistungsnachführung im Regelverlauf kontrollieren.
 
-Technische Grundlage sind die aktuell gelesenen Regel-, Sende- und Anzeigedateien, vorhandene Tests sowie die geprüften Datenbank- und Loxone-Werte deiner ELMI.
+## 7. Dokumentation und Auslieferung
+
+Handbuch und Versionshistorie in vier Sprachen, CHANGELOG, RELEASE_NOTES, nächste MINOR-Version, Roadmap-Datei und Roadmap-Board. Der separate Live-Deploy bleibt ausstehend; dort muss die Datenbankänderung zuerst laufen.
+
+## Optionale Ideen
+
+- Ist-Leistung 1024 statt letztem Sollwert in der Berechnung verwenden.
+- Regelpause, wenn 1052 offline meldet.
+- Sollwert bei kurzem Messwertausfall einen Zyklus halten.
