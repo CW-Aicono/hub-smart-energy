@@ -33,7 +33,7 @@ Rangfolge im Regler (neu):
 | Rang | Stufe |
 |---|---|
 | 1 | Heartbeat fehlt → 0 kW |
-| 2 | Fahrzeug lädt und hat Vorrang |
+| 2 | Fahrzeug lädt (beide Vorrang-Einstellungen, siehe Tabelle unten) |
 | 3 | Betriebsart des aktuellen Zeitfensters |
 | 4 | Grundeinstellung |
 
@@ -42,12 +42,13 @@ Ladendes Fahrzeug – was Register 1200 dann bewirkt (deine Angabe): Sobald ein 
 | Einstellung | Betriebsart des Fensters | Wert für 1200 bei ladendem Fahrzeug | Wirkung |
 |---|---|---|---|
 | Fahrzeug hat Vorrang | jede | maximal verfügbare Netzleistung | Akku + volle Netzleistung ins Fahrzeug |
-| Speicher hat Vorrang | Batterie laden | Leistung des Fensters (z. B. 10 kW), bis Ziel-Ladestand | Akku + 10 kW ins Fahrzeug; der Akku wird in dieser Zeit nicht geladen |
+| Speicher hat Vorrang | Batterie laden | Leistung des Fensters (z. B. 10 kW), unabhängig vom Ziel-Ladestand | Akku + 10 kW ins Fahrzeug; der Akku wird in dieser Zeit nicht geladen |
+| beide | jede, Ladestand ≤ Mindest-Ladestand oder unbekannt | maximal verfügbare Netzleistung | der Akku kann das Fahrzeug nicht mehr versorgen, das Netz übernimmt |
 | Speicher hat Vorrang | PV-Überschuss | Überschuss nach den PV-Regeln | Akku + Überschuss ins Fahrzeug, kein Netzstrom |
 | Speicher hat Vorrang | Nullregelung | bei Einspeisung der Überschuss, sonst 0 kW | kein Entladen ins Haus, solange ein Fahrzeug lädt |
 | Speicher hat Vorrang | Ruhe | 0 kW | Fahrzeug lädt nur aus dem Akku |
 
-„Speicher hat Vorrang" heißt also: Die Betriebsart des Fensters bleibt, die Netzleistung bleibt gering. Neu gegenüber heute ist nur die Zeile Nullregelung: Negative Werte werden bei ladendem Fahrzeug nicht gesendet, weil der Akku dann das Fahrzeug versorgt. Jede Zeile bekommt einen Test, und der Regelverlauf zeigt „Fahrzeug lädt" je Lauf.
+„Speicher hat Vorrang" heißt also: Die Betriebsart des Fensters bleibt, die Netzleistung bleibt gering. Neu gegenüber heute ist nur die Zeile Nullregelung: Negative Werte werden bei ladendem Fahrzeug nicht gesendet, weil der Akku dann das Fahrzeug versorgt. Die Zeile „Ladestand ≤ Mindest-Ladestand" hast du als „nur wenn gewünscht" markiert; ich habe sie aufgenommen und auf einen unbekannten Ladestand erweitert, weil das Fahrzeug sonst bei leerem Akku fast keine Leistung bekäme. Sag Bescheid, wenn sie entfallen soll. „Maximal verfügbar" bleibt immer durch Sicherungen und Register 1074 begrenzt. Jede Zeile bekommt einen Test, und der Regelverlauf zeigt „Fahrzeug lädt" je Lauf.
 
 Immer vorrangig und unverändert: Leistungsbegrenzung (Hausanschluss, Stations-Sicherung, Register 1074), Akkuschutz, Sperre bei Netzbezug während des Ladens.
 
@@ -123,7 +124,7 @@ Schritt 7 „PV-Überschussladen" entfällt bei Stationen mit Speicher. Ohne Spe
 
 | Stufe | Prüfung |
 |---|---|
-| 1. Vergleichstest | Für mehrere heutige Einstellungen (Nullregelung immer / Fenster / aus, mit und ohne Ladeplan, PV, mit und ohne Speicher) und mehrere Messwert-Fälle: alter und neuer Regler liefern in jeder Minute einer Woche denselben Wert, bei Stationsleistung = letzter Sollwert |
+| 1. Vergleichstest | Für mehrere heutige Einstellungen (Nullregelung immer / Fenster / aus, mit und ohne Ladeplan, PV, mit und ohne Speicher) und mehrere Messwert-Fälle: alter und neuer Regler liefern in jeder Minute einer Woche denselben Wert, bei Stationsleistung = letzter Sollwert. Gewollte Abweichungen sind im Test einzeln als erwartet aufgeführt und geprüft: (a) Nullregelung bei ladendem Fahrzeug nie negativ, (b) PV-Mindest-Überschuss mit Hysterese, (c) Fahrzeugregeln bei „Speicher hat Vorrang" (Fensterleistung unabhängig vom Ziel-Ladestand, maximale Netzleistung bei Ladestand ≤ Minimum). Jeder andere Unterschied lässt den Test scheitern |
 | 2. Zeit-Tests | Fenster über Mitternacht mit Wochentag des Starttags, einzelne Wochentage, Umstellung auf Sommerzeit (28.03.2027) und Winterzeit (31.10.2027), mit und ohne Speicher |
 | 3. PV-Tests | Jede Zeile der Hysterese-Tabelle; zwei Sofort-Läufe im Sekundenabstand beenden das Laden nicht, 2,5 Minuten darunter schon; Duldung nur innerhalb des Puffers; Netzbezug → sofort 0; nie Entladen; nie über Sicherung und 1074 |
 | 4. Fahrzeug | Jede Zeile der Fahrzeug-Tabelle, mit beiden Vorrang-Einstellungen |
