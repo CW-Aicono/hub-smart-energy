@@ -28,7 +28,7 @@ Pro Standort (nichts fest vorgegeben):
 
 - **Hausanschluss-Vorsicherung** in Ampere,
 - **Stations-Vorsicherung** in Ampere,
-- **Anschlussart** (Phasen/Spannung) zur Umrechnung in kW; bis zu deiner Antwort als dreiphasig 400 V vorbelegt, aber änderbar,
+- Umrechnung in kW für beide Sicherungen **dreiphasig mit 400 V** (\(P=\sqrt{3}\cdot 400\,\text{V}\cdot I\); 63 A entsprechen etwa 43,6 kW),
 - **Sicherheitsabstand** zur Sicherung in kW.
 
 Pro Speicher:
