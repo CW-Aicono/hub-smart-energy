@@ -18,6 +18,12 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='energy_storages' AND column_name='heartbeat_ack_seen_at') THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Zeitpunkt der Heartbeat-Rueckmeldung des Speichers fehlt (Migration 0099)';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid=to_regprocedure('public.energy_storages_lock_grid_discharge()')
+       AND prosrc LIKE '%''zero_grid''%' AND prosrc LIKE '%NEW.allow_grid_discharge := false%')
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.energy_storages'::regclass
+       AND tgfoid=to_regprocedure('public.energy_storages_lock_grid_discharge()') AND tgenabled IN ('O','A')) THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Speicher-Schutzregel erlaubt keine Nullregelung oder Netzexport-Schutz fehlt (Migration 0100)';
+  END IF;
   IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='charge_points'
         AND column_name IN ('charging_type','data_source','loxone_integration_id','loxone_bindings')) <> 4 THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Ladepunkt-Spalten fuer Modbus/Loxone fehlen (Migrationen 0096/0097)';

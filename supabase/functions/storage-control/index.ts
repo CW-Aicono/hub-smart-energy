@@ -86,9 +86,13 @@ Deno.serve(async (req) => {
     if (body.action === "mode") {
       if (body.mode === "auto") {
         if (!s.zero_ref_meter_id) return jsonResponse({ error: "Kein Referenzzähler hinterlegt" }, 409, cors);
-        const { error: upErr } = await svc.from("energy_storages")
-          .update({ control_mode: "zero_grid", allow_self_discharge: true, zero_last_state: null }).eq("id", s.id);
+        const { data: saved, error: upErr } = await svc.from("energy_storages")
+          .update({ control_mode: "zero_grid", allow_self_discharge: true, zero_last_state: null }).eq("id", s.id)
+          .select("control_mode").single();
         if (upErr) throw upErr;
+        if (saved?.control_mode !== "zero_grid") {
+          return jsonResponse({ success: false, error: "Automatik konnte nicht gespeichert werden. Die Speicher-Schutzregel muss aktualisiert werden (Migration 0100)." }, 409, cors);
+        }
         // Sofort regeln: der von Hand gesetzte Wert wird durch den eigenen Sollwert ersetzt.
         const [r] = await runZeroGridStorages(svc, new Date(), { storageId: s.id });
         const ok = !!r && r.state !== "error" && r.state !== "not_configured";

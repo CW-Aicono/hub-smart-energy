@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.52.1 – 09.12.2026
+- ELMI-Speicher: Umschalten auf „Automatik“ repariert. Eine alte Schutzregel setzte die Nullregelung wieder auf „Manuell“ zurück. Die Sperre für Entladung ins öffentliche Netz bleibt unverändert.
+
 ## v1.52.0 – 08.12.2026
 - ELMI AiO 360: Was in der Registertabelle zugeordnet ist, gilt automatisch auch für die Ladestation (Heartbeat-Rückmeldung, Status und Ladeleistung der Ladepunkte A/B). Die Felder unter „Live-Werte aus Loxone“ müssen nicht mehr doppelt ausgefüllt werden.
 - Online-Anzeige nach Heartbeat-Rückmeldung: Beim Zählerwert ist die Station bei Rückmeldung 0 sofort offline, beim Impuls (1/0) erst nach 60 Sekunden ohne 1.

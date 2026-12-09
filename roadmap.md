@@ -1,5 +1,8 @@
 # Roadmap
 
+## ELMI Automatik-Umschaltung (09.12., Leon)
+- [x] v1.52.1: Veraltete Speicher-Schutzregel repariert (Migration 0100), gespeicherte Betriebsart geprüft; SQL- und Regler-Tests, angemeldete Ansicht und isolierter inaktiver Testspeicher verifiziert. Echte Station nicht umgeschaltet.
+
 ## Loxone-Station: Online per Heartbeat-Rückmeldung, „Lädt“ nur mit Fahrzeug (08.12., Leon)
 - [x] v1.52.0: Registertabelle gilt automatisch für die Ladestation (1052, 1308/1358, 1306/1356); Online-Regel je Heartbeat-Signal (Zähler 0 → sofort offline, Impuls → nach 60 s). Test mit echter Station durch Leon offen.
 - [x] v1.51.1: Heartbeat ausschalten setzt den Eingang sofort auf 0 (auch beim Zählerwert).

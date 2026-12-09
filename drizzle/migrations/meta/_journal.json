@@ -701,6 +701,13 @@
       "when": 1796744834233,
       "tag": "0099_storage_heartbeat_ack_seen_at",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796794111399,
+      "tag": "0100_storage_zero_grid_mode_guard",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,9 @@
 # Änderungsprotokoll (intern)
 
+## v1.52.1 – 09.12.2026
+- Fix ELMI Automatik: `energy_storages_lock_grid_discharge` erlaubte nur `monitor_only`/`pv_surplus` und setzte `zero_grid` still auf Manuell zurück. Migration 0100 erlaubt die Nullregelung, sperrt Netzexport weiterhin und schaltet keine vorhandenen Speicher um.
+- `storage-control` prüft die tatsächlich gespeicherte Betriebsart vor dem Regellauf. Live-Readiness prüft die aktuelle Schutzfunktion und ihren aktiven Trigger. Für Live Migration 0100 und `storage-control` deployen; keine Datenlöschung. Regressionstests der echten SQL-Triggerfunktion; Handbuch vier Sprachen.
+
 ## v1.52.0 – 08.12.2026
 - Ladestation über Loxone / ELMI AiO 360 (Leon): Online-Regel je Heartbeat-Signal in `heartbeatAckOnline` (`_shared/elmiAio.ts`). Zählerwert: Rückmeldung 0 oder kein in den letzten 60 s gesendeter Zähler → sofort offline. Impuls (1/0): offline erst, wenn die Rückmeldung 60 s (+20 s Speichertakt) keine 1 gezeigt hat. Freigabe: online solange ≠ 0. Ohne verknüpften Speicher unverändert (Zählerprüfung).
 - Für den Impuls liest der Heartbeat-Takt (`_shared/storageHeartbeat.ts`) die Rückmeldung (zugeordnetes Register 1052) je Schlag, solange die 1 anliegt, über die neue interne `loxone-api`-Aktion `readState` (nur Service-Role, `/state`, nie an Schreib-Eingänge) und speichert höchstens alle 20 s `energy_storages.heartbeat_ack_seen_at`. Ein zusätzlicher Miniserver-Aufruf je 10 s nur bei Signal „Impuls“ mit zugeordneter Rückmeldung.
