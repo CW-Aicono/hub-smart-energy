@@ -21,7 +21,8 @@ Statt drei getrennter Einstellungen (Zeitfenster der Nullregelung, Ladeplan, PV-
 | PV-Überschuss | lädt nur mit Überschuss; nie aus dem Netz, nie Entladen | ja |
 | Ruhe | 0 kW | ja |
 
-- Ein Zeitfenster: von – bis, Wochentage, Betriebsart. Bei Netzladen zusätzlich Leistung und Ziel-Ladestand je Fenster.
+- Ein Zeitfenster ist eine Zeile: von – bis, Wochentage und direkt dahinter die Auswahl der Betriebsart (PV-Überschuss, Nullregelung, Batterie laden, Ruhe). „Zeitfenster hinzufügen" legt eine neue Zeile an, in der die Betriebsart sofort gewählt wird.
+- Bei „Batterie laden" (Netzladen) erscheint in derselben Zeile die Ladestrategie: feste Leistung (kW) oder maximal verfügbare Leistung, dazu der Ziel-Ladestand. Beides gilt je Zeitfenster.
 - Zeitfenster dürfen sich am selben Wochentag nicht überschneiden (auch nicht über Mitternacht). Damit gibt es nie zwei Betriebsarten gleichzeitig und keine versteckte Rangfolge mehr.
 - Das eigene Zeitfenster der Nullregelung und die Auswahl „immer / Zeitfenster" entfallen.
 - Folge: Der eigene Ein/Aus-Schalter der Nullregelung (v1.60.0) entfällt ebenfalls. Nullregelung ist aus, wenn weder ein Zeitfenster noch die Grundeinstellung sie nutzt.
@@ -92,8 +93,9 @@ Einschränkung, die ich bewusst einbaue: Im geduldeten ersten Lauf werden die 5 
  ├── Wochenplan
  │     Tagesübersicht (heute, eine Zeile je Betriebsart)
  │     Grundeinstellung [Nullregelung | PV-Überschuss | Ruhe]
- │     Zeitfenster: von – bis, Wochentage, Betriebsart
- │        bei Netzladen: Leistung, Ziel-Ladestand
+ │     Zeitfenster (eine Zeile): von – bis | Wochentage | Betriebsart
+ │        bei „Batterie laden": Ladestrategie [fest kW | maximal], Ziel-Ladestand
+ │     [+ Zeitfenster hinzufügen]
  ├── Einstellungen Nullregelung: Puffer, Mindest-Ladestand
  └── Einstellungen PV-Überschuss: Puffer, Mindest-Überschuss für Start
 ```
