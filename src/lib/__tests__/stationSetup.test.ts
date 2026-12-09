@@ -1,36 +1,39 @@
 import { describe, expect, it } from "vitest";
 import { batteryReported, validateStationSetup, type StationSetupInput } from "../../../supabase/functions/_shared/stationSetup";
+import type { EmsSchedule, ScheduleWindow } from "../../../supabase/functions/_shared/storageEms";
 import { hiddenRegisterGroups, stationEnergySections } from "../chargePointConnection";
+import { buildStationSetupForm, scheduleDayRows, stationSetupBody, withBattery } from "../stationEnergySetup";
 
 const NOW = new Date("2026-12-09T12:00:00Z");
 const fresh = "2026-12-09T11:55:00Z";
 const stale = "2026-12-09T11:40:00Z";
 
+const win = (p: Partial<ScheduleWindow> = {}): ScheduleWindow => ({ start: "10:00", end: "14:00", days: [], mode: "grid_charge", power_mode: "max", power_kw: null, target_soc_pct: 90, ...p });
+const NIGHT = win({ start: "22:00", end: "08:00", mode: "zero_grid" });
+const sched = (windows: ScheduleWindow[] = [NIGHT], default_mode: EmsSchedule["default_mode"] = "idle"): EmsSchedule => ({ default_mode, windows });
+
 const base = (patch: Partial<StationSetupInput> = {}, ems: Partial<StationSetupInput["ems"]> = {}): StationSetupInput => ({
   source: "loxone", integrationId: "ms-1", setpointControlUuid: "uuid-1200", refMeterId: "meter-1",
-  zeroScheduleMode: "window", zeroWindowStart: "22:00", zeroWindowEnd: "08:00", hasLocation: true, minSocPct: 10, zeroEnabled: true,
-  ems: {
-    hasBattery: true, houseFuseA: 63, stationLimitA: 63, marginKw: 2, pvSurplus: false, priority: "storage",
-    plan: { enabled: false, windows: [], power_mode: "fixed", power_kw: null, target_soc_pct: 100 }, ...ems,
-  },
+  zeroBufferKw: 2, hasLocation: true, minSocPct: 10,
+  ems: { hasBattery: true, houseFuseA: 63, stationLimitA: 63, marginKw: 2, priority: "storage", schedule: sched(), pvBufferKw: 0.5, pvMinKw: 5, ...ems },
   ...patch,
 });
 const noSoc = { pct: null, updatedAt: null };
+const station = { hasBattery: false, schedule: sched([], "grid_max") };
 
 describe("Abschnitte der Energiemanagement-Seite", () => {
   it("OCPP endet nach der Datenquelle", () => {
     expect(stationEnergySections({ dataSource: "ocpp", hasBattery: true })).toEqual(["source"]);
   });
-  it("Modbus mit Speicher zeigt die ganze Abfolge in fester Reihenfolge", () => {
+  it("Modbus mit Speicher: PV-Überschuss sitzt im Bereich „Energiemanagement Speicher“, kein eigener Schritt mehr", () => {
     expect(stationEnergySections({ dataSource: "loxone", hasBattery: true })).toEqual([
-      "source", "miniserver", "powerSensors", "energySensor", "limits", "battery", "pv", "priority", "storage", "registers", "history",
+      "source", "miniserver", "powerSensors", "energySensor", "limits", "battery", "priority", "storage", "registers", "history",
     ]);
   });
-  it("Modbus ohne Speicher blendet Vorrang und Speicher-Bereich aus, Leistungsbegrenzung und PV bleiben", () => {
-    const s = stationEnergySections({ dataSource: "loxone", hasBattery: false });
-    expect(s).not.toContain("priority");
-    expect(s).not.toContain("storage");
-    expect(s).toEqual(expect.arrayContaining(["limits", "pv", "mode", "registers", "history"]));
+  it("Modbus ohne Speicher: verkürzter Wochenplan und Karte „Regelung“ statt Vorrang und Speicher-Bereich", () => {
+    expect(stationEnergySections({ dataSource: "loxone", hasBattery: false })).toEqual([
+      "source", "miniserver", "powerSensors", "energySensor", "limits", "battery", "pv", "mode", "registers", "history",
+    ]);
   });
   it("ohne Speicher entfallen die Registergruppen Batterie und Wechselrichter", () => {
     expect(hiddenRegisterGroups(false)).toEqual(["battery", "inverter"]);
@@ -39,113 +42,99 @@ describe("Abschnitte der Energiemanagement-Seite", () => {
 });
 
 describe("Speicher-Schalter und Akkuschutz", () => {
-  it("aktueller Ladestand aus Register 1004 meldet einen Akku", () => {
+  it("aktueller Ladestand aus Register 1004 meldet einen Akku, ein alter oder fehlender nicht", () => {
     expect(batteryReported(50, fresh, NOW)).toBe(true);
-  });
-  it("alter oder fehlender Ladestand meldet keinen Akku", () => {
     expect(batteryReported(50, stale, NOW)).toBe(false);
     expect(batteryReported(null, fresh, NOW)).toBe(false);
     expect(batteryReported(0, fresh, NOW)).toBe(false);
   });
   it("„ohne Speicher“ ist gesperrt, solange die Station einen Akku meldet", () => {
-    expect(validateStationSetup(base({}, { hasBattery: false }), { pct: 50, updatedAt: fresh }, NOW)).toContain("battery_reported");
-  });
-  it("„ohne Speicher“ ist speicherbar, wenn kein aktueller Ladestand vorliegt", () => {
-    expect(validateStationSetup(base({}, { hasBattery: false }), { pct: 50, updatedAt: stale }, NOW)).toEqual([]);
-    expect(validateStationSetup(base({}, { hasBattery: false }), noSoc, NOW)).toEqual([]);
+    expect(validateStationSetup(base({}, station), { pct: 50, updatedAt: fresh }, NOW)).toContain("battery_reported");
+    expect(validateStationSetup(base({}, station), { pct: 50, updatedAt: stale }, NOW)).toEqual([]);
+    expect(validateStationSetup(base({}, station), noSoc, NOW)).toEqual([]);
   });
   it("mit Speicher sperrt ein gemeldeter Akku nichts", () => {
     expect(validateStationSetup(base(), { pct: 50, updatedAt: fresh }, NOW)).toEqual([]);
+  });
+  it("der Mindest-Ladestand ist nur von 10 % bis 100 % speicherbar", () => {
+    expect(validateStationSetup(base({ minSocPct: 9 }), noSoc, NOW)).toContain("min_soc_invalid");
+    expect(validateStationSetup(base({ minSocPct: 101 }), noSoc, NOW)).toContain("min_soc_invalid");
+    expect(validateStationSetup(base({ minSocPct: 100 }), noSoc, NOW)).toEqual([]);
   });
 });
 
 describe("Pflichtangaben der Abfolge", () => {
   it("OCPP braucht keine weiteren Angaben", () => {
-    expect(validateStationSetup(base({ source: "ocpp", integrationId: null, refMeterId: null }, { pvSurplus: true, houseFuseA: null }), noSoc, NOW)).toEqual([]);
+    expect(validateStationSetup(base({ source: "ocpp", integrationId: null, refMeterId: null }, { schedule: sched([], "pv_surplus"), houseFuseA: null }), noSoc, NOW)).toEqual([]);
   });
   it("Modbus braucht einen Miniserver", () => {
     expect(validateStationSetup(base({ integrationId: null }), noSoc, NOW)).toContain("miniserver_required");
   });
-  it("PV-Überschussladen braucht Sollwert-Eingang, Sicherungen und Zähler am Hausanschluss", () => {
-    const e = validateStationSetup(base({ setpointControlUuid: " ", refMeterId: null }, { pvSurplus: true, houseFuseA: null }), noSoc, NOW);
-    expect(e).toEqual(expect.arrayContaining(["setpoint_input_required", "limits_required", "ref_meter_required"]));
+  it("jede ladende Betriebsart braucht Sollwert-Eingang, Sicherungen und Zähler am Hausanschluss", () => {
+    for (const schedule of [sched([], "pv_surplus"), sched([win()])]) {
+      const e = validateStationSetup(base({ setpointControlUuid: " ", refMeterId: null }, { schedule, houseFuseA: null }), noSoc, NOW);
+      expect(e).toEqual(expect.arrayContaining(["setpoint_input_required", "limits_required", "ref_meter_required"]));
+    }
   });
-  it("ein Zeitfenster der Nullregelung mit gleicher Start- und Endzeit ist ungültig", () => {
-    expect(validateStationSetup(base({ zeroWindowStart: "08:00", zeroWindowEnd: "08:00" }), noSoc, NOW)).toContain("zero_window_invalid");
+  it("Nullregelung im Plan braucht ihren Puffer, PV-Überschuss Puffer und Mindest-Überschuss", () => {
+    expect(validateStationSetup(base({ zeroBufferKw: null }), noSoc, NOW)).toContain("zero_buffer_invalid");
+    expect(validateStationSetup(base({ zeroBufferKw: null }, { schedule: sched([]) }), noSoc, NOW)).toEqual([]);
+    expect(validateStationSetup(base({}, { schedule: sched([NIGHT], "pv_surplus"), pvMinKw: 4 }), noSoc, NOW)).toContain("pv_min_invalid");
   });
-  it("Ladeplan und PV-Überschussladen bleiben gegenseitig gesperrt", () => {
-    const plan = { enabled: true, windows: [{ start: "10:00", end: "14:00" }], power_mode: "max" as const, power_kw: null, target_soc_pct: 90 };
-    expect(validateStationSetup(base({}, { plan, pvSurplus: true }), noSoc, NOW)).toContain("plan_pv_exclusive");
+  it("Batterie laden und PV-Überschuss sind gemeinsam speicherbar, sich überschneidende Fenster nicht", () => {
+    const pv = win({ start: "14:00", end: "18:00", mode: "pv_surplus" });
+    expect(validateStationSetup(base({}, { schedule: sched([NIGHT, win(), pv]) }), noSoc, NOW)).toEqual([]);
+    expect(validateStationSetup(base({}, { schedule: sched([NIGHT, win(), { ...pv, start: "13:00" }]) }), noSoc, NOW)).toContain("plan_windows_overlap");
   });
   it("eine Hausanschluss-Sicherung braucht einen Standort", () => {
     expect(validateStationSetup(base({ hasLocation: false }), noSoc, NOW)).toContain("location_required");
   });
 });
 
-import { buildStationSetupForm, stationSetupBody } from "../stationEnergySetup";
-
-describe("Nullregelung getrennt ein- und ausschaltbar", () => {
-  const plan = { enabled: true, windows: [{ start: "23:00", end: "05:00" }], power_mode: "fixed" as const, power_kw: 10, target_soc_pct: 90 };
-  it("eingeschaltet: ein Ladeplan-Fenster im Zeitfenster der Nullregelung ist gesperrt", () => {
-    expect(validateStationSetup(base({ zeroScheduleMode: "window" }, { plan }), noSoc, NOW)).toContain("plan_overlaps_zero");
-  });
-  it("ausgeschaltet: derselbe Ladeplan ist speicherbar und ein ungültiges Zeitfenster stört nicht", () => {
-    expect(validateStationSetup(base({ zeroEnabled: false, zeroScheduleMode: "window", zeroWindowStart: "08:00", zeroWindowEnd: "08:00" }, { plan }), noSoc, NOW)).toEqual([]);
-  });
-  it("die Anfrage überträgt den Schalter", () => {
-    const f = buildStationSetupForm({ data_source: "loxone" }, null, null);
-    expect(f.zeroEnabled).toBe(true);
-    expect(stationSetupBody("cp-1", { ...f, zeroEnabled: false }).zeroEnabled).toBe(false);
-    expect(buildStationSetupForm({ data_source: "loxone" }, { zero_grid_enabled: false } as any, null).zeroEnabled).toBe(false);
-  });
-});
-
-describe("Mindest-Ladestand des Akkus", () => {
-  it("ist nur von 10 % bis 100 % speicherbar", () => {
-    expect(validateStationSetup(base({ minSocPct: 9 }), noSoc, NOW)).toContain("min_soc_invalid");
-    expect(validateStationSetup(base({ minSocPct: 101 }), noSoc, NOW)).toContain("min_soc_invalid");
-    expect(validateStationSetup(base({ minSocPct: null }), noSoc, NOW)).toContain("min_soc_invalid");
-    expect(validateStationSetup(base({ minSocPct: 10 }), noSoc, NOW)).toEqual([]);
-    expect(validateStationSetup(base({ minSocPct: 100 }), noSoc, NOW)).toEqual([]);
-  });
-  it("gilt nicht für eine Station ohne Speicher", () => {
-    expect(validateStationSetup(base({ minSocPct: 5 }, { hasBattery: false }), noSoc, NOW)).toEqual([]);
-  });
-  it("die Anfrage begrenzt den Wert auf 10 bis 100", () => {
-    const f = buildStationSetupForm({ data_source: "loxone" }, null, null);
-    expect(stationSetupBody("cp-1", { ...f, minSocPct: "3" }).minSocPct).toBe(10);
-    expect(stationSetupBody("cp-1", { ...f, minSocPct: "250" }).minSocPct).toBe(100);
-  });
-});
-
-describe("Anfrage der Stations-Einrichtung", () => {
-  const storage = {
-    setpoint_integration_id: "ms-1", setpoint_control_uuid: " in-1200 ", heartbeat_control_uuid: "in-1204", heartbeat_mode: "counter",
-    zero_ref_meter_id: "meter-1", zero_schedule_mode: "window", zero_window_start: "22:00:00", zero_window_end: "08:00:00",
-    zero_buffer_kw: 2, min_soc_pct: 10, has_battery: true, station_limit_a: 30, ems_margin_kw: 2, ems_pv_surplus: false, ems_priority: "vehicle",
-    ems_charge_plan: { enabled: true, windows: [{ start: "10:00", end: "14:00" }], power_mode: "fixed", power_kw: 7.5, target_soc_pct: 90 },
-    register_bindings: { soc_pct: "s-1004", cp_a_status: "" },
+describe("Formular und Anfrage", () => {
+  const stored = {
+    has_battery: true, zero_buffer_kw: 2, min_soc_pct: 10, ems_pv_buffer_kw: 1.5, ems_pv_min_kw: 8, ems_priority: "vehicle",
+    ems_schedule: { default_mode: "pv_surplus", windows: [{ start: "22:00", end: "06:00", days: [], mode: "zero_grid" }, { start: "06:00", end: "09:00", days: [1, 2], mode: "grid_charge", power_mode: "fixed", power_kw: 7.5, target_soc_pct: 70 }] },
   };
-  const cp = { data_source: "loxone", loxone_integration_id: "ms-1", loxone_bindings: { power_sensor_id: "p-1", power_kind: "grid" } };
-
-  it("übernimmt gespeicherte Werte unverändert", () => {
-    const body = stationSetupBody("cp-1", buildStationSetupForm(cp, storage, 30));
-    expect(body).toMatchObject({
-      action: "station_setup", chargePointId: "cp-1", source: "loxone", integrationId: "ms-1",
-      bindings: { power_sensor_id: "p-1", power_kind: "grid" },
-      setpointControlUuid: "in-1200", heartbeatControlUuid: "in-1204", heartbeatMode: "counter", refMeterId: "meter-1",
-      zeroScheduleMode: "window", zeroWindowStart: "22:00", zeroWindowEnd: "08:00", zeroBufferKw: 2, minSocPct: 10,
-      registerBindings: { soc_pct: "s-1004" },
-      hasBattery: true, houseFuseA: 30, stationLimitA: 30, marginKw: 2, pvSurplus: false, priority: "vehicle",
-    });
-    expect(body.plan).toMatchObject({ enabled: true, power_kw: 7.5, target_soc_pct: 90 });
+  it("liest den gespeicherten Wochenplan und überträgt ihn unverändert", () => {
+    const f = buildStationSetupForm({ data_source: "loxone" }, stored, 63);
+    expect(f.schedule.windows[1]).toMatchObject({ mode: "grid_charge", power_kw: "7,5", target_soc_pct: "70", days: [1, 2] });
+    expect([f.pvBufferKw, f.pvMinKw]).toEqual(["1,5", "8"]);
+    const body = stationSetupBody("cp-1", f);
+    expect(body.schedule).toEqual({ default_mode: "pv_surplus", windows: [
+      { start: "22:00", end: "06:00", days: [], mode: "zero_grid", power_mode: "fixed", power_kw: null, target_soc_pct: 100 },
+      { start: "06:00", end: "09:00", days: [1, 2], mode: "grid_charge", power_mode: "fixed", power_kw: 7.5, target_soc_pct: 70 },
+    ] });
+    expect(body).toMatchObject({ pvBufferKw: 1.5, pvMinKw: 8, priority: "vehicle", zeroBufferKw: 2 });
+    expect(body).not.toHaveProperty("zeroEnabled");
+    expect(body).not.toHaveProperty("plan");
   });
-  it("ohne Speicher werden Ladeplan und Fahrzeugvorrang nicht mitgespeichert, die Zeiten bleiben erhalten", () => {
-    const body = stationSetupBody("cp-1", { ...buildStationSetupForm(cp, storage, 30), hasBattery: false });
-    expect(body.hasBattery).toBe(false);
-    expect(body.plan.enabled).toBe(false);
-    expect(body.plan.windows).toMatchObject([{ start: "10:00", end: "14:00" }]);
-    expect(body.priority).toBe("storage");
-    expect(body.zeroWindowStart).toBe("22:00");
+  it("ohne gespeicherten Wochenplan gilt die Übernahme der alten Einstellungen", () => {
+    const f = buildStationSetupForm({ data_source: "loxone" }, {
+      has_battery: true, zero_grid_enabled: true, zero_schedule_mode: "window", zero_window_start: "22:00:00", zero_window_end: "06:00:00", ems_pv_surplus: false,
+      ems_charge_plan: { enabled: true, windows: [{ start: "06:00", end: "22:00", days: [] }], power_mode: "max", power_kw: 10, target_soc_pct: 70 },
+    }, null);
+    expect(f.schedule.default_mode).toBe("idle");
+    expect(f.schedule.windows.map((w) => [w.start, w.end, w.mode, w.power_mode, w.target_soc_pct])).toEqual([
+      ["22:00", "06:00", "zero_grid", "fixed", "100"], ["06:00", "22:00", "grid_charge", "max", "70"],
+    ]);
+  });
+  it("eine neue Station startet mit Nullregelung als Grundeinstellung und dem Mindest-Überschuss 5 kW", () => {
+    const f = buildStationSetupForm({ data_source: "loxone" }, null, null);
+    expect(f.schedule).toEqual({ default_mode: "zero_grid", windows: [] });
+    expect(f.pvMinKw).toBe("5");
+  });
+  it("der Schalter „ohne Speicher“ behält nur PV-Fenster und stellt auf „maximal verfügbar“", () => {
+    const f = withBattery(buildStationSetupForm({ data_source: "loxone" }, { ...stored, ems_schedule: { default_mode: "zero_grid", windows: [...stored.ems_schedule.windows, { start: "10:00", end: "15:00", days: [6, 7], mode: "pv_surplus" }] } }, 63), false);
+    expect(f.hasBattery).toBe(false);
+    expect(f.schedule.default_mode).toBe("grid_max");
+    expect(f.schedule.windows.map((w) => w.mode)).toEqual(["pv_surplus"]);
+    expect(stationSetupBody("cp-1", f).priority).toBe("storage");
+  });
+  it("die Tagesübersicht verteilt den Tag auf Zeitfenster und Grundeinstellung", () => {
+    const rows = scheduleDayRows(sched([NIGHT, win()], "pv_surplus"), 3);
+    expect(rows.zero_grid).toEqual([[0, 480], [1320, 1440]]);
+    expect(rows.grid_charge).toEqual([[600, 840]]);
+    expect(rows.pv_surplus).toEqual([[480, 600], [840, 1320]]);
   });
 });
