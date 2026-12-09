@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.58.1 – 09.12.2026
+- Der Mindest-Ladestand der Batterie lässt sich nur noch von 10 % bis 100 % einstellen.
+
 ## v1.58.0 – 09.12.2026
 - ELMI-Stationen über Modbus: Die Seite „Energiemanagement“ führt jetzt Schritt für Schritt von oben nach unten – Datenquelle, Miniserver, Sensoren, Leistungsbegrenzung, Speicher ja/nein, PV-Überschussladen, Vorrang, Regelung, Energiemanagement Speicher, Register und Regelverlauf.
 - Station ohne Speicher: Mit dem Schalter „Station hat einen Batteriespeicher“ verschwinden alle Bereiche, die den Akku steuern oder abfragen. Meldet die Station einen Ladestand, lässt sich „ohne Speicher“ zum Schutz des Akkus nicht speichern.

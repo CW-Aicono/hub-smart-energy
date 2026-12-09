@@ -83,7 +83,7 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
   const errors = validateStationSetup({
     source: body.source, integrationId: body.integrationId, setpointControlUuid: body.setpointControlUuid, refMeterId: body.refMeterId,
     zeroScheduleMode: body.zeroScheduleMode, zeroWindowStart: body.zeroWindowStart, zeroWindowEnd: body.zeroWindowEnd,
-    hasLocation: !!cp.location_id, ems,
+    hasLocation: !!cp.location_id, minSocPct: body.minSocPct, ems,
   }, { pct: storage?.current_soc_pct ?? null, updatedAt: storage?.soc_updated_at ?? null });
   if (errors.length > 0) return jsonResponse({ success: false, error: "Einstellungen unvollständig", errors }, 200, cors);
 

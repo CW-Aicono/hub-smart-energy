@@ -2,6 +2,8 @@
 
 ## ELMI: Energiemanagement-Seite als Abfolge (09.12., Leon)
 - [x] v1.58.0: Abfolge Datenquelle → Miniserver → Sensoren → Leistungsbegrenzung → Speicher ja/nein → PV → Vorrang → Regelung → Energiemanagement Speicher → Register → Regelverlauf; ein Speichern (Transaktion, Migration 0108), Akkuschutz-Sperre am Speicher-Schalter, Audit-Eintrag, Steuerungs-Eintrag wird automatisch angelegt.
+- [x] v1.58.1: Mindest-Ladestand der Batterie nur von 10 % bis 100 % einstellbar (Oberfläche und Server).
+- [ ] Nullregelung abschaltbar: Schalter Automatik/Manuell in den Bereich Nullregelung, Felder je nach Betriebsart (Leon, 09.12.).
 - [ ] Vorschlag (eigener Plan): Ist-Leistung der Station (1070/1072) statt letztem Sollwert für die Reserve am Hausanschluss.
 - [ ] Wartet auf Nutzer: schriftliche ELMI-Bestätigung zu Register 1200 bei Fahrzeugladung; Schutz je Phase im Miniserver; 1074 in der ELMI-Weboberfläche (derzeit 10 kW) begrenzt auch den Netzbezug fürs Fahrzeug.
 - [ ] Extern: Live-Deploy v1.58.0 (Migration 0108 zuerst, dann `storage-control`, dann Oberfläche).

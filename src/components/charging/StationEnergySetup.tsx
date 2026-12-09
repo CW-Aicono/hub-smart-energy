@@ -22,11 +22,11 @@ import ElmiRegisterTable from "@/components/charging/ElmiRegisterTable";
 import StorageControlHistoryCard from "@/components/charging/StorageControlHistoryCard";
 import { berlinNowMinutes, ChargePlanSection, TimelineRow } from "@/components/charging/EmsChargePlanSection";
 import { hiddenRegisterGroups, stationEnergySections, type StationEnergySection } from "@/lib/chargePointConnection";
-import { buildStationSetupForm, stationSetupBody, stationSetupEms, stationSetupInput, type StationSetupForm } from "@/lib/stationEnergySetup";
+import { buildStationSetupForm, parseDe, stationSetupBody, stationSetupEms, stationSetupInput, type StationSetupForm } from "@/lib/stationEnergySetup";
 import { resolveLoxoneSources, type LoxoneChargePointLive } from "@/lib/loxoneChargePoint";
 import { useLinkedStorages } from "@/hooks/useLoxoneChargePointLive";
 import { fuseKw, windowSegments, type ChargePlan } from "../../../supabase/functions/_shared/storageEms";
-import { batteryReported, validateStationSetup } from "../../../supabase/functions/_shared/stationSetup";
+import { batteryReported, MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, validateStationSetup } from "../../../supabase/functions/_shared/stationSetup";
 import { elmiPowerLimits, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 
 interface Props {
@@ -453,7 +453,9 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" inputMode="decimal" value={form.zeroBufferKw} onChange={(e) => set({ zeroBufferKw: e.target.value })} disabled={!canEdit} /></div>
-                <div><Label htmlFor="elmi-soc">{t("elmiCtl.minSoc")} (%)</Label><Input id="elmi-soc" inputMode="decimal" value={form.minSocPct} onChange={(e) => set({ minSocPct: e.target.value })} disabled={!canEdit} /></div>
+                <div><Label htmlFor="elmi-soc">{t("elmiCtl.minSoc")} (%)</Label><Input id="elmi-soc" type="number" min={MIN_SOC_FLOOR_PCT} max={MIN_SOC_CEIL_PCT} step="1" value={form.minSocPct.replace(",", ".")} onChange={(e) => set({ minSocPct: e.target.value })}
+                    onBlur={() => set({ minSocPct: String(Math.min(MIN_SOC_CEIL_PCT, Math.max(MIN_SOC_FLOOR_PCT, parseDe(form.minSocPct) ?? MIN_SOC_FLOOR_PCT))).replace(".", ",") })} disabled={!canEdit} />
+                  <p className="text-xs text-muted-foreground mt-1">{t("stSetup.minSocRange")}</p></div>
               </div>
               {storage && <p className="text-xs text-muted-foreground flex items-center gap-1"><Lock className="h-3 w-3" />{t("elmiCtl.safety").replace("{min}", num(storage.min_setpoint_kw))}</p>}
             </section>

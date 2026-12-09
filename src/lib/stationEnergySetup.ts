@@ -1,5 +1,5 @@
 import { normalizeChargePlan, type ChargePlan, type EmsPriority, type EmsSettings } from "../../supabase/functions/_shared/storageEms";
-import type { StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
+import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, type StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
 import type { LoxoneSourceValue } from "@/components/charging/LoxoneSourceFields";
 
 /** Formular der Stations-Einrichtung (ELMI über Modbus): alle Schritte der Seite in einem Zustand. */
@@ -67,7 +67,7 @@ export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | 
     zeroWindowStart: String(storage?.zero_window_start ?? "22:00").slice(0, 5),
     zeroWindowEnd: String(storage?.zero_window_end ?? "08:00").slice(0, 5),
     zeroBufferKw: de(storage?.zero_buffer_kw, "0,5"),
-    minSocPct: de(storage?.min_soc_pct, "5"),
+    minSocPct: de(storage?.min_soc_pct, String(MIN_SOC_FLOOR_PCT)),
     registerBindings: Object.fromEntries(Object.entries(storage?.register_bindings ?? {}).filter(([, v]) => typeof v === "string" && v)) as Record<string, string>,
   };
 }
@@ -89,7 +89,7 @@ export function stationSetupInput(f: StationSetupForm, hasLocation: boolean): St
   return {
     source: f.source, integrationId: f.lx.integrationId || null, setpointControlUuid: f.setpointControlUuid.trim() || null,
     refMeterId: f.refMeterId || null, zeroScheduleMode: f.zeroScheduleMode, zeroWindowStart: f.zeroWindowStart, zeroWindowEnd: f.zeroWindowEnd,
-    hasLocation, ems: stationSetupEms(f),
+    hasLocation, minSocPct: parseDe(f.minSocPct), ems: stationSetupEms(f),
   };
 }
 
@@ -121,7 +121,7 @@ export function stationSetupBody(chargePointId: string, f: StationSetupForm) {
     zeroWindowStart: f.zeroWindowStart || "22:00",
     zeroWindowEnd: f.zeroWindowEnd || "08:00",
     zeroBufferKw: Math.max(0, parseDe(f.zeroBufferKw) ?? 0),
-    minSocPct: Math.min(100, Math.max(0, parseDe(f.minSocPct) ?? 0)),
+    minSocPct: Math.min(MIN_SOC_CEIL_PCT, Math.max(MIN_SOC_FLOOR_PCT, parseDe(f.minSocPct) ?? MIN_SOC_FLOOR_PCT)),
     registerBindings: f.registerBindings,
     ...ems,
   };

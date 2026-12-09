@@ -8,7 +8,7 @@ const stale = "2026-12-09T11:40:00Z";
 
 const base = (patch: Partial<StationSetupInput> = {}, ems: Partial<StationSetupInput["ems"]> = {}): StationSetupInput => ({
   source: "loxone", integrationId: "ms-1", setpointControlUuid: "uuid-1200", refMeterId: "meter-1",
-  zeroScheduleMode: "window", zeroWindowStart: "22:00", zeroWindowEnd: "08:00", hasLocation: true,
+  zeroScheduleMode: "window", zeroWindowStart: "22:00", zeroWindowEnd: "08:00", hasLocation: true, minSocPct: 10,
   ems: {
     hasBattery: true, houseFuseA: 63, stationLimitA: 63, marginKw: 2, pvSurplus: false, priority: "storage",
     plan: { enabled: false, windows: [], power_mode: "fixed", power_kw: null, target_soc_pct: 100 }, ...ems,
@@ -83,6 +83,24 @@ describe("Pflichtangaben der Abfolge", () => {
 });
 
 import { buildStationSetupForm, stationSetupBody } from "../stationEnergySetup";
+
+describe("Mindest-Ladestand des Akkus", () => {
+  it("ist nur von 10 % bis 100 % speicherbar", () => {
+    expect(validateStationSetup(base({ minSocPct: 9 }), noSoc, NOW)).toContain("min_soc_invalid");
+    expect(validateStationSetup(base({ minSocPct: 101 }), noSoc, NOW)).toContain("min_soc_invalid");
+    expect(validateStationSetup(base({ minSocPct: null }), noSoc, NOW)).toContain("min_soc_invalid");
+    expect(validateStationSetup(base({ minSocPct: 10 }), noSoc, NOW)).toEqual([]);
+    expect(validateStationSetup(base({ minSocPct: 100 }), noSoc, NOW)).toEqual([]);
+  });
+  it("gilt nicht für eine Station ohne Speicher", () => {
+    expect(validateStationSetup(base({ minSocPct: 5 }, { hasBattery: false }), noSoc, NOW)).toEqual([]);
+  });
+  it("die Anfrage begrenzt den Wert auf 10 bis 100", () => {
+    const f = buildStationSetupForm({ data_source: "loxone" }, null, null);
+    expect(stationSetupBody("cp-1", { ...f, minSocPct: "3" }).minSocPct).toBe(10);
+    expect(stationSetupBody("cp-1", { ...f, minSocPct: "250" }).minSocPct).toBe(100);
+  });
+});
 
 describe("Anfrage der Stations-Einrichtung", () => {
   const storage = {

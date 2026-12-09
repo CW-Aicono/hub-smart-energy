@@ -16,6 +16,7 @@ import StorageControlHistoryCard from "@/components/charging/StorageControlHisto
 import StorageEmsCard from "@/components/charging/StorageEmsCard";
 import { BatteryCharging, HeartPulse, Lock, Send } from "lucide-react";
 import { elmiPowerLimits, isElmiStorage, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
+import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT } from "../../../supabase/functions/_shared/stationSetup";
 import ElmiRegisterTable from "@/components/charging/ElmiRegisterTable";
 
 interface Props {
@@ -65,7 +66,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       zero_window_start: String(storage.zero_window_start ?? "22:00").slice(0, 5),
       zero_window_end: String(storage.zero_window_end ?? "08:00").slice(0, 5),
       zero_buffer_kw: Number(storage.zero_buffer_kw ?? 0.5),
-      min_soc_pct: Number(storage.min_soc_pct ?? 5),
+      min_soc_pct: Number(storage.min_soc_pct ?? MIN_SOC_FLOOR_PCT),
       max_charge_kw: Number(storage.max_charge_kw ?? 0),
       max_discharge_kw: Number(storage.max_discharge_kw ?? 0),
       setpoint_integration_id: storage.setpoint_integration_id ?? "",
@@ -123,7 +124,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
       zero_window_start: form.zero_window_start || "22:00",
       zero_window_end: form.zero_window_end || "08:00",
       zero_buffer_kw: Math.max(0, Number(form.zero_buffer_kw) || 0),
-      min_soc_pct: Math.min(100, Math.max(0, Number(form.min_soc_pct) || 0)),
+      min_soc_pct: Math.min(MIN_SOC_CEIL_PCT, Math.max(MIN_SOC_FLOOR_PCT, Number(form.min_soc_pct) || 0)),
       ...(!fixedElmi ? { max_charge_kw: Math.max(0, Number(form.max_charge_kw) || 0), max_discharge_kw: Math.max(0, Number(form.max_discharge_kw) || 0) } : {}),
       setpoint_integration_id: form.setpoint_integration_id || null,
       setpoint_control_uuid: form.setpoint_control_uuid.trim() || null,
@@ -302,7 +303,8 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
             {!fixedElmi && <><div><Label htmlFor="elmi-maxc">{t("elmiCtl.maxCharge")} (kW)</Label><Input id="elmi-maxc" type="number" min={0} step="0.1" value={form.max_charge_kw} onChange={(e) => set({ max_charge_kw: e.target.value })} disabled={!canEdit} /></div>
             <div><Label htmlFor="elmi-maxd">{t("elmiCtl.maxDischarge")} (kW)</Label><Input id="elmi-maxd" type="number" min={0} step="0.1" value={form.max_discharge_kw} onChange={(e) => set({ max_discharge_kw: e.target.value })} disabled={!canEdit} /></div></>}
             <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" type="number" min={0} step="0.1" value={form.zero_buffer_kw} onChange={(e) => set({ zero_buffer_kw: e.target.value })} disabled={!canEdit} /></div>
-            <div><Label htmlFor="elmi-soc">{t("elmiCtl.minSoc")} (%)</Label><Input id="elmi-soc" type="number" min={0} max={100} value={form.min_soc_pct} onChange={(e) => set({ min_soc_pct: e.target.value })} disabled={!canEdit} /></div>
+            <div><Label htmlFor="elmi-soc">{t("elmiCtl.minSoc")} (%)</Label><Input id="elmi-soc" type="number" min={MIN_SOC_FLOOR_PCT} max={MIN_SOC_CEIL_PCT} value={form.min_soc_pct} onChange={(e) => set({ min_soc_pct: e.target.value })}
+              onBlur={() => set({ min_soc_pct: Math.min(MIN_SOC_CEIL_PCT, Math.max(MIN_SOC_FLOOR_PCT, Number(form.min_soc_pct) || 0)) })} disabled={!canEdit} /><p className="text-xs text-muted-foreground mt-1">{t("stSetup.minSocRange")}</p></div>
           </div>
           <p className="text-xs text-muted-foreground flex items-center gap-1"><Lock className="h-3 w-3" />{t("elmiCtl.safety").replace("{min}", num(storage.min_setpoint_kw))}</p>
         </section>
