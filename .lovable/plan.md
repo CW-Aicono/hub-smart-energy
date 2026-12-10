@@ -114,7 +114,7 @@ Deshalb wird für ELMI-Stationen gesperrt:
 - Für Kapazität und Wirkungsgrad gibt es bereits Felder an der Station (`capacity_kwh`, `efficiency_pct`); die Einrichtung der ELMI zeigt sie bisher nicht an. Dieselben Felder nutzen auch Stromhandel, Lastspitzenkappung und der Copilot
 - An deiner Station ist als Akkukapazität 0 kWh eingetragen; die Obergrenze greift erst, wenn du die Kapazität einträgst
 - AICONO sendet je Lauf 18 Heartbeat-Takte im Abstand von 10 Sekunden, also 3 Minuten lang
-- Noch nicht geprüft: nach welcher Zeit ohne Heartbeat die ELMI den Sollwert verwirft, und der genaue Laufabstand des Reglers. Beides lese ich als ersten Schritt nach und setze die Werte als benannte Konstanten
+- Noch nicht geprüft: nach welcher Zeit ohne Heartbeat die ELMI den Sollwert verwirft, und der genaue Laufabstand des Reglers. Beides lese ich als ersten Schritt nach und melde die gefundenen Werte mit Fundstelle im Code. Bis dahin und bei zwei möglichen Werten gilt jeweils der längere als benannte Konstante: Das zieht beim Entnehmen mehr ab und begrenzt die Entladung je Lauf stärker
 
 ## Technische Details
 
@@ -162,3 +162,10 @@ Deshalb wird für ELMI-Stationen gesperrt:
 
 - Während der Fahrzeugladung die Ladeleistung des Autos (Register 1300–1360) abziehen statt gar nichts gutzuschreiben
 - Tagesdiagramm „eingezahlt / entnommen“
+
+## Nach der Umsetzung zu melden
+
+- Testergebnis
+- Stand Staging (Migration 0114, Funktionen, Prüfung im Browser, echter Regellauf)
+- Ob die ELMI in Stromhandel und Lastspitzenkappung nicht mehr wählbar ist
+- Heartbeat-Ablauf und Laufabstand mit Fundstelle im Code
