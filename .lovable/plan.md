@@ -93,7 +93,7 @@ Heute gibt es dafür kein eigenes Feld, nur einzelne Zugangseinstellungen (Anmel
 
 - Neue Einstellung je Ladepunkt: **Nutzung „Privat“ oder „Öffentlich“**. Bestehende Ladepunkte starten als „Privat“; nichts ändert sich, bis jemand umstellt.
 - **Privat:** alle drei Lademodi wählbar.
-- **Öffentlich:** immer „Sofortladen“. Die PV-Modi sind gesperrt, mit Hinweis. Grund: Ein zahlender Gast darf nicht pausiert oder gedrosselt werden, weil die Sonne fehlt. (Vorläufig, siehe offene Frage im Chat.)
+- **Öffentlich:** immer „Sofortladen“. Die PV-Modi sind gesperrt, mit Hinweis. Grund: Ein zahlender Gast darf nicht pausiert oder gedrosselt werden, weil die Sonne fehlt.
 - Wird ein Ladepunkt auf „Öffentlich“ gestellt, wechseln seine Anschlüsse auf „Sofortladen“ und die PV-Begrenzung wird entfernt.
 - Leistungsgrenze und Lastmanagement gelten für beide gleich; die Netzbezugsgrenze hat immer Vorrang.
 - Das Etikett „Privat“ oder „Öffentlich“ steht in der Ladepunkt-Liste und auf der Ladepunkt-Seite.
@@ -120,6 +120,7 @@ Von dir bestätigt:
 1. Der Modus gilt je Anschluss, nicht je Wallbox.
 2. Umschalten dürfen nur Tenant-Admins (dazu Portal-Admins mit Schreibrecht).
 3. Wallboxen ohne Ladeprofile bekommen nur „Sofortladen“ und „Min + PV“.
+4. Öffentliche Ladepunkte stehen immer auf „Sofortladen“.
 
 ## Technische Details
 
