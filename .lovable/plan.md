@@ -87,6 +87,32 @@ Verfügbar = Einspeisung am Zähler + aktuell gemessene Ladeleistung der Anschl�
 - Bezieht das Gebäude Netzstrom, während ein Auto im PV-Modus lädt, sinkt der verfügbare Wert um diesen Bezug.
 - Der Regelverlauf zeigt die Ladeleistung der PV-Anschlüsse als eigenen Rechenschritt.
 
+## Private und öffentliche Ladepunkte
+
+Heute gibt es dafür kein eigenes Feld, nur einzelne Zugangseinstellungen (Anmeldung nötig, freies Laden, Nutzergruppen).
+
+- Neue Einstellung je Ladepunkt: **Nutzung „Privat“ oder „Öffentlich“**. Bestehende Ladepunkte starten als „Privat“; nichts ändert sich, bis jemand umstellt.
+- **Privat:** alle drei Lademodi wählbar.
+- **Öffentlich:** immer „Sofortladen“. Die PV-Modi sind gesperrt, mit Hinweis. Grund: Ein zahlender Gast darf nicht pausiert oder gedrosselt werden, weil die Sonne fehlt. (Vorläufig, siehe offene Frage im Chat.)
+- Wird ein Ladepunkt auf „Öffentlich“ gestellt, wechseln seine Anschlüsse auf „Sofortladen“ und die PV-Begrenzung wird entfernt.
+- Leistungsgrenze und Lastmanagement gelten für beide gleich; die Netzbezugsgrenze hat immer Vorrang.
+- Das Etikett „Privat“ oder „Öffentlich“ steht in der Ladepunkt-Liste und auf der Ladepunkt-Seite.
+
+## Schutz der ELMI-Funktionen
+
+Die bestehenden Funktionen der ELMI (Energiemanagement, Nullregelung, PV-Laden des Akkus, PV-Konto, Einzelphasen-Messung, Heartbeat) bleiben unverändert. Geprüft:
+
+- Die Befehle an Wallboxen gehen schon heute nur an Ladepunkte mit OCPP-Verbindung. Die ELMI wird vom Energiemanagement der Station geregelt und bekommt die Lademodus-Auswahl nicht.
+- Die Anschlüsse der ELMI legt die Datenbank selbst an; die strengere Zugriffsregel betrifft das nicht.
+- Die Überschuss-Rechnung wird nur erweitert: Ohne Ladeleistung von PV-Anschlüssen liefert sie dieselben Werte wie heute, auch mit gekoppeltem Speicher.
+- Nullregelung und Heartbeat laufen im selben Regellauf vor dem PV-Teil für Wallboxen. Diese Reihenfolge bleibt, und ein Fehler im neuen Teil kann sie nicht stoppen.
+- Der neue Sofort-Lauf für einen einzelnen Ladepunkt startet weder Nullregelung noch Heartbeat ein zweites Mal.
+- Die Datenbankfunktion zum Umschalten lehnt Ladepunkte der ELMI ab.
+
+Absicherung: Alle bestehenden ELMI-Tests bleiben unverändert und müssen bestehen. Nach der Umsetzung vergleiche ich in Staging zwei Regelläufe der ELMI vor und nach dem Ausrollen (Sollwert, Begrenzung, Heartbeat) und melde das Ergebnis.
+
+Verbesserung für die ELMI, die sich anbietet: keine in dieser Version. Vorschläge stehen unter „Optionale Ideen“.
+
 ## Festlegungen
 
 Von dir bestätigt:
@@ -102,6 +128,7 @@ Von dir bestätigt:
 - `charge_point_connectors.charging_mode`: Prüfregel auf `immediate`, `pv_surplus_only`, `pv_priority`.
 - Funktion `set_connector_charging_mode(p_connector_id, p_mode)`: leitet den Tenant aus dem Anschluss ab, prüft Tenant-Admin oder `can_portal_write(auth.uid(), 'technical')`, lehnt `pv_surplus_only` bei `supports_charging_profile = false` ab, schreibt einen Audit-Eintrag.
 - Zugriffsregel „Admins can manage connectors“ wird durch eine Regel mit Tenant-Prüfung ersetzt; Portal-Zugriff über `can_portal_write`, nicht über `super_admin`.
+- `charge_points.usage_type` (`private` oder `public`, Standard `private`); beim Wechsel auf `public` setzt ein Trigger die Anschlüsse auf `immediate`; `set_connector_charging_mode` lehnt PV-Modi für `public` und jeden Wechsel für `data_source = 'loxone'` ab.
 - `charge_point_active_profile`: eindeutiger Schlüssel künftig `(charge_point_id, connector_id, profile_purpose, source)` statt ohne `source`.
 - `solar_charging_config.min_charge_power_w`: Prüfung auf mindestens 6 A beim Speichern über die Oberfläche; bestehende Zeilen bleiben unverändert.
 
@@ -133,6 +160,8 @@ Von dir bestätigt:
 - Merkeinträge: PV, Lastmanagement und Leistungsgrenze am selben Ladepunkt bestehen nebeneinander.
 - Überschuss: Auto lädt 8 kW, Zähler ±0 → bleibt bei 8 kW; Anschluss auf Sofortladen wird nicht dazugezählt; fehlender oder alter Messwert → kein Anstieg; fehlender Messwert mit Netzbezug → Wert sinkt um den Bezug; Netzbezug des Gebäudes bei ladendem PV-Auto senkt den Wert.
 - Ladeleistung auslesen: Gesamt- und Phasenwerte gleichzeitig → kein doppeltes Zählen; nur Phasenwerte → Summe; Werte in kW; Wallbox-Uhr falsch (Zeitpunkt der Wallbox frisch, Eingang alt, und umgekehrt) → nicht frisch; anderer Messwert als Wirkleistung wird ignoriert; Zuordnung über die Anschlussnummer.
+- Privat/öffentlich: öffentlicher Ladepunkt lehnt PV-Modi ab; Wechsel auf öffentlich setzt Anschlüsse auf Sofortladen und entfernt die PV-Begrenzung; bestehende Ladepunkte sind privat.
+- ELMI: Überschuss-Rechnung mit gekoppeltem Speicher liefert ohne PV-Ladeleistung dieselben Werte wie vorher; Sofort-Lauf für einen Ladepunkt löst keine Nullregelung und keinen Heartbeat aus; Fehler im Wallbox-Teil stoppt die Nullregelung nicht; Umschalten an einer ELMI wird abgelehnt.
 - Sofort-Lauf: fremder Tenant und Nicht-Admin werden abgelehnt, eine mitgeschickte Tenant-ID wird ignoriert.
 - Wechsel auf Sofortladen entfernt die PV-Begrenzung.
 - Datenbank: fremder Tenant, Nicht-Admin und ungültiger Modus werden abgelehnt; Tenant-Admin A kann Anschlüsse von Tenant B nicht ändern; Wallbox ohne Ladeprofile lehnt „PV-Überschuss“ ab.
@@ -150,4 +179,5 @@ Von dir bestätigt:
 
 - Umschalten des Modus durch den Fahrer in der Lade-App.
 - Lademodus nach Zeitplan (z. B. tagsüber PV-Überschuss, nachts Sofortladen).
+- ELMI: die Ladeleistung der beiden Ladepunkte A und B auch für die Fahrzeug-Lademodi nutzen (PV-Überschuss und Min + PV je Ladepunkt über das Energiemanagement der Station).
 - PV-Prognose (Stundenwerte je Standort) einbinden: Grundlage für Zielladen, Anzeige „voraussichtlicher PV-Überschuss heute“ und Netzstrom bei „Min + PV“ nur an sonnenarmen Tagen. Für Start/Stopp im Minutenbereich ist sie zu grob.
