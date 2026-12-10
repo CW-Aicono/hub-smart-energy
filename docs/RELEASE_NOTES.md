@@ -1,5 +1,12 @@
 # Versionshinweise
 
+## v1.62.0 – 10.12.2026
+- ELMI: Außerhalb der Zeitfenster ruht eine Station mit Speicher immer; das Feld „Grundeinstellung“ entfällt dort. Bestehende Einstellungen wurden in Zeitfenster umgewandelt, das Verhalten bleibt gleich.
+- ELMI: Neue Wochenübersicht mit sieben Tagen. Zeiten ohne Zeitfenster sind schraffiert; ein Klick auf einen Tag zeigt ihn in der Tagesübersicht.
+- ELMI: Die Mindestleistung der Station ist je Station einstellbar, ab 2 kW. Unter 5 kW bestätigst du beim Speichern, dass in der ELMI derselbe Wert eingestellt ist.
+- ELMI: Der Regelverlauf zeigt, ob die Station auf den Sollwert reagiert hat, und ordnet die Rückmeldung des Sollwerts dem richtigen Eintrag zu. Die Spalte heißt jetzt „Rückmeldung Sollwert (1078)“.
+- ELMI: Die Nullregelung rechnet beim Entladen mit der gemessenen Stationsleistung.
+
 ## v1.61.1 – 10.12.2026
 - Live-Werte laden schneller: Der letzte Zählerstand je Zähler erscheint auch bei Zählern mit langer Historie sofort; Zeitüberschreitungen entfallen.
 

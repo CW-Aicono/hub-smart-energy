@@ -2,7 +2,7 @@ import {
   activeScheduleMode, normalizeChargePlan, normalizeSchedule, scheduleForBattery, scheduleFromLegacy,
   type EmsPriority, type EmsSchedule, type EmsSettings, type ScheduleMode, type ScheduleWindow,
 } from "../../supabase/functions/_shared/storageEms";
-import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, type StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
+import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, minPowerConfirmed, type StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
 import type { LoxoneSourceValue } from "@/components/charging/LoxoneSourceFields";
 
 /** Zeitfenster im Formular: Leistung und Ziel-Ladestand als Eingabetext. */
@@ -36,7 +36,20 @@ export interface StationSetupForm {
   /** Puffer der Nullregelung. */
   zeroBufferKw: string;
   minSocPct: string;
+  /** Mindestleistung der Station in kW (Laden und Entladen). */
+  minSetpointKw: string;
+  /** Unter 5 kW: „In der ELMI ist derselbe Wert eingestellt“. */
+  minConfirmed: boolean;
   registerBindings: Record<string, string>;
+}
+
+/** Was die Prüfung der Mindestleistung neben dem Formular braucht: Grenzen der ELMI und der gespeicherte Stand. */
+export interface MinPowerContext {
+  /** Kleinerer der Werte aus Register 1074 und 1076; null = derzeit nicht verfügbar. */
+  limitKw: number | null;
+  storedMinKw: number | string | null | undefined;
+  confirmedAt: string | null | undefined;
+  guardSince: string | null | undefined;
 }
 
 /** Zahl aus einer Eingabe im deutschen Format; leer oder ungültig = null. */
@@ -104,6 +117,8 @@ export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | 
     pvMinKw: de(storage?.ems_pv_min_kw, "5"),
     zeroBufferKw: de(storage?.zero_buffer_kw, "0,5"),
     minSocPct: de(storage?.min_soc_pct, String(MIN_SOC_FLOOR_PCT)),
+    minSetpointKw: de(storage?.min_setpoint_kw, "5"),
+    minConfirmed: false,
     registerBindings: Object.fromEntries(Object.entries(storage?.register_bindings ?? {}).filter(([, v]) => typeof v === "string" && v)) as Record<string, string>,
   };
 }
@@ -114,24 +129,32 @@ export function withBattery(f: StationSetupForm, hasBattery: boolean): StationSe
 }
 
 /** Einstellungen des Energiemanagements; ohne Speicher gibt es keine Vorrangwahl. */
-export function stationSetupEms(f: StationSetupForm): EmsSettings {
+export function stationSetupEms(f: StationSetupForm, min?: MinPowerContext): EmsSettings {
+  const schedule = fromFormSchedule(f.schedule);
+  const minKw = parseDe(f.minSetpointKw);
   return {
+    // Mindestleistung nur mit Speicher; ohne Angaben zum gespeicherten Stand zählt allein das Häkchen.
+    ...(f.hasBattery ? {
+      minKw, minLimitKw: min?.limitKw ?? null,
+      minConfirmed: minPowerConfirmed({ minKw, checked: f.minConfirmed, storedMinKw: min?.storedMinKw, storedConfirmedAt: min?.confirmedAt, guardSince: min?.guardSince }),
+    } : {}),
     hasBattery: f.hasBattery,
     houseFuseA: parseDe(f.houseFuseA),
     stationLimitA: parseDe(f.stationLimitA),
     marginKw: parseDe(f.marginKw) ?? 0,
-    schedule: fromFormSchedule(f.schedule),
+    // Mit Speicher gilt außerhalb der Zeitfenster immer „Ruhe“ – auch wenn bisher etwas anderes gespeichert war.
+    schedule: f.hasBattery ? { ...schedule, default_mode: "idle" } : schedule,
     priority: f.hasBattery ? f.priority : "storage",
     pvBufferKw: parseDe(f.pvBufferKw),
     pvMinKw: parseDe(f.pvMinKw),
   };
 }
 
-export function stationSetupInput(f: StationSetupForm, hasLocation: boolean): StationSetupInput {
+export function stationSetupInput(f: StationSetupForm, hasLocation: boolean, min?: MinPowerContext): StationSetupInput {
   return {
     source: f.source, integrationId: f.lx.integrationId || null, setpointControlUuid: f.setpointControlUuid.trim() || null,
     refMeterId: f.refMeterId || null, zeroBufferKw: parseDe(f.zeroBufferKw),
-    hasLocation, minSocPct: parseDe(f.minSocPct), ems: stationSetupEms(f),
+    hasLocation, minSocPct: parseDe(f.minSocPct), ems: stationSetupEms(f, min),
   };
 }
 
@@ -167,6 +190,7 @@ export function stationSetupBody(chargePointId: string, f: StationSetupForm) {
     // Ohne PV-Überschuss im Plan sind die Felder ausgeblendet: dann die gespeicherten bzw. Standardwerte senden.
     pvBufferKw: Math.max(0, ems.pvBufferKw ?? 0),
     pvMinKw: ems.pvMinKw ?? 5,
+    ...(f.hasBattery ? { minSetpointKw: ems.minKw ?? null, minConfirmed: f.minConfirmed } : {}),
   };
 }
 

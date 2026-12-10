@@ -2,7 +2,8 @@ import { z } from "https://esm.sh/zod@3.23.8";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { canAdminTenant, jsonResponse, type Caller } from "../_shared/authz.ts";
 import { EMS_MAX_WINDOWS, normalizeSchedule, type EmsSchedule } from "../_shared/storageEms.ts";
-import { validateStationSetup } from "../_shared/stationSetup.ts";
+import { minPowerConfirmed, validateStationSetup } from "../_shared/stationSetup.ts";
+import { fetchStoragePowerLimitsOrNull, minPowerLimitKw } from "../_shared/elmiRegisterSettings.ts";
 
 const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const sensorId = z.string().trim().max(100);
@@ -48,6 +49,10 @@ export const StationSetupBody = z.object({
   schedule: ScheduleBody,
   pvBufferKw: z.number().finite().min(0).max(1000),
   pvMinKw: z.number().finite().min(0).max(1000),
+  /** Mindestleistung der Station (Laden und Entladen); Pflicht mit Speicher. */
+  minSetpointKw: z.number().finite().min(0).max(1000).nullable().optional(),
+  /** Unter 5 kW: „In der ELMI ist derselbe Wert eingestellt“. */
+  minConfirmed: z.boolean().optional(),
 });
 export type StationSetupRequest = z.infer<typeof StationSetupBody>;
 
@@ -61,7 +66,7 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
   if (!cp || !(await canAdminTenant(svc, caller, cp.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
 
   const { data: storage } = await svc.from("energy_storages")
-    .select("id, device_template, current_soc_pct, soc_updated_at")
+    .select("id, device_template, current_soc_pct, soc_updated_at, min_setpoint_kw, min_setpoint_confirmed_at, min_setpoint_guard_since")
     .eq("charge_point_id", cp.id).eq("tenant_id", cp.tenant_id).order("created_at").limit(1).maybeSingle();
   const elmi = /elmi/i.test(`${cp.vendor ?? ""} ${cp.model ?? ""}`) || storage?.device_template === "elmi_aio";
   if (!elmi) return jsonResponse({ success: false, error: "Nur für die ELMI-Vorlage verfügbar" }, 409, cors);
@@ -80,10 +85,22 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
 
   // Unbekannte oder zur Station nicht passende Betriebsarten werden nicht stillschweigend entfernt, sondern von der Prüfung abgelehnt.
   const schedule = normalizeSchedule(body.schedule) as EmsSchedule;
+  // Mindestleistung nur mit Speicher: 2 kW bis min(1074, 1076); fehlende oder alte Grenzen sperren nicht (null = nicht prüfen).
+  const withMin = modbus && body.hasBattery;
+  const minKw = withMin ? body.minSetpointKw ?? null : undefined;
+  const minLimitKw = withMin ? minPowerLimitKw(await fetchStoragePowerLimitsOrNull(svc, {
+    device_template: "elmi_aio", tenant_id: cp.tenant_id, setpoint_integration_id: body.integrationId, register_bindings: body.registerBindings,
+  })) : null;
   const ems = {
     hasBattery: body.hasBattery, houseFuseA: body.houseFuseA, stationLimitA: body.stationLimitA, marginKw: body.marginKw,
     schedule, priority: body.hasBattery ? body.priority : "storage" as const, pvBufferKw: body.pvBufferKw, pvMinKw: body.pvMinKw,
+    minKw, minLimitKw,
+    minConfirmed: minPowerConfirmed({
+      minKw: minKw ?? null, checked: body.minConfirmed === true,
+      storedMinKw: storage?.min_setpoint_kw, storedConfirmedAt: storage?.min_setpoint_confirmed_at, guardSince: storage?.min_setpoint_guard_since,
+    }),
   };
+  const effectiveMinKw = minKw ?? Number(storage?.min_setpoint_kw ?? 5);
   const errors = validateStationSetup({
     source: body.source, integrationId: body.integrationId, setpointControlUuid: body.setpointControlUuid, refMeterId: body.refMeterId,
     zeroBufferKw: body.zeroBufferKw,
@@ -103,7 +120,8 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
       zero_ref_meter_id: body.refMeterId,
       zero_buffer_kw: body.zeroBufferKw, min_soc_pct: body.minSocPct,
       has_battery: ems.hasBattery, station_limit_a: body.stationLimitA, ems_margin_kw: body.marginKw,
-      ems_schedule: schedule, ems_pv_buffer_kw: body.pvBufferKw, ems_pv_min_kw: Math.max(5, body.pvMinKw), ems_priority: ems.priority,
+      ems_schedule: schedule, ems_pv_buffer_kw: body.pvBufferKw, ems_pv_min_kw: Math.max(effectiveMinKw, body.pvMinKw), ems_priority: ems.priority,
+      ...(withMin && minKw != null ? { min_setpoint_kw: minKw, min_setpoint_confirm: body.minConfirmed === true && minKw < 5 } : {}),
       register_bindings: body.registerBindings,
     } : null,
     p_house_fuse_a: body.houseFuseA,

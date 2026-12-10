@@ -1,5 +1,11 @@
 # Roadmap
 
+## ELMI: Ruhe als Grundeinstellung, Wochenübersicht, Mindestleistung, Rückmeldung (10.12., Leon)
+- [x] v1.62.0: Grundeinstellung fest „Ruhe“ mit Speicher (Lücken der bisherigen Grundeinstellung als Zeitfenster gefüllt, Migration 0112); Wochenübersicht und Tagesübersicht mit wählbarem Tag; Mindestleistung 2 kW bis min(1074, 1076) mit Bestätigung unter 5 kW; Rückmeldung 1078 dem gültigen Eintrag zugeordnet, „ersetzt vor Rückmeldung“; Reaktion der Station (1070/1072) je Eintrag; Schutz bei wiederholter Abweichung; Entladen mit gemessener Stationsleistung (1072 bestätigt).
+- [ ] Wartet auf Leon („Auswertung“ am 11.12.): Anteil „keine eindeutige Rückmeldung“ nach einem Tag (vorher 45 von 404) und Hausanschluss in der ersten Nacht mit Nullregelung (Verlauf, kleinster Wert, Einspeisung, Hinweise „nicht reagiert“/„weicht ab“).
+- [ ] Vorschlag, eigener Auftrag: Regellauf ohne `loxone-api`-Lieferung (WebSocket-Worker schreibt die Snapshot-Zeile oder Miniserver antwortet mit 503) sendet 0 kW – 6 von 416 Läufen in 24 h; prüfen, ob die Lieferung des WebSocket-Workers mitgenutzt werden kann (dort fehlen derzeit 1074/1076).
+- [ ] Extern: Live-Deploy v1.62.0 (Migration 0112 zuerst, dann `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log`).
+
 ## Cloud database pressure review (10.12., Leon)
 - [x] Read-only diagnosis: Tiny, memory 69%, data disk 48%, connections 24/60, no exhaustion alerts in the past 48 hours; current CPU/IO unmeasured.
 - [x] Investigated cumulative query/read statistics, existing indexes, bridge error events and cleanup plan; cost trade-off and proposed follow-up documented in the database-check report. Application stays v1.61.0.

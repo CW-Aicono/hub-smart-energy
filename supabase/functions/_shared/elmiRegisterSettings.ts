@@ -28,10 +28,13 @@ export function elmiPowerLimits(s: RegisterStorage, sensors: LoxoneSensorValue[]
   return { maxChargeKw: read("available_charge_w"), maxDischargeKw: read("available_discharge_w") };
 }
 
-/** Same live register limits for automatic, manual and PV control; missing limits fail closed per direction. */
-export async function fetchStoragePowerLimits(admin: any, s: RegisterStorage, now = new Date()) {
+/**
+ * Live register limits (1074/1076), null per direction when missing, offline or older than 5 minutes.
+ * Non-ELMI storages use their stored limits.
+ */
+export async function fetchStoragePowerLimitsOrNull(admin: any, s: RegisterStorage, now = new Date()): Promise<{ maxChargeKw: number | null; maxDischargeKw: number | null }> {
   if (!isElmiStorage(s)) return { maxChargeKw: Number(s.max_charge_kw ?? 0), maxDischargeKw: Number(s.max_discharge_kw ?? 0) };
-  if (!s.tenant_id || !s.setpoint_integration_id) return { maxChargeKw: 0, maxDischargeKw: 0 };
+  if (!s.tenant_id || !s.setpoint_integration_id) return { maxChargeKw: null, maxDischargeKw: null };
   const { data, error } = await admin.from("gateway_sensor_snapshots")
     .select("sensors, fetched_at")
     .eq("tenant_id", s.tenant_id)
@@ -39,6 +42,16 @@ export async function fetchStoragePowerLimits(admin: any, s: RegisterStorage, no
     .eq("source", "loxone-api").eq("status", "fresh")
     .gte("fetched_at", new Date(now.getTime() - ELMI_LIMIT_MAX_AGE_MS).toISOString())
     .maybeSingle();
-  const limits = elmiPowerLimits(s, !error && Array.isArray(data?.sensors) ? data.sensors : []);
+  return elmiPowerLimits(s, !error && Array.isArray(data?.sensors) ? data.sensors : []);
+}
+
+/** Upper bound for the minimum power: the smaller of 1074 and 1076; null = limits unavailable, not checked. */
+export function minPowerLimitKw(l: { maxChargeKw: number | null; maxDischargeKw: number | null }): number | null {
+  return l.maxChargeKw === null || l.maxDischargeKw === null ? null : Math.min(l.maxChargeKw, l.maxDischargeKw);
+}
+
+/** Same live register limits for automatic, manual and PV control; missing limits fail closed per direction. */
+export async function fetchStoragePowerLimits(admin: any, s: RegisterStorage, now = new Date()) {
+  const limits = await fetchStoragePowerLimitsOrNull(admin, s, now);
   return { maxChargeKw: limits.maxChargeKw ?? 0, maxDischargeKw: limits.maxDischargeKw ?? 0 };
 }

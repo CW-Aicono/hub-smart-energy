@@ -5378,6 +5378,9 @@ export type Database = {
           location_id: string | null
           max_charge_kw: number
           max_discharge_kw: number
+          min_setpoint_confirmed_at: string | null
+          min_setpoint_confirmed_by: string | null
+          min_setpoint_guard_since: string | null
           min_setpoint_kw: number
           min_soc_pct: number
           name: string
@@ -5438,6 +5441,9 @@ export type Database = {
           location_id?: string | null
           max_charge_kw?: number
           max_discharge_kw?: number
+          min_setpoint_confirmed_at?: string | null
+          min_setpoint_confirmed_by?: string | null
+          min_setpoint_guard_since?: string | null
           min_setpoint_kw?: number
           min_soc_pct?: number
           name: string
@@ -5497,6 +5503,9 @@ export type Database = {
           location_id?: string | null
           max_charge_kw?: number
           max_discharge_kw?: number
+          min_setpoint_confirmed_at?: string | null
+          min_setpoint_confirmed_by?: string | null
+          min_setpoint_guard_since?: string | null
           min_setpoint_kw?: number
           min_soc_pct?: number
           name?: string
@@ -14604,6 +14613,7 @@ export type Database = {
           limiting: string | null
           max_charge_kw: number | null
           max_discharge_kw: number | null
+          min_guard: boolean | null
           mode: string | null
           prev_setpoint_kw: number | null
           pv_min_kw: number | null
@@ -14612,6 +14622,9 @@ export type Database = {
           ref_kw: number | null
           ref_measured_at: string | null
           ref_source: string | null
+          response_at: string | null
+          response_kw: number | null
+          response_state: string | null
           send_error: string | null
           sent_raw: number | null
           setpoint_kw: number | null
@@ -14643,6 +14656,7 @@ export type Database = {
           limiting?: string | null
           max_charge_kw?: number | null
           max_discharge_kw?: number | null
+          min_guard?: boolean | null
           mode?: string | null
           prev_setpoint_kw?: number | null
           pv_min_kw?: number | null
@@ -14651,6 +14665,9 @@ export type Database = {
           ref_kw?: number | null
           ref_measured_at?: string | null
           ref_source?: string | null
+          response_at?: string | null
+          response_kw?: number | null
+          response_state?: string | null
           send_error?: string | null
           sent_raw?: number | null
           setpoint_kw?: number | null
@@ -14681,6 +14698,7 @@ export type Database = {
           limiting?: string | null
           max_charge_kw?: number | null
           max_discharge_kw?: number | null
+          min_guard?: boolean | null
           mode?: string | null
           prev_setpoint_kw?: number | null
           pv_min_kw?: number | null
@@ -14689,6 +14707,9 @@ export type Database = {
           ref_kw?: number | null
           ref_measured_at?: string | null
           ref_source?: string | null
+          response_at?: string | null
+          response_kw?: number | null
+          response_state?: string | null
           send_error?: string | null
           sent_raw?: number | null
           setpoint_kw?: number | null
@@ -17409,6 +17430,10 @@ export type Database = {
           context: string
           exists_flag: boolean
         }[]
+      }
+      ems_schedule_fill_default: {
+        Args: { p_max_windows?: number; p_schedule: Json }
+        Returns: Json
       }
       ems_schedule_from_legacy: {
         Args: {

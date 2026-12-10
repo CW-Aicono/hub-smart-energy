@@ -785,6 +785,13 @@
       "when": 1796880403909,
       "tag": "0111_latest_meter_cumulative_lateral",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796882535637,
+      "tag": "0112_elmi_idle_default_min_power",
+      "breakpoints": true
     }
   ]
 }

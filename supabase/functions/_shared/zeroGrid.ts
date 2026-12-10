@@ -1,13 +1,13 @@
 import { fetchStoragePowerLimits, storageSetpointFactor } from "./elmiRegisterSettings.ts";
 import { resolveMeterPower } from "./meterPower.ts";
 import { effectiveSocPct } from "./storageSoc.ts";
-import { backfillSetpointAck, diagnosticsFromSensors, fetchStorageSnapshot, limitingFactor, writeControlLog, type ControlLogEvent } from "./storageControlLog.ts";
+import { backfillSetpointAck, diagnosticsFromSensors, fetchStorageSnapshot, limitingFactor, readMinGuardTrigger, resolveMinGuard, writeControlLog, type ControlLogEvent } from "./storageControlLog.ts";
 import { berlinMinutesOfDay, toMiniserverSetpoint } from "./elmiAio.ts";
 import { berlinWeekday, decideEms, EMS_LOCK_MS, EMS_VEHICLE_MAX_AGE_MS, normalizeChargePlan, normalizeSchedule, scheduleFromLegacy, stationGridKwFromSensors, vehicleChargingFromSensors, type EmsSchedule } from "./storageEms.ts";
 import { sendSetpointWithRetry } from "./heartbeatReliability.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
 
-const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode";
+const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode, min_setpoint_guard_since, min_setpoint_confirmed_at";
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -128,11 +128,20 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       const stationMeasuredKw = snapshotFresh ? stationGridKwFromSensors(s.register_bindings, before.sensors) : null;
       const pvLowSince = s.ems_pv_low_since ? new Date(s.ems_pv_low_since).getTime() : null;
 
+      // Regelverlauf des vorherigen Sollwerts ergänzen (Rückmeldung 1078, Reaktion der Station) – der ist längst gesendet.
+      await backfillSetpointAck(admin, s.id, diagnosticsFromSensors(s.register_bindings, before.sensors, before.fetchedAt));
+      // Einzige Wirkung des Regelverlaufs auf die Regelung: Schutz bei wiederholter Abweichung beim Entladen.
+      // Nicht lesbar (null) → der Regler läuft normal weiter, der Schutz behält seinen Zustand.
+      const storedMinKw = Number(s.min_setpoint_kw ?? 5);
+      const guardTrigger = s.min_setpoint_guard_since || storedMinKw >= 5 ? null : await readMinGuardTrigger(admin, s.id, s.min_setpoint_confirmed_at);
+      const guard = resolveMinGuard({ minKw: storedMinKw, guardSince: s.min_setpoint_guard_since, trigger: guardTrigger, nowIso: now.toISOString() });
+      if (guard.started) patch.min_setpoint_guard_since = guard.guardSince;
+
       const calc = {
         gridKw,
         currentSetpointKw: current,
         bufferKw: Number(s.zero_buffer_kw ?? 0),
-        minKw: Number(s.min_setpoint_kw ?? 5),
+        minKw: guard.minKw,
         maxChargeKw: limits.maxChargeKw,
         maxDischargeKw: limits.maxDischargeKw,
         socPct,
@@ -178,7 +187,6 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       // Regelverlauf: erst nach Versand und Speicherung; Fehler hier ändern nichts am Ablauf.
       const after = await fetchStorageSnapshot(admin, s);
       const diagnostics = diagnosticsFromSensors(s.register_bindings, after.sensors, after.fetchedAt);
-      await backfillSetpointAck(admin, s.id, diagnostics);
       await writeControlLog(admin, s, {
         event, state: sendError ? "error" : state, reference, prevSetpointKw: current, setpointKw, sentRaw,
         limiting: decision.limiting ?? (decision.mode === "zero_grid" && state === "active" ? limitingFactor({ ...calc, stationKw: decision.stationKw }) : null),
@@ -186,6 +194,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         stationGridKw: stationMeasuredKw, stationSource: decision.stationSource,
         pvSurplusKw: decision.pvSurplusKw, pvMinKw: decision.mode === "pv_surplus" ? Number(s.ems_pv_min_kw ?? 5) : null,
         maxChargeKw: limits.maxChargeKw, maxDischargeKw: limits.maxDischargeKw, socPct, sendError, diagnostics,
+        minGuard: guard.minKw !== storedMinKw,
       }, now);
     } catch (e) {
       console.error(`[zero-grid] storage ${s.id}:`, (e as Error).message);

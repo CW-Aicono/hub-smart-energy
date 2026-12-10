@@ -38,6 +38,12 @@ export interface ControlLogEntry {
   pv_surplus_kw?: number | null;
   pv_min_kw?: number | null;
   cap_kw?: number | null;
+  /** Reaktion der Station laut 1070/1072 in der nächsten Lieferung: ok | no_response | deviating. */
+  response_kw?: number | null;
+  response_at?: string | null;
+  response_state?: string | null;
+  /** Der Schutz bei wiederholter Abweichung galt in diesem Lauf. */
+  min_guard?: boolean | null;
 }
 
 export const berlinDateTime = (iso?: string | null) =>
@@ -57,15 +63,20 @@ export function berlinDayStartIso(day: string, addDays = 0): string | null {
   return new Date(`${ymd}T00:00:00+01:00`).toISOString();
 }
 
-/** Rückmeldung 1078: bestätigt, abweichend oder keine eindeutige Rückmeldung. */
-export function ackKey(e: Pick<ControlLogEntry, "ack_state">): "confirmed" | "deviating" | "unclear" {
-  return e.ack_state === "confirmed" || e.ack_state === "deviating" ? e.ack_state : "unclear";
+/** Rückmeldung 1078: bestätigt, abweichend, ersetzt vor Rückmeldung oder keine eindeutige Rückmeldung. */
+export function ackKey(e: Pick<ControlLogEntry, "ack_state">): "confirmed" | "deviating" | "superseded" | "unclear" {
+  return e.ack_state === "confirmed" || e.ack_state === "deviating" || e.ack_state === "superseded" ? e.ack_state : "unclear";
+}
+
+/** Auffällige Reaktion der Station: nicht reagiert oder weicht ab; sonst null. */
+export function responseWarning(e: Pick<ControlLogEntry, "response_state">): "no_response" | "deviating" | null {
+  return e.response_state === "no_response" || e.response_state === "deviating" ? e.response_state : null;
 }
 
 export const CONTROL_LOG_CSV_COLUMNS = [
   "time", "event", "mode", "state", "vehicle", "refKw", "refSource", "refMeasuredAt", "refAgeS", "prevSetpoint", "setpoint", "sentRaw",
   "limiting", "capKw", "stationGridKw", "stationSource", "pvSurplusKw", "pvMinKw", "inverterKw", "inverterSource", "inverterAt", "maxCharge", "maxDischarge", "socUsed", "socStored", "socAt", "heartbeat", "heartbeatAck",
-  "ackState", "ackRaw", "ackAt", "sendError",
+  "ackState", "ackRaw", "ackAt", "responseState", "responseKw", "responseAt", "minGuard", "sendError",
 ] as const;
 
 /** CSV-Zeilen im deutschen Zahlenformat; Texte werden beim Schreiben über safeCell geschützt. */
@@ -78,6 +89,7 @@ export function controlLogCsvRows(entries: ControlLogEntry[], label: (group: str
     label("limit", e.limiting), csvNum(e.cap_kw ?? null, 1), csvNum(e.station_grid_kw ?? null), label("stationSource", e.station_source ?? null), csvNum(e.pv_surplus_kw ?? null, 1), csvNum(e.pv_min_kw ?? null, 1), csvNum(e.inverter_kw), e.inverter_source ?? "", berlinDateTime(e.inverter_at), csvNum(e.max_charge_kw, 1), csvNum(e.max_discharge_kw, 1),
     csvNum(e.soc_pct, 0), csvNum(e.soc_stored_pct, 0), berlinDateTime(e.soc_updated_at),
     e.heartbeat_enabled === null ? "" : label("heartbeat", e.heartbeat_enabled ? "on" : "off"), csvNum(e.heartbeat_ack, 0),
-    label("ack", ackKey(e)), csvNum(e.ack_raw, 0), berlinDateTime(e.ack_at), e.send_error ?? "",
+    label("ack", ackKey(e)), csvNum(e.ack_raw, 0), berlinDateTime(e.ack_at),
+    label("response", e.response_state ?? null), csvNum(e.response_kw ?? null), berlinDateTime(e.response_at), e.min_guard ? label("minGuard", "on") : "", e.send_error ?? "",
   ]);
 }

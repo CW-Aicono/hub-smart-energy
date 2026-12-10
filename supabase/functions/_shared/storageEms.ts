@@ -9,17 +9,21 @@ import { computeZeroGridSetpoint, isChargeImportGuard, minutesOfDay, type Storag
 import { sensorPowerKw, type LoxoneSensorValue } from "./loxoneChargePointLive.ts";
 
 export const EMS_GRID_VOLTAGE = 400;
-/** Mindestleistung der Station je Richtung (Anleitung v1.4). */
+/** Vorgabe der Mindestleistung der Station je Richtung (Anleitung v1.4); je Station einstellbar (`min_setpoint_kw`). */
 export const EMS_MIN_POWER_KW = 5;
+/** Kleinste einstellbare Mindestleistung – in AICONO und in der ELMI. */
+export const EMS_MIN_POWER_FLOOR_KW = 2;
+/** Unter diesem Wert muss bestätigt sein, dass in der ELMI derselbe Mindestwert eingestellt ist. */
+export const EMS_MIN_CONFIRM_BELOW_KW = 5;
 export const EMS_VEHICLE_MAX_AGE_MS = 5 * 60_000;
 export const EMS_LOCK_MS = 45_000;
 /** PV-Laden: so lange darf der Überschuss unter der Mindestleistung liegen, bevor das Laden endet. */
 export const EMS_PV_HOLD_MS = 150_000;
 /**
  * Gemessene Stationsleistung (1070/1072) auch beim Entladen verwenden.
- * Bleibt aus, bis eine Nacht mit Nullregelung das Vorzeichen von 1072 bestätigt; bis dahin gilt dort der letzte Sollwert.
+ * Bestätigt am 10.12.2026: 1072 folgte in 12 Entlade-Läufen dem Sollwert auf 0,3 kW genau.
  */
-export const EMS_MEASURED_EXPORT = false;
+export const EMS_MEASURED_EXPORT = true;
 export const EMS_MAX_WINDOWS = 20;
 
 export type EmsMode = "vehicle_priority" | "zero_grid" | "charge_plan" | "pv_surplus" | "idle";
@@ -176,7 +180,7 @@ export function fuseKw(amps: unknown): number | null {
 /**
  * Leistung der Station, die im Zählerwert des Hausanschlusses steckt.
  * Gemessen (1070/1072), wenn der Wert aus derselben Miniserver-Lieferung wie der Hausanschluss stammt;
- * sonst – und beim Entladen, solange 1072 nicht bestätigt ist – der zuletzt gesendete Sollwert.
+ * sonst der zuletzt gesendete Sollwert.
  */
 export function stationPower(i: { measuredKw: number | null | undefined; lastSetpointKw: number }): { kw: number; source: StationPowerSource } {
   const m = i.measuredKw;
@@ -258,6 +262,43 @@ export function windowsOverlap(a: { start: string; end: string; days?: number[] 
   return windowDaySegments(a).some((x) => sb.some((y) => x.day === y.day && x.from < y.to && y.from < x.to));
 }
 
+const hhmmOf = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/**
+ * Wandelt eine andere Grundeinstellung als „Ruhe“ in Zeitfenster um: je Wochentag werden nur die nicht belegten Zeiten
+ * mit der bisherigen Grundeinstellung gefüllt, bestehende Fenster bleiben unverändert. Ergebnis: Grundeinstellung „Ruhe“,
+ * in jeder Minute der Woche dieselbe Betriebsart wie vorher. null = es würden mehr als EMS_MAX_WINDOWS Fenster.
+ * Dieselbe Regel wie die Datenbankfunktion `ems_schedule_fill_default`.
+ */
+export function fillDefaultMode(schedule: EmsSchedule): EmsSchedule | null {
+  if (schedule.default_mode === "idle") return schedule;
+  const segments = schedule.windows.flatMap(windowDaySegments);
+  // Freie Minutenbereiche je Wochentag; ein ganz freier Tag wird in zwei Fenster geteilt (Start = Ende wäre ungültig).
+  const byRange = new Map<string, { from: number; to: number; days: number[] }>();
+  for (let day = 1; day <= 7; day++) {
+    const busy = segments.filter((x) => x.day === day).sort((a, b) => a.from - b.from);
+    const free: Array<[number, number]> = [];
+    let cursor = 0;
+    for (const b of busy) {
+      if (b.from > cursor) free.push([cursor, b.from]);
+      cursor = Math.max(cursor, b.to);
+    }
+    if (cursor < 1440) free.push([cursor, 1440]);
+    for (const [from, to] of free.flatMap(([f, t]): Array<[number, number]> => (f === 0 && t === 1440 ? [[0, 720], [720, 1440]] : [[f, t]]))) {
+      const key = `${from}-${to}`;
+      const entry = byRange.get(key) ?? { from, to, days: [] };
+      entry.days.push(day);
+      byRange.set(key, entry);
+    }
+  }
+  const added: ScheduleWindow[] = [...byRange.values()].sort((a, b) => a.from - b.from || a.to - b.to).map((r) => ({
+    start: hhmmOf(r.from), end: hhmmOf(r.to), days: r.days.length === 7 ? [] : r.days,
+    mode: schedule.default_mode, power_mode: "fixed", power_kw: null, target_soc_pct: 100,
+  }));
+  if (schedule.windows.length + added.length > EMS_MAX_WINDOWS) return null;
+  return { default_mode: "idle", windows: [...schedule.windows, ...added] };
+}
+
 /** Wochentag in Europe/Berlin: 1 = Montag … 7 = Sonntag. */
 export function berlinWeekday(d: Date): number {
   const name = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", weekday: "short" }).format(d);
@@ -275,13 +316,20 @@ export interface EmsSettings {
   pvBufferKw: number | null;
   /** Mindest-Überschuss, ab dem das PV-Laden startet, in kW. */
   pvMinKw: number | null;
+  /** Mindestleistung der Station in kW (Laden und Entladen); undefined = nicht Teil dieser Prüfung (Vorgabe 5 kW). */
+  minKw?: number | null;
+  /** Kleinerer der Werte aus Register 1074 und 1076; null = Grenzen nicht verfügbar, Obergrenze wird nicht geprüft. */
+  minLimitKw?: number | null;
+  /** Unter 5 kW: bestätigt, dass in der ELMI derselbe Mindestwert eingestellt ist. */
+  minConfirmed?: boolean;
 }
 export interface EmsSettingsContext {
   hasRefMeter: boolean;
 }
 export type EmsSettingsError =
   | "fuse_invalid" | "limits_required" | "ref_meter_required" | "schedule_mode_invalid" | "plan_window_invalid" | "plan_windows_overlap"
-  | "plan_windows_too_many" | "plan_power_required" | "plan_target_invalid" | "pv_min_invalid" | "pv_buffer_invalid";
+  | "plan_windows_too_many" | "plan_power_required" | "plan_target_invalid" | "pv_min_invalid" | "pv_buffer_invalid"
+  | "min_power_invalid" | "min_power_above_limit" | "min_power_confirm_required";
 
 /** Betriebsarten, die im Wochenplan vorkommen (Zeitfenster und Grundeinstellung). */
 export function scheduleModes(s: EmsSchedule): ScheduleMode[] {
@@ -305,17 +353,26 @@ export function validateEmsSettings(s: EmsSettings, ctx: EmsSettingsContext): Em
 
   const windows = s.schedule.windows;
   const windowModes = s.hasBattery ? BATTERY_WINDOW_MODES : STATION_ONLY_MODES;
-  const defaultModes = s.hasBattery ? BATTERY_DEFAULT_MODES : STATION_ONLY_MODES;
+  // Mit Speicher gilt außerhalb der Zeitfenster immer „Ruhe“; ohne Speicher bleibt die Wahl (ohne Netzleistung lädt kein Fahrzeug).
+  const defaultModes: ScheduleMode[] = s.hasBattery ? ["idle"] : STATION_ONLY_MODES;
   if (!defaultModes.includes(s.schedule.default_mode) || windows.some((w) => !windowModes.includes(w.mode))) errors.push("schedule_mode_invalid");
   if (windows.length > EMS_MAX_WINDOWS) errors.push("plan_windows_too_many");
   if (windows.some((w) => !validWindow(w))) errors.push("plan_window_invalid");
   else if (windows.some((a, i) => windows.some((b, j) => j > i && windowsOverlap(a, b)))) errors.push("plan_windows_overlap");
   const charge = windows.filter((w) => w.mode === "grid_charge");
-  if (charge.some((w) => w.power_mode === "fixed" && !((w.power_kw ?? 0) >= EMS_MIN_POWER_KW))) errors.push("plan_power_required");
+  const minKw = s.minKw ?? EMS_MIN_POWER_KW;
+  if (s.hasBattery && s.minKw !== undefined) {
+    if (!(s.minKw !== null && s.minKw >= EMS_MIN_POWER_FLOOR_KW && s.minKw <= 1000)) errors.push("min_power_invalid");
+    else {
+      if (s.minLimitKw !== null && s.minLimitKw !== undefined && s.minKw > s.minLimitKw) errors.push("min_power_above_limit");
+      if (s.minKw < EMS_MIN_CONFIRM_BELOW_KW && !s.minConfirmed) errors.push("min_power_confirm_required");
+    }
+  }
+  if (charge.some((w) => w.power_mode === "fixed" && !((w.power_kw ?? 0) >= minKw))) errors.push("plan_power_required");
   if (charge.some((w) => !(w.target_soc_pct >= 10 && w.target_soc_pct <= 100))) errors.push("plan_target_invalid");
 
   if (scheduleModes(s.schedule).includes("pv_surplus")) {
-    if (!(s.pvMinKw !== null && s.pvMinKw >= EMS_MIN_POWER_KW && s.pvMinKw <= 1000)) errors.push("pv_min_invalid");
+    if (!(s.pvMinKw !== null && s.pvMinKw >= minKw && s.pvMinKw <= 1000)) errors.push("pv_min_invalid");
     if (!(s.pvBufferKw !== null && s.pvBufferKw >= 0 && s.pvBufferKw <= 1000)) errors.push("pv_buffer_invalid");
   }
   return errors;
@@ -385,6 +442,8 @@ export function decideEms(i: EmsInput): EmsDecision {
     let kw = want;
     let by: string | null = null;
     const register = Math.max(0, i.maxChargeKw);
+    // Grenze der ELMI (1074) wurde unter die Mindestleistung verkleinert: in dieser Richtung nichts senden.
+    if (register > 0 && register < min) return { kw: 0, by: "min_above_limit" };
     if (kw > register) { kw = register; by = "charge_limit"; }
     if (cap && kw > cap.capKw) { kw = cap.capKw; by = cap.by; }
     kw = floor1(kw);
@@ -490,6 +549,9 @@ export function decideEms(i: EmsInput): EmsDecision {
   /** Nullregelung – Rechnung unverändert (elmiAio.ts), nur der Ladewert wird auf die Sicherungen begrenzt. */
   function zeroGrid(): EmsDecision {
     const z = computeZeroGridSetpoint({ ...i, stationKw: station.kw, scheduleMode: "always", windowStart: "00:00", windowEnd: "00:00" });
+    // Grenze der ELMI (1074/1076) liegt unter der Mindestleistung: in dieser Richtung 0 kW statt eines Werts unter der Mindestleistung.
+    const directionLimit = z.setpointKw > 0 ? i.maxChargeKw : i.maxDischargeKw;
+    if (z.state === "active" && z.setpointKw !== 0 && Math.max(0, directionLimit) < min) return done(0, "active", "zero_grid", "min_above_limit");
     if (z.state !== "active" || z.setpointKw <= 0 || !cap || z.setpointKw <= cap.capKw) return done(z.setpointKw, z.state, "zero_grid");
     const kw = floor1(cap.capKw);
     return done(kw < min ? 0 : kw, "active", "zero_grid", cap.by);

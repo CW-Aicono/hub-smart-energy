@@ -20,14 +20,15 @@ import LoxoneSourceFields from "@/components/charging/LoxoneSourceFields";
 import { LoxoneLiveValues } from "@/components/charging/LoxoneLiveSourceCard";
 import ElmiRegisterTable from "@/components/charging/ElmiRegisterTable";
 import StorageControlHistoryCard from "@/components/charging/StorageControlHistoryCard";
-import { berlinNowMinutes, TimelineRow, WeekScheduleSection } from "@/components/charging/EmsWeekSchedule";
+import { berlinNowMinutes, MODE_COLORS, TimelineRow, WeekOverview, WeekScheduleSection } from "@/components/charging/EmsWeekSchedule";
+import { Checkbox } from "@/components/ui/checkbox";
 import { hiddenRegisterGroups, stationEnergySections, type StationEnergySection } from "@/lib/chargePointConnection";
-import { buildStationSetupForm, parseDe, scheduleDayRows, stationSetupBody, stationSetupEms, stationSetupInput, withBattery, type StationSetupForm } from "@/lib/stationEnergySetup";
+import { buildStationSetupForm, fromFormSchedule, parseDe, scheduleDayRows, stationSetupBody, stationSetupEms, stationSetupInput, withBattery, type MinPowerContext, type StationSetupForm } from "@/lib/stationEnergySetup";
 import { resolveLoxoneSources, type LoxoneChargePointLive } from "@/lib/loxoneChargePoint";
 import { useLinkedStorages } from "@/hooks/useLoxoneChargePointLive";
-import { berlinWeekday, fuseKw, scheduleModes, type ScheduleMode } from "../../../supabase/functions/_shared/storageEms";
-import { batteryReported, MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, validateStationSetup } from "../../../supabase/functions/_shared/stationSetup";
-import { elmiPowerLimits, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
+import { berlinWeekday, EMS_MIN_CONFIRM_BELOW_KW, EMS_MIN_POWER_FLOOR_KW, EMS_MIN_POWER_KW, fuseKw, scheduleModes, type ScheduleMode } from "../../../supabase/functions/_shared/storageEms";
+import { batteryReported, MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, minPowerConfirmed, validateStationSetup } from "../../../supabase/functions/_shared/stationSetup";
+import { elmiPowerLimits, minPowerLimitKw, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 
 interface Props {
   chargePoint: {
@@ -106,6 +107,8 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
   const [busy, setBusy] = useState(false);
   const [confirmNoBattery, setConfirmNoBattery] = useState(false);
   const [manualKw, setManualKw] = useState("0");
+  const today = berlinWeekday(new Date());
+  const [selectedDay, setSelectedDay] = useState(today);
 
   // Formular nur neu füllen, wenn sich die gespeicherten Einstellungen ändern (auch nach dem Speichern).
   useEffect(() => {
@@ -127,9 +130,18 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
   const has = (s: StationEnergySection) => sections.includes(s);
   const no = (s: StationEnergySection) => sections.indexOf(s) + 1;
 
-  const ems = stationSetupEms(form);
+  // Grenzen der ELMI (1074/1076) aus den Live-Werten; fehlt eine, wird die Obergrenze der Mindestleistung nicht geprüft.
+  const limits = storage ? elmiPowerLimits(storage, sensors) : null;
+  const minCtx: MinPowerContext = {
+    limitKw: limits ? minPowerLimitKw(limits) : null,
+    storedMinKw: storage?.min_setpoint_kw, confirmedAt: storage?.min_setpoint_confirmed_at, guardSince: storage?.min_setpoint_guard_since,
+  };
+  const ems = stationSetupEms(form, minCtx);
+  const minKw = ems.minKw ?? null;
+  const minText = num(minKw ?? Number(storage?.min_setpoint_kw ?? EMS_MIN_POWER_KW));
+  const tm = (k: string) => t(k).replace("{min}", minText);
   const soc = { pct: storage?.current_soc_pct ?? null, updatedAt: storage?.soc_updated_at ?? null };
-  const errors = [...new Set<string>([...validateStationSetup(stationSetupInput(form, !!cp.location_id), soc), ...serverErrors])];
+  const errors = [...new Set<string>([...validateStationSetup(stationSetupInput(form, !!cp.location_id, minCtx), soc), ...serverErrors])];
   const dirty = JSON.stringify(form) !== initialKey;
   const reportsBattery = batteryReported(soc.pct, soc.updatedAt);
 
@@ -149,7 +161,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
     if (error || !data?.success) {
       const list: string[] = Array.isArray(data?.errors) ? data.errors : [];
       setServerErrors(list);
-      fail(list.length ? list.map((e) => t(`ems.err.${e}`)).join(" ") : (data?.error || error?.message || t("ems.saveFailed")));
+      fail(list.length ? list.map((e) => tm(`ems.err.${e}`)).join(" ") : (data?.error || error?.message || t("ems.saveFailed")));
       return;
     }
     toast({ title: t("stSetup.saved") });
@@ -193,7 +205,6 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
   const hbSaved = !!storage?.heartbeat_control_uuid && !!storage?.setpoint_integration_id;
   const houseKw = fuseKw(ems.houseFuseA);
   const stationKw = fuseKw(ems.stationLimitA);
-  const limits = storage ? elmiPowerLimits(storage, sensors) : null;
   const limitText = (v: number | null | undefined) => (v == null ? "–" : `${num(v)} kW`);
   const modeToggle = storage && (
     <>
@@ -236,6 +247,41 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
                     onBlur={() => set({ minSocPct: String(Math.min(MIN_SOC_CEIL_PCT, Math.max(MIN_SOC_FLOOR_PCT, parseDe(form.minSocPct) ?? MIN_SOC_FLOOR_PCT))).replace(".", ",") })} disabled={!canEdit} />
                   <p className="text-xs text-muted-foreground mt-1">{t("stSetup.minSocRange")}</p></div>
   );
+  // Mindestleistung: unter 5 kW ist die Bestätigung nötig, solange sie für diesen Wert nicht schon vorliegt (oder der Schutz gilt).
+  const minNeedsConfirm = minKw !== null && minKw >= EMS_MIN_POWER_FLOOR_KW && minKw < EMS_MIN_CONFIRM_BELOW_KW
+    && !minPowerConfirmed({ minKw, checked: false, storedMinKw: minCtx.storedMinKw, storedConfirmedAt: minCtx.confirmedAt, guardSince: minCtx.guardSince });
+  const minGuardActive = !!storage?.min_setpoint_guard_since && Number(storage?.min_setpoint_kw ?? EMS_MIN_POWER_KW) < EMS_MIN_CONFIRM_BELOW_KW;
+  const minPowerSection = (
+    <section className="space-y-3" data-testid="min-power-section">
+      <div>
+        <h3 className="text-sm font-semibold">{t("stSetup.minPowerTitle")}</h3>
+        <p className="text-xs text-muted-foreground">{t("stSetup.minPowerDesc")}</p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        <div><Label htmlFor="st-min-power">{t("stSetup.minPower")}</Label>
+          <Input id="st-min-power" inputMode="decimal" value={form.minSetpointKw} onChange={(e) => set({ minSetpointKw: e.target.value, minConfirmed: false })} disabled={!canEdit} placeholder={String(EMS_MIN_POWER_KW)} />
+          <p className="text-xs text-muted-foreground mt-1">
+            {minCtx.limitKw === null ? t("stSetup.minPowerNoLimits") : t("stSetup.minPowerRange").replace("{max}", num(minCtx.limitKw))}
+          </p>
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">{t("stSetup.minPowerElmiHint")}</p>
+      {minGuardActive && (
+        <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm" role="status" data-testid="min-guard-hint">
+          <AlertTriangle className="mr-1 inline h-4 w-4 text-destructive" />{t("stSetup.minGuardActive").replace("{since}", when(storage?.min_setpoint_guard_since))}
+        </p>
+      )}
+      {minNeedsConfirm && (
+        <div className="flex items-start gap-2">
+          <Checkbox id="st-min-confirm" checked={form.minConfirmed} onCheckedChange={(v) => set({ minConfirmed: v === true })} disabled={!canEdit} />
+          <Label htmlFor="st-min-confirm" className="text-sm font-normal leading-snug">{t("stSetup.minPowerConfirm").replace("{min}", minText)}</Label>
+        </div>
+      )}
+      {!minNeedsConfirm && minKw !== null && minKw < EMS_MIN_CONFIRM_BELOW_KW && minCtx.confirmedAt && (
+        <p className="text-xs text-muted-foreground">{t("stSetup.minPowerConfirmedAt").replace("{at}", when(minCtx.confirmedAt))}</p>
+      )}
+    </section>
+  );
   // Ohne gespeicherten Eintrag gibt es noch keine Betriebsart: dann die Einstellungen der Automatik zeigen.
   const showAuto = !storage || isAuto;
   const liveValue = (key: string) => {
@@ -243,14 +289,15 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
     return s ? `${s.rawValue != null ? num(s.rawValue, 2) : s.value} ${s.unit ?? ""}`.trim() : null;
   };
   const usedModes = scheduleModes(ems.schedule);
-  const dayRows = scheduleDayRows(ems.schedule, berlinWeekday(new Date()));
-  const DAY_ROWS: Array<[ScheduleMode, string]> = form.hasBattery
-    ? [["zero_grid", "bg-primary"], ["grid_charge", "bg-chart-2"], ["pv_surplus", "bg-chart-3"]]
-    : [["pv_surplus", "bg-chart-3"], ["grid_max", "bg-chart-2"]];
+  // Übersichten zeigen den Stand des Formulars – bei einer nicht umgewandelten Station mit ihrer weiter geltenden Grundeinstellung.
+  const shownSchedule = fromFormSchedule(form.schedule);
+  const dayRows = scheduleDayRows(shownSchedule, selectedDay);
+  const DAY_MODES: ScheduleMode[] = form.hasBattery ? ["zero_grid", "grid_charge", "pv_surplus"] : ["pv_surplus", "grid_max"];
+  const weekOverview = <WeekOverview schedule={shownSchedule} modes={DAY_MODES} today={today} selected={selectedDay} now={now} onSelect={setSelectedDay} />;
   const dayOverview = (
     <section className="space-y-2" data-testid="day-overview">
-      <h3 className="text-sm font-semibold">{t("ems.dayTitle")}</h3>
-      {DAY_ROWS.map(([mode, color]) => <TimelineRow key={mode} label={t(`ems.sched.${mode}`)} segments={dayRows[mode] ?? []} className={color} now={now} />)}
+      <h3 className="text-sm font-semibold">{t("ems.dayTitle")} – {t(`ems.dayLong.${selectedDay}`)}{selectedDay === today ? ` (${t("ems.today")})` : ""}</h3>
+      {DAY_MODES.map((mode) => <TimelineRow key={mode} label={t(`ems.sched.${mode}`)} segments={dayRows[mode] ?? []} className={MODE_COLORS[mode]} now={selectedDay === today ? now : null} />)}
       <div className="grid grid-cols-[7rem_1fr] gap-3 text-[10px] text-muted-foreground"><span /><div className="flex justify-between"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>
     </section>
   );
@@ -265,9 +312,9 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
           <Input id="st-pv-buffer" inputMode="decimal" value={form.pvBufferKw} onChange={(e) => set({ pvBufferKw: e.target.value })} disabled={!canEdit} />
           <p className="text-xs text-muted-foreground mt-1">{t("stSetup.pvBufferHint")}</p>
         </div>
-        <div><Label htmlFor="st-pv-min">{t("ems.pvMin")}</Label>
-          <Input id="st-pv-min" inputMode="decimal" value={form.pvMinKw} onChange={(e) => set({ pvMinKw: e.target.value })} disabled={!canEdit} placeholder="5" />
-          <p className="text-xs text-muted-foreground mt-1">{t("ems.pvMinHint")}</p>
+        <div><Label htmlFor="st-pv-min">{tm("ems.pvMin")}</Label>
+          <Input id="st-pv-min" inputMode="decimal" value={form.pvMinKw} onChange={(e) => set({ pvMinKw: e.target.value })} disabled={!canEdit} placeholder={minText} />
+          <p className="text-xs text-muted-foreground mt-1">{tm("ems.pvMinHint")}</p>
         </div>
       </div>
     </section>
@@ -392,6 +439,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
 
           {has("pv") && (
             <Step n={no("pv")} title={t("stSetup.stationScheduleTitle")}>
+              {weekOverview}
               {dayOverview}
               <WeekScheduleSection schedule={form.schedule} hasBattery={false} canEdit={canEdit} onChange={(schedule) => set({ schedule })} />
               {pvSettings}
@@ -472,13 +520,16 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
             </section>
 
             {showAuto && (<>
+            {weekOverview}
             {dayOverview}
             <p className="text-xs text-muted-foreground">
               {t("ems.day.active")}: <span className="font-medium text-foreground">{emsMode ? t(`ems.mode.${emsMode}`) : t("ems.mode.manual")}</span>
               {isAuto && storage.zero_last_state ? ` · ${t(`elmiCtl.state.${storage.zero_last_state}`)}` : ""}
             </p>
 
-            <WeekScheduleSection schedule={form.schedule} hasBattery canEdit={canEdit} onChange={(schedule) => set({ schedule })} />
+            <WeekScheduleSection schedule={form.schedule} hasBattery canEdit={canEdit} onChange={(schedule) => set({ schedule })} minKw={minKw ?? EMS_MIN_POWER_KW} />
+
+            {minPowerSection}
 
             {pvSettings}
 
@@ -491,7 +542,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
                 {usedModes.includes("zero_grid") && <div><Label htmlFor="elmi-buf">{t("elmiCtl.buffer")} (kW)</Label><Input id="elmi-buf" inputMode="decimal" value={form.zeroBufferKw} onChange={(e) => set({ zeroBufferKw: e.target.value })} disabled={!canEdit} /></div>}
                 {minSocField}
               </div>
-              {storage && <p className="text-xs text-muted-foreground flex items-center gap-1"><Lock className="h-3 w-3" />{t("elmiCtl.safety").replace("{min}", num(storage.min_setpoint_kw))}</p>}
+              <p className="text-xs text-muted-foreground flex items-center gap-1"><Lock className="h-3 w-3" />{t("elmiCtl.safety").replace("{min}", minText)}</p>
             </section>
             </>)}
           </CardContent>
@@ -527,7 +578,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
           {errors.length > 0 && (
             <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm" role="alert">
               <p className="flex items-center gap-1.5 font-medium text-destructive"><AlertTriangle className="h-4 w-4" />{t("ems.missing")}</p>
-              <ul className="mt-1 list-disc pl-5 text-muted-foreground">{errors.map((e) => <li key={e}>{t(`ems.err.${e}`)}</li>)}</ul>
+              <ul className="mt-1 list-disc pl-5 text-muted-foreground">{errors.map((e) => <li key={e}>{tm(`ems.err.${e}`)}</li>)}</ul>
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">

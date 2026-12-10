@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, ChevronRight, Download, History } from "lucide-react";
 import { downloadCsv } from "@/lib/chargingCsvExport";
-import { ackKey, berlinDateTime, berlinDayStartIso, CONTROL_LOG_CSV_COLUMNS, controlLogCsvRows, type ControlLogEntry } from "@/lib/storageControlLog";
+import { ackKey, responseWarning, berlinDateTime, berlinDayStartIso, CONTROL_LOG_CSV_COLUMNS, controlLogCsvRows, type ControlLogEntry } from "@/lib/storageControlLog";
 
 const num = (v: number | null | undefined, digits = 1) =>
   v === null || v === undefined ? "–" : Number(v).toLocaleString("de-DE", { maximumFractionDigits: digits });
@@ -109,6 +109,7 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                 <TableBody>
                   {entries.map((e) => {
                     const ack = ackKey(e);
+                    const warn = responseWarning(e);
                     const isOpen = open === e.id;
                     return (
                       <Fragment key={e.id}>
@@ -120,7 +121,11 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                           <TableCell className="text-right whitespace-nowrap">{kw(e.ref_kw)}{e.ref_age_s != null && <span className="block text-xs text-muted-foreground">{num(e.ref_age_s, 0)} s</span>}</TableCell>
                           <TableCell className="text-right whitespace-nowrap">{kw(e.prev_setpoint_kw)} → {kw(e.setpoint_kw)}</TableCell>
                           <TableCell className="text-right">{num(e.sent_raw, 0)}</TableCell>
-                          <TableCell><Badge variant={ack === "confirmed" ? "default" : ack === "deviating" ? "destructive" : "secondary"}>{t(`ctlLog.ack.${ack}`)}</Badge></TableCell>
+                          <TableCell><div className="flex flex-wrap gap-1">
+                            <Badge variant={ack === "confirmed" ? "default" : ack === "deviating" ? "destructive" : ack === "superseded" ? "outline" : "secondary"}>{t(`ctlLog.ack.${ack}`)}</Badge>
+                            {warn && <Badge variant="destructive">{t(`ctlLog.response.${warn}`)}</Badge>}
+                            {e.min_guard && <Badge variant="outline">{t("ctlLog.minGuard.on")}</Badge>}
+                          </div></TableCell>
                         </TableRow>
                         {isOpen && (
                           <TableRow>
@@ -139,6 +144,8 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.soc")}</dt><dd>{e.soc_pct === null ? t("ctlLog.socUnknown") : `${num(e.soc_pct, 0)} %`}{e.soc_stored_pct !== null && ` (${t("ctlLog.d.stored")} ${num(e.soc_stored_pct, 0)} %${e.soc_updated_at ? `, ${berlinDateTime(e.soc_updated_at)}` : ""})`}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.heartbeat")}</dt><dd>{e.heartbeat_enabled === null ? "–" : label("heartbeat", e.heartbeat_enabled ? "on" : "off")} · 1052: {num(e.heartbeat_ack, 0)}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.ack")}</dt><dd>{e.ack_raw === null ? "–" : `${num(e.ack_raw, 0)} · ${berlinDateTime(e.ack_at)}`}</dd></div>
+                                <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.response")}</dt><dd>{e.response_state ? `${label("response", e.response_state)} · ${kw(e.setpoint_kw)} → ${kw(e.response_kw ?? null)} · ${berlinDateTime(e.response_at)}` : "–"}{warn === "deviating" && e.setpoint_kw != null && Math.abs(e.setpoint_kw) < 5 && <span className="block text-xs text-destructive">{t("ctlLog.response.elmiMinHint")}</span>}</dd></div>
+                                {e.min_guard && <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.minGuard")}</dt><dd>{t("ctlLog.minGuard.hint")}</dd></div>}
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.error")}</dt><dd>{e.send_error || "–"}</dd></div>
                               </dl>
                             </TableCell>

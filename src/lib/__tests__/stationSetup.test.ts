@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { batteryReported, validateStationSetup, type StationSetupInput } from "../../../supabase/functions/_shared/stationSetup";
+import { batteryReported, minPowerConfirmed, validateStationSetup, type StationSetupInput } from "../../../supabase/functions/_shared/stationSetup";
 import type { EmsSchedule, ScheduleWindow } from "../../../supabase/functions/_shared/storageEms";
 import { hiddenRegisterGroups, stationEnergySections } from "../chargePointConnection";
-import { buildStationSetupForm, scheduleDayRows, stationSetupBody, withBattery } from "../stationEnergySetup";
+import { buildStationSetupForm, scheduleDayRows, stationSetupBody, stationSetupInput, withBattery } from "../stationEnergySetup";
 
 const NOW = new Date("2026-12-09T12:00:00Z");
 const fresh = "2026-12-09T11:55:00Z";
@@ -96,12 +96,36 @@ describe("Formular und Anfrage", () => {
     has_battery: true, zero_buffer_kw: 2, min_soc_pct: 10, ems_pv_buffer_kw: 1.5, ems_pv_min_kw: 8, ems_priority: "vehicle",
     ems_schedule: { default_mode: "pv_surplus", windows: [{ start: "22:00", end: "06:00", days: [], mode: "zero_grid" }, { start: "06:00", end: "09:00", days: [1, 2], mode: "grid_charge", power_mode: "fixed", power_kw: 7.5, target_soc_pct: 70 }] },
   };
-  it("liest den gespeicherten Wochenplan und überträgt ihn unverändert", () => {
+  it("Mindestleistung: gespeicherter Wert im Formular, Anfrage mit Wert und Bestätigung", () => {
+    const f = buildStationSetupForm({ data_source: "loxone" }, { ...stored, min_setpoint_kw: 3 }, 63);
+    expect([f.minSetpointKw, f.minConfirmed]).toEqual(["3", false]);
+    expect(buildStationSetupForm({ data_source: "loxone" }, null, 63).minSetpointKw).toBe("5");
+    expect(stationSetupBody("cp-1", { ...f, minSetpointKw: "2,5", minConfirmed: true })).toMatchObject({ minSetpointKw: 2.5, minConfirmed: true });
+    expect(stationSetupBody("cp-1", withBattery(f, false))).not.toHaveProperty("minSetpointKw");
+  });
+  it("Mindestleistung unter 5 kW braucht die Bestätigung – außer der Wert ist unverändert, bestätigt und der Schutz nicht aktiv", () => {
+    const f = { ...buildStationSetupForm({ data_source: "loxone", loxone_integration_id: "ms-1" }, { ...stored, setpoint_control_uuid: "u", zero_ref_meter_id: "m", station_limit_a: 63, min_setpoint_kw: 3 }, 63) };
+    const errs = (form: typeof f, ctx: Parameters<typeof stationSetupInput>[2]) => validateStationSetup(stationSetupInput(form, true, ctx), noSoc, NOW);
+    const ctx = { limitKw: 30, storedMinKw: 3, confirmedAt: null, guardSince: null };
+    expect(errs(f, ctx)).toEqual(["min_power_confirm_required"]);
+    expect(errs({ ...f, minConfirmed: true }, ctx)).toEqual([]);
+    expect(errs(f, { ...ctx, confirmedAt: fresh })).toEqual([]);
+    // Geänderter Wert oder aktiver Schutz verlangen die Bestätigung erneut.
+    expect(errs({ ...f, minSetpointKw: "2" }, { ...ctx, confirmedAt: fresh })).toEqual(["min_power_confirm_required"]);
+    expect(errs(f, { ...ctx, confirmedAt: fresh, guardSince: fresh })).toEqual(["min_power_confirm_required"]);
+    expect(errs({ ...f, minSetpointKw: "1,9", minConfirmed: true }, ctx)).toEqual(["min_power_invalid"]);
+    expect(errs({ ...f, minSetpointKw: "31" }, ctx)).toContain("min_power_above_limit");
+    expect(errs({ ...f, minSetpointKw: "31" }, { ...ctx, limitKw: null })).not.toContain("min_power_above_limit");
+    expect(minPowerConfirmed({ minKw: 5, checked: false, storedMinKw: null, storedConfirmedAt: null, guardSince: null })).toBe(true);
+  });
+  it("liest den gespeicherten Wochenplan; mit Speicher wird als Grundeinstellung immer „Ruhe“ gesendet", () => {
     const f = buildStationSetupForm({ data_source: "loxone" }, stored, 63);
     expect(f.schedule.windows[1]).toMatchObject({ mode: "grid_charge", power_kw: "7,5", target_soc_pct: "70", days: [1, 2] });
     expect([f.pvBufferKw, f.pvMinKw]).toEqual(["1,5", "8"]);
     const body = stationSetupBody("cp-1", f);
-    expect(body.schedule).toEqual({ default_mode: "pv_surplus", windows: [
+    // Die nicht umgewandelte Grundeinstellung bleibt im Formular sichtbar (Hinweis), gespeichert wird „Ruhe“.
+    expect(f.schedule.default_mode).toBe("pv_surplus");
+    expect(body.schedule).toEqual({ default_mode: "idle", windows: [
       { start: "22:00", end: "06:00", days: [], mode: "zero_grid", power_mode: "fixed", power_kw: null, target_soc_pct: 100 },
       { start: "06:00", end: "09:00", days: [1, 2], mode: "grid_charge", power_mode: "fixed", power_kw: 7.5, target_soc_pct: 70 },
     ] });

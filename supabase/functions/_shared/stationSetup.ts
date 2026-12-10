@@ -1,5 +1,5 @@
 import { effectiveSocPct } from "./storageSoc.ts";
-import { emsUsesGrid, scheduleModes, validateEmsSettings, type EmsSettings, type EmsSettingsError } from "./storageEms.ts";
+import { EMS_MIN_CONFIRM_BELOW_KW, emsUsesGrid, scheduleModes, validateEmsSettings, type EmsSettings, type EmsSettingsError } from "./storageEms.ts";
 
 /**
  * Einrichtung einer ELMI-Station über Modbus: eine Prüfung für die ganze Abfolge der Seite
@@ -25,6 +25,19 @@ export interface StationSetupInput {
 /** Der Mindest-Ladestand des Akkus ist nur von 10 % bis 100 % einstellbar. */
 export const MIN_SOC_FLOOR_PCT = 10;
 export const MIN_SOC_CEIL_PCT = 100;
+
+/**
+ * Mindestleistung unter 5 kW: gilt die Bestätigung „In der ELMI ist derselbe Wert eingestellt“?
+ * Ja, wenn sie jetzt abgegeben wird – oder der Wert unverändert, bereits bestätigt und der Schutz bei wiederholter Abweichung nicht aktiv ist.
+ */
+export function minPowerConfirmed(i: {
+  minKw: number | null; checked: boolean;
+  storedMinKw: number | string | null | undefined; storedConfirmedAt: string | null | undefined; guardSince: string | null | undefined;
+}): boolean {
+  if (i.minKw === null || i.minKw >= EMS_MIN_CONFIRM_BELOW_KW) return true;
+  if (i.checked) return true;
+  return i.storedMinKw !== null && i.storedMinKw !== undefined && Number(i.storedMinKw) === i.minKw && !!i.storedConfirmedAt && !i.guardSince;
+}
 
 /** Die Station meldet einen Akku: aktueller Ladestand (höchstens 15 Minuten alt) über 0 %. */
 export function batteryReported(pct: number | string | null | undefined, updatedAt: string | null | undefined, now: Date = new Date()): boolean {
