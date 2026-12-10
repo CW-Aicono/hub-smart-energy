@@ -1,5 +1,8 @@
 # Änderungsprotokoll (intern)
 
+## Database pressure review — 10.12.2026 (no application release)
+- Read-only Cloud diagnostics and cost comparison: no current memory/disk/connection exhaustion; CPU and disk IO not directly measured. Cumulative ingestion/bridge-log cleanup work and large bridge-log indexes warrant follow-up; recent bridge connection errors and statement timeouts also observed. No regulator, retention, schema, instance or customer-visible behavior changed. Evidence delivered separately in Files; application remains v1.61.0.
+
 ## v1.61.0 – 09.12.2026
 - ELMI: gemeinsamer Wochenplan statt getrennter Zeitfenster (Leon). Migration 0110 `ems_week_schedule`: `energy_storages.ems_schedule` (Grundeinstellung + Zeitfenster mit Betriebsart `grid_charge | zero_grid | pv_surplus | idle`, ohne Speicher `pv_surplus | grid_max`), `ems_pv_min_kw`, `ems_pv_buffer_kw`, `ems_pv_low_since`; idempotente Übernahme der bisherigen Einstellungen, alte Felder bleiben (DEPRECATED) und werden per Trigger weiter in den Wochenplan übernommen; `save_station_energy_setup` speichert den Wochenplan; `storage_control_log` um `station_source`, `pv_surplus_kw`, `pv_min_kw` erweitert.
 - Regler `_shared/storageEms.ts` neu: Betriebsart aus dem Wochenplan, PV-Laden mit Mindest-Überschuss für den Start und Duldung von 2,5 Minuten unter 5 kW, im PV-Fenster nie Entladen. Fahrzeug lädt: maximale Netzleistung bei Fahrzeugvorrang und bei Ladestand ≤ Mindest-Ladestand oder unbekannt; im Fenster „Batterie laden“ gilt die Leistung des Fensters unabhängig vom Ziel-Ladestand; Nullregelung entlädt bei Fahrzeugladung nicht.

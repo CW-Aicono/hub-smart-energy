@@ -1,5 +1,11 @@
 # Roadmap
 
+## Cloud database pressure review (10.12., Leon)
+- [x] Read-only diagnosis: Tiny, memory 69%, data disk 48%, connections 24/60, no exhaustion alerts in the past 48 hours; current CPU/IO unmeasured.
+- [x] Investigated cumulative query/read statistics, existing indexes, bridge error events and cleanup plan; cost trade-off and proposed follow-up documented in the database-check report. Application stays v1.61.0.
+- [ ] Awaiting approval: replace the confirmed timed-out `latest_meter_cumulative` history scan/sort with authorized bounded latest-row lookups; optimize bridge reconnect/error logging and inspect oversized bridge-log indexes.
+- [ ] Awaiting approval: Mini instead of Tiny for the active workload; no instance change made during diagnosis.
+
 ## ELMI: gemeinsamer Wochenplan (09.12., Leon)
 - [x] v1.61.0: Wochenplan mit Betriebsart je Zeitfenster (Batterie laden, Nullregelung, PV-Überschuss, Ruhe) und Grundeinstellung; PV-Mindest-Überschuss mit Duldung 2,5 Minuten; Fahrzeugregeln je Betriebsart; gemessene Stationsleistung 1070 für den Bezug; Übernahme der bisherigen Einstellungen (Migration 0110); Vergleichstest gegen den Regler bis v1.60.0.
 - [x] Geprüft: Tests und Typprüfung grün; drei Funktionen in Staging; Regelläufe 14:51/14:54 UTC mit neuem Regler (Ziel-Ladestand 70 % erreicht, 0 kW, Stationsleistung „gemessen“); Wochenplan an der ELMI auf Desktop und Mobil (nichts gespeichert).
