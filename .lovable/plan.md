@@ -1,77 +1,92 @@
-# Plan v1.63.0 – ELMI: Grenzen wahlweise über L1/L2/L3 in Ampere
+# Plan v1.63.0 – ELMI: Hausanschluss-Grenze je Phase (L1/L2/L3)
 
 ## Was heute gilt (geprüft)
 
 - Hausanschluss-Sicherung und Stationsgrenze sind in Ampere eingetragen (deine Station: 63 A), werden aber sofort in eine Gesamtleistung umgerechnet (63 A ≈ 43,6 kW). Geregelt wird nur gegen die Gesamtleistung des Hausanschlusszählers, abzüglich Reserve (bei dir 10 kW).
-- Die Station liefert die Ströme L1/L2/L3 bereits (Register 1030/1032/1034, zuletzt 38,2 / 38,2 / 38,3 A). Sie sind zugeordnet, werden aber nur angezeigt.
-- Der Hausanschlusszähler (Shelly Pro3EM über Loxone) liefert bisher nur die Gesamtleistung. Ströme je Phase des Hausanschlusses kommen vom Miniserver noch nicht an.
-- Die Ströme 1030–1034 haben kein Vorzeichen: Sie sagen, wie stark eine Phase belastet ist, nicht ob Bezug oder Einspeisung.
+- Der Hausanschlusszähler (Shelly Pro3EM über Loxone) liefert bisher nur die Gesamtleistung. Leistung, Strom und Spannung je Phase des Hausanschlusses kommen vom Miniserver noch nicht an.
+- Die Station liefert Ströme (1030/1032/1034, zuletzt 38,2 / 38,2 / 38,3 A) und Spannungen (1036/1038/1040) je Phase. Die Ströme haben kein Vorzeichen.
+- Die Stationsleistung mit Vorzeichen kommt aus 1070 (Bezug) und 1072 (Abgabe).
 
 ## Lösung
 
-### 1. Umschalter je Messstelle
-
-Im Bereich Energiemanagement bekommen „Hausanschluss“ und „Station“ je einen Umschalter:
+### 1. Umschalter nur am Hausanschluss
 
 ```text
-Messung:  ( Gesamtleistung kW )  ( Einzelphasen L1/L2/L3 in A )
+Hausanschluss-Messung:  ( Gesamtleistung kW )  ( Einzelphasen L1/L2/L3 )
 ```
 
-- Station auf „Einzelphasen“: nutzt 1030/1032/1034, nichts weiter einzustellen.
-- Hausanschluss auf „Einzelphasen“: drei Auswahlfelder für L1, L2, L3 aus den Miniserver-Werten. Dafür müssen in Loxone drei Bausteine mit den Phasenströmen des Shelly Pro3EM angelegt werden.
-- Getrennte Umschalter, damit die Station sofort umgestellt werden kann, auch wenn die Hausanschluss-Ströme noch fehlen.
+Bei „Einzelphasen“ erscheinen Auswahlfelder aus den Miniserver-Werten:
 
-### 2. Rechnung im Phasenbetrieb
+- Pflicht: Wirkleistung L1, L2, L3 des Shelly (mit Vorzeichen: + Bezug, − Einspeisung).
+- Optional: Strom L1, L2, L3 des Shelly.
+- Optional: Spannung L1, L2, L3 des Shelly. Fehlt sie, gilt die Spannung der Station (1036–1040), sonst 230 V.
 
-Die am stärksten belastete Phase bestimmt die Grenze:
+Die Station bekommt keinen Umschalter. Die Stationsgrenze wird wie heute gerechnet.
+
+### 2. Rechnung je Phase
 
 ```text
-frei je Phase (Haus)    = Sicherung − Reserve − (Strom Haus Lx − Strom Station Lx)
-frei je Phase (Station) = Stationsgrenze − Reserve
-frei                    = kleinster Wert aller Phasen
-verfügbare Leistung     = frei × gemessene Spannung (1036–1040, sonst 230 V) × 3
+Stationsleistung       = aus 1070/1072, mit Vorzeichen (+ Bezug, − Abgabe)
+Gebäude Lx             = Hausanschluss Lx − Stationsleistung / 3
+Erlaubt Lx             = (Sicherung − Reserve in A) × Spannung Lx − Gebäude Lx
+Max. Sollwert          = 3 × kleinster Erlaubt-Wert
 ```
 
 - Die Reserve bleibt ein Wert in kW und wird in Ampere umgerechnet daneben angezeigt (10 kW ≈ 14,4 A je Phase).
-- Die Phasengrenze kann die Leistung nur weiter begrenzen, nie mehr freigeben als die heutige Gesamtrechnung. Es gilt immer der kleinere der beiden Werte.
-- Bei Einspeisung am Hausanschluss (Gesamtleistung negativ) gilt für das Laden die Gesamtrechnung, weil Laden die Phasen dann entlastet.
+- Keine Sonderregel bei Einspeisung: Das Vorzeichen der Phasenleistung deckt Bezug und Einspeisung ab.
+- Sind die Shelly-Ströme zugeordnet, zählt je Phase der größere Wert aus gemessenem Strom und Leistung ÷ Spannung (wegen Blindleistung). Die Richtung kommt dabei aus dem Vorzeichen der Leistung.
+- Die Stationsleistung wird wie heute nur aus derselben Lieferung wie der Hausanschluss verwendet, sonst gilt der letzte Sollwert.
+- Der Phasenwert kann nur weiter begrenzen. Es gilt immer der kleinere Wert aus Phasenrechnung, heutiger Gesamtrechnung und Stationsgrenze.
 
-### 3. Verhalten bei fehlenden Werten
+### 3. Ströme der Station (1030–1034): nur Anzeige und Plausibilität
 
-- Fehlt ein Phasenwert oder ist die Lieferung zu alt, rechnet der Regler wie heute mit der Gesamtleistung weiter und schreibt „Phasenwerte fehlen – Gesamtleistung verwendet“ in den Regelverlauf. Keine Regelpause.
+- Anzeige der drei Ströme neben den Hausanschluss-Phasen.
+- Plausibilitätsprüfung: Weicht der Mittelwert der drei Ströme deutlich von Stationsleistung ÷ 3 ÷ Spannung ab, oder liegen die Phasen der Station weit auseinander, erscheint im Regelverlauf „Stationsströme passen nicht zur Stationsleistung“. Die Regelung ändert sich dadurch nicht.
+
+### 4. Verhalten bei fehlenden Werten
+
+- Fehlt eine Phasenleistung oder ist die Lieferung zu alt, rechnet der Regler wie heute mit der Gesamtleistung und schreibt „Phasenwerte fehlen – Gesamtleistung verwendet“ in den Regelverlauf. Keine Regelpause.
 - Fehlt auch die Gesamtleistung, bleibt es wie heute bei 0 kW.
-- Speichern mit „Einzelphasen“ ist nur möglich, wenn alle drei Phasen zugeordnet sind.
+- Speichern mit „Einzelphasen“ geht nur, wenn alle drei Phasenleistungen zugeordnet sind. Ströme und Spannungen nur vollständig (alle drei) oder gar nicht.
 
-### 4. Anzeige
+### 5. Anzeige
 
-- Im Energiemanagement: drei Balken L1/L2/L3 mit Strom, Grenze und Auslastung in Prozent, je Messstelle.
-- Im Regelverlauf: Die Spalte der Begrenzung nennt die Phase („Hausanschluss L1“, „Station L3“), dazu die drei Ströme des Laufs. Auch im CSV-Export.
+- Im Energiemanagement: drei Balken L1/L2/L3 mit Leistung, Strom, Grenze und Auslastung in Prozent.
+- Im Regelverlauf: Die Begrenzung nennt die Phase („Hausanschluss L1“), dazu die Phasenwerte des Laufs. Auch im CSV-Export.
 
-### 5. Sofort-Lauf bei Überschreitung
+### 6. Sofort-Lauf bei Überschreitung
 
-Der schnelle Zusatzlauf, der heute bei Überschreitung der Gesamtleistung startet, prüft im Phasenbetrieb zusätzlich jede Phase.
+Der schnelle Zusatzlauf prüft im Phasenbetrieb zusätzlich jede Phase mit derselben Rechnung wie der Regler.
 
 ## Grenzen der Lösung
 
 - Die Werte kommen etwa alle drei Minuten. Die Phasenmessung macht die Regelung genauer, ersetzt aber keine Sicherung; die Reserve bleibt nötig.
-- Die ELMI lädt und entlädt auf allen drei Phasen gleich (38,2 / 38,2 / 38,3 A). AICONO kann nur die Gesamtleistung der Station senken, nicht eine einzelne Phase.
+- Die Rechnung nimmt an, dass die Station ihre Leistung gleich auf die drei Phasen verteilt. AICONO kann nur die Gesamtleistung senken, nicht eine einzelne Phase.
 
 ## Weitere Ideen (optional, nicht Teil der Umsetzung)
 
 - Schieflast-Warnung, wenn zwei Phasen am Hausanschluss mehr als 20 A auseinanderliegen.
-- Leistung je Phase mit Vorzeichen vom Shelly statt Strom: zeigt auch die Richtung je Phase und macht die Sonderregel bei Einspeisung überflüssig.
 - Höchstwert je Phase der letzten 24 Stunden als Anzeige, um die Reserve passend zu wählen.
 
 ## Offen, nur du kannst es liefern
 
-- Drei Loxone-Bausteine mit L1/L2/L3-Strom des Hausanschlusses. Bis dahin ist nur die Station umstellbar.
+- Loxone-Bausteine mit Wirkleistung L1/L2/L3 des Shelly Pro3EM (mit Vorzeichen); optional Strom und Spannung je Phase. Bis dahin lässt sich „Einzelphasen“ nicht speichern, und alles läuft wie heute.
 
 ## Technische Details
 
-- Migration (idempotent, über das Migrationswerkzeug): `energy_storages` bekommt `house_measure_mode`, `station_measure_mode` (`total` | `phase`, Standard `total`) und `house_phase_bindings` (L1–L3-Zuordnung); `storage_control_log` bekommt die Phasenströme des Laufs und die begrenzende Phase; `save_station_energy_setup` nimmt die neuen Felder an. Bestehende Stationen bleiben auf `total`, Verhalten unverändert.
-- `_shared/storageEms.ts`: neue reine Funktion für die Phasengrenze neben `availableGridKw`; Ergebnis ist das Minimum aus beiden; `EmsCapSource` um die Phasen erweitert; `validateStationSetup` prüft die Zuordnung.
+- Migration (idempotent, über das Migrationswerkzeug): `energy_storages` bekommt `house_measure_mode` (`total` | `phase`, Standard `total`) und `house_phase_bindings` (Leistung, Strom, Spannung je L1–L3); `storage_control_log` bekommt die Phasenwerte des Laufs, die begrenzende Phase und den Plausibilitätshinweis; `save_station_energy_setup` nimmt die neuen Felder an und auditiert sie. Bestehende Stationen bleiben auf `total`, Verhalten unverändert.
+- `_shared/storageEms.ts`: neue reine Funktion für die Phasengrenze neben `availableGridKw`; Ergebnis ist das Minimum aus beiden; `EmsCapSource` um die Phasen erweitert; `validateStationSetup` prüft die Zuordnung. Stationsleistung aus `stationPower` (gleiche Lieferung, sonst letzter Sollwert).
 - `_shared/zeroGrid.ts` und `_shared/storageEmsTrigger.ts`: beide lesen die Phasenwerte aus derselben Lieferung und nutzen dieselbe Funktion (Regler und Sofort-Lauf dürfen nicht auseinanderlaufen).
 - Oberfläche: `StationEnergySetup.tsx`, `src/lib/stationEnergySetup.ts`, `StorageControlHistoryCard.tsx`; Texte in 4 Sprachen; Zahlen im deutschen Format.
-- Tests: Phasengrenze enger als Gesamtgrenze (58/6/6 A bei 63 A), Phasengrenze nie großzügiger, fehlende/alte Phasenwerte → Gesamtrechnung mit Hinweis, Einspeisung, Speichern ohne vollständige Zuordnung abgelehnt, Sofort-Lauf bei einer überlasteten Phase.
-- Reihenfolge: Migration → Funktionen `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log` → Oberfläche. Handbuch, CHANGELOG, RELEASE_NOTES, Version 1.63.0, Roadmap-Board.
-- Prüfung in Staging an deiner Station: Station auf „Einzelphasen“ stellen, ein geplanter und ein Sofort-Lauf, Regelverlauf zeigt die Phasenwerte.
+- Tests:
+  - Station entlädt (Gebäude Lx = Hausanschluss Lx + Abgabe/3).
+  - PV speist nur auf einer Phase ein (die anderen Phasen begrenzen, die Einspeisung wird nicht gegengerechnet).
+  - Schieflast 58/6/6 A bei 63 A.
+  - Strom größer als Leistung ÷ Spannung → Strom zählt; kleiner → Leistung zählt.
+  - Phasengrenze nie großzügiger als die Gesamtrechnung.
+  - Fehlende oder alte Phasenwerte → Gesamtrechnung mit Hinweis.
+  - Speichern ohne vollständige Zuordnung abgelehnt.
+  - Sofort-Lauf bei einer überlasteten Phase.
+  - Plausibilitätshinweis ändert den Sollwert nicht.
+- Reihenfolge: Migration → Funktionen `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log` → Oberfläche. Handbuch, CHANGELOG, RELEASE_NOTES, Version 1.63.0, Roadmap-Board, Regel in `_shared/AGENTS.md`.
+- Prüfung in Staging an deiner Station, sobald die Shelly-Bausteine da sind: auf „Einzelphasen“ stellen, ein geplanter und ein Sofort-Lauf, Regelverlauf zeigt die Phasenwerte.
