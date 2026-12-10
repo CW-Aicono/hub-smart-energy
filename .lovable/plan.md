@@ -24,8 +24,10 @@ Die Auswahl allein reicht nicht. Der PV-Regler für Wallboxen hat Lücken, die e
 6. Die Begrenzung wird für die ganze Wallbox gesendet, nicht je Anschluss. Bei zwei Anschlüssen gilt der höhere Wert für beide.
 7. Die Zugriffsregel für Anschlüsse prüft nur die Rolle Tenant-Admin, nicht den Tenant. Ein Tenant-Admin könnte Anschlüsse eines fremden Tenants ändern.
 8. Bei 6 von 7 OCPP-Ladepunkten in Staging ist nicht hinterlegt, ob die Wallbox Ladeprofile unterstützt.
+9. Der Regler hebt jede Leistung unter 6 A auf 6 A an. Die Mindestleistung lässt sich aber ab 0 W einstellen; in Staging stehen zwei Einstellungen auf 1.400 W. Bei „Min + PV“ käme der Rest dann aus dem Netz.
+10. PV-Regler, Lastmanagement, Leistungsgrenze, Günstig-Laden und Netzbetreiber-Abregelung teilen sich je Ladepunkt einen Merkeintrag und überschreiben ihn gegenseitig.
 
-Die Punkte 2 bis 7 werden in dieser Version mit behoben.
+Die Punkte 2 bis 7, 9 und 10 werden in dieser Version mit behoben.
 
 ## Oberfläche
 
@@ -35,6 +37,8 @@ Die Punkte 2 bis 7 werden in dieser Version mit behoben.
 - Der gewählte Modus erscheint zusätzlich als kleines Etikett an der Anschluss-Kachel.
 - Die PV-Modi sind nur wählbar, wenn PV-Überschussladen eingeschaltet und ein Referenzzähler gewählt ist (am Ladepunkt oder in seiner Gruppe). Sonst steht dort ein Hinweis, was fehlt.
 - Bei der Mindestleistung steht künftig, wofür sie gilt: Schwelle für „PV-Überschuss“ und Grundleistung für „Min + PV“.
+- Die Mindestleistung lässt sich nicht mehr unter 6 A (dreiphasig rund 4,2 kW) speichern. Neben dem Wert in kW steht der Wert in A.
+- Bestehende Einstellungen unter 6 A werden nicht still geändert: Der Regler rechnet mit 6 A, die Oberfläche zeigt einen Hinweis, bis der Wert angepasst ist.
 - Unterstützt eine Wallbox keine Ladeprofile, wird „PV-Überschuss“ nicht angeboten, weil sie nicht pausieren kann. Ein Hinweis erklärt das.
 - Stationen, die über das Energiemanagement geregelt werden (z. B. ELMI), zeigen die Auswahl nicht.
 
@@ -45,7 +49,7 @@ Die Punkte 2 bis 7 werden in dieser Version mit behoben.
 **Verhalten beim Umschalten**
 
 - Die Änderung wirkt sofort: Für den Ladepunkt wird direkt ein Regellauf ausgelöst, statt bis zu 3 Minuten zu warten.
-- Umschalten dürfen Tenant-Admins. Alle anderen sehen den Modus, können ihn aber nicht ändern.
+- Umschalten dürfen Tenant-Admins und Portal-Admins mit Schreibrecht im technischen Bereich. Alle anderen sehen den Modus, können ihn aber nicht ändern.
 - Jede Änderung wird mit Benutzer und Zeitpunkt festgehalten.
 
 ## Regelverhalten
@@ -56,35 +60,42 @@ Die Punkte 2 bis 7 werden in dieser Version mit behoben.
 | PV-Überschuss | Pause (0 A, Ladevorgang bleibt offen) | lädt mit dem Überschuss |
 | Min + PV | lädt mit Mindestleistung | lädt mit dem Überschuss |
 
-- Ein Fahrzeug gilt als angeschlossen, wenn es lädt oder pausiert ist. Beide Schreibweisen des Zustands werden erkannt.
-- Ein pausiertes Fahrzeug startet wieder, sobald der Überschuss reicht.
+- Ein Fahrzeug gilt als angeschlossen bei den Zuständen Charging, SuspendedEVSE oder SuspendedEV. Erkannt wird das über die gemeinsame Statusfunktion, nicht per Textvergleich.
+- Ein pausiertes Fahrzeug startet wieder, sobald der Überschuss reicht, aber nur, wenn sein Ladevorgang noch offen ist.
+- Die Mindestleistung beträgt im Regler immer mindestens 6 A.
 - Beim Wechsel auf Sofortladen wird die PV-Begrenzung sofort entfernt.
+- Einmalig je Wallbox wird die alte PV-Begrenzung für die ganze Wallbox gelöscht, bevor die neue je Anschluss gilt. Es bleibt kein Restprofil zurück.
 - Die Begrenzung wird je Anschluss gesendet. Kann eine Wallbox nur als Ganzes begrenzt werden, gilt der höhere Wert; die Oberfläche weist darauf hin.
 - „Nacheinander laden“ und „Gleichmäßig“ bleiben wie heute in der Gruppen-Einstellung wählbar.
 - Leistungsgrenze, Lastmanagement am Standort und Günstig-Laden bleiben unverändert und haben weiter Vorrang vor dem Lademodus.
 - Ohne Verzögerung kann der Modus „PV-Überschuss“ bei wechselnder Bewölkung bei jedem Lauf (alle 3 Minuten) schalten. Die Verzögerungen sind der nächste Schritt.
 
-## Festlegungen von mir
+## Festlegungen
+
+Von dir bestätigt:
 
 1. Der Modus gilt je Anschluss, nicht je Wallbox.
-2. Umschalten dürfen nur Tenant-Admins.
+2. Umschalten dürfen nur Tenant-Admins (dazu Portal-Admins mit Schreibrecht).
 3. Wallboxen ohne Ladeprofile bekommen nur „Sofortladen“ und „Min + PV“.
-
-Wenn du etwas davon anders möchtest, schreib es mir vor der Freigabe.
 
 ## Technische Details
 
 **Datenbank – Migration 0115 in `supabase/migrations` und `drizzle/migrations`, wiederholbar**
 
 - `charge_point_connectors.charging_mode`: Prüfregel auf `immediate`, `pv_surplus_only`, `pv_priority`.
-- Funktion `set_connector_charging_mode(p_connector_id, p_mode)`: prüft Tenant und Rolle, lehnt `pv_surplus_only` bei `supports_charging_profile = false` ab, schreibt einen Audit-Eintrag.
-- Zugriffsregel „Admins can manage connectors“ wird durch eine Regel mit Tenant-Prüfung ersetzt; Portal-Admins behalten ihren Zugriff.
+- Funktion `set_connector_charging_mode(p_connector_id, p_mode)`: leitet den Tenant aus dem Anschluss ab, prüft Tenant-Admin oder `can_portal_write(auth.uid(), 'technical')`, lehnt `pv_surplus_only` bei `supports_charging_profile = false` ab, schreibt einen Audit-Eintrag.
+- Zugriffsregel „Admins can manage connectors“ wird durch eine Regel mit Tenant-Prüfung ersetzt; Portal-Zugriff über `can_portal_write`, nicht über `super_admin`.
+- `charge_point_active_profile`: eindeutiger Schlüssel künftig `(charge_point_id, connector_id, profile_purpose, source)` statt ohne `source`.
+- `solar_charging_config.min_charge_power_w`: Prüfung auf mindestens 6 A beim Speichern über die Oberfläche; bestehende Zeilen bleiben unverändert.
 
 **Regler**
 
-- Neu `supabase/functions/_shared/chargingMode.ts`: reine Rechenlogik für die Zuteilung je Modus (aus `solar-charging-scheduler/index.ts` herausgelöst), Erkennung „Fahrzeug angeschlossen“, Pause als 0 A.
-- `solar-charging-scheduler`: nutzt diese Logik, sendet Profile je Anschluss, entfernt das PV-Profil für Anschlüsse auf Sofortladen und auch dann, wenn kein Anschluss mehr im PV-Modus steht. Aufruf für einen einzelnen Ladepunkt als Sofort-Lauf.
-- Die Merkeinträge in `charge_point_active_profile` liegen für PV künftig je Anschluss. Heute teilt sich der PV-Regler den Eintrag am Ladepunkt mit anderen Begrenzungen und überschreibt ihn.
+- `normalizeChargePointStatus` zieht von `src/lib/chargePointStatus.ts` nach `supabase/functions/_shared/chargePointStatus.ts`; die bisherige Datei gibt sie unverändert weiter, damit App und Regler dieselbe Funktion nutzen.
+- Neu `supabase/functions/_shared/chargingMode.ts`: reine Rechenlogik für die Zuteilung je Modus (aus `solar-charging-scheduler/index.ts` herausgelöst), „Fahrzeug angeschlossen“ über die Statusfunktion (`charging`, `suspended_evse`, `suspended_ev`), Wiederstart nur bei offenem Eintrag in `charging_sessions`, Pause als 0 A, Mindestleistung mindestens 6 A (eine Konstante, dieselbe Umrechnung wie `kwToAmps`).
+- `solar-charging-scheduler`: nutzt diese Logik, sendet Profile je Anschluss, entfernt das PV-Profil für Anschlüsse auf Sofortladen und auch dann, wenn kein Anschluss mehr im PV-Modus steht.
+- Umstellung je Wallbox: Findet der Regler einen PV-Merkeintrag auf Anschluss 0, sendet er einmal `ClearChargingProfile` für Anschluss 0 und entfernt den Eintrag, erst danach das Profil je Anschluss.
+- Sofort-Lauf aus der Oberfläche: Aufruf mit der Ladepunkt-ID; der Tenant wird serverseitig aus dem Ladepunkt gelesen und mit `resolveCaller` und `canAdminTenant` aus `_shared/authz.ts` geprüft. Eine Tenant-ID vom Browser wird nicht übernommen. Der Zeitplan-Aufruf bleibt intern.
+- Alle sechs Schreiber von `charge_point_active_profile` (`solar-charging-scheduler`, `dlm-realtime-controller`, `dlm-scheduler`, `power-limit-scheduler`, `cheap-charging-scheduler`, `grid-curtailment-apply`) schreiben künftig mit der Quelle im Schlüssel. Migration und diese sechs Funktionen werden zusammen ausgerollt.
 - Entscheidung je Lauf weiter in `solar_charging_log.decision`, ergänzt um Modus und Aktion je Anschluss.
 
 **Oberfläche**
@@ -96,7 +107,12 @@ Wenn du etwas davon anders möchtest, schreib es mir vor der Freigabe.
 ## Tests
 
 - Zuteilung: PV-Überschuss unter und über Mindestleistung, Min + PV unter und über Mindestleistung, gemischte Modi an einer Wallbox, nacheinander und gleichmäßig.
-- Zustand: „Charging“ und „charging“, pausiertes Fahrzeug wird fortgesetzt.
+- Zustand: je ein Test für Charging, SuspendedEVSE und SuspendedEV, jeweils in beiden Schreibweisen; Available und Finishing gelten nicht als angeschlossen.
+- Wiederstart: pausiertes Fahrzeug mit offenem Ladevorgang wird fortgesetzt, ohne offenen Ladevorgang nicht.
+- Mindestleistung: Wert unter 6 A wird beim Speichern abgelehnt; alte Einstellung mit 1.400 W rechnet mit 6 A; „Min + PV“ ohne Überschuss ergibt genau 6 A.
+- Umstellung: altes Profil auf Anschluss 0 wird einmal gelöscht, danach gilt nur das Profil je Anschluss, kein Restprofil und kein zweites Löschen.
+- Merkeinträge: PV, Lastmanagement und Leistungsgrenze am selben Ladepunkt bestehen nebeneinander.
+- Sofort-Lauf: fremder Tenant und Nicht-Admin werden abgelehnt, eine mitgeschickte Tenant-ID wird ignoriert.
 - Wechsel auf Sofortladen entfernt die PV-Begrenzung.
 - Datenbank: fremder Tenant, Nicht-Admin und ungültiger Modus werden abgelehnt; Tenant-Admin A kann Anschlüsse von Tenant B nicht ändern; Wallbox ohne Ladeprofile lehnt „PV-Überschuss“ ab.
 - Staging: ein Durchlauf aller drei Modi mit dem Wallbox-Simulator, Kontrolle der gesendeten Befehle.
@@ -105,9 +121,12 @@ Wenn du etwas davon anders möchtest, schreib es mir vor der Freigabe.
 ## Offen nach der Umsetzung
 
 - Ob die Wallbox des Kunden 0 A als Pause annimmt und Profile je Anschluss unterstützt, lässt sich nur an der echten Wallbox prüfen. In Staging steht dafür nur der Simulator zur Verfügung.
+- „PV-Überschuss“ beim Kunden erst einschalten, wenn die Start-/Stopp-Verzögerung umgesetzt ist. Bis dahin beim Kunden nur „Sofortladen“ und „Min + PV“ verwenden.
+- Handbuch: Hinweis zu einphasig ladenden Autos. Die 6 A entsprechen dort nur rund 1,4 kW; der Regler rechnet dreiphasig und teilt solchen Autos daher zu viel Leistung zu.
 - Umsetzung zuerst nur in Staging.
 
 ## Optionale Ideen
 
 - Umschalten des Modus durch den Fahrer in der Lade-App.
 - Lademodus nach Zeitplan (z. B. tagsüber PV-Überschuss, nachts Sofortladen).
+- PV-Prognose (Stundenwerte je Standort) einbinden: Grundlage für Zielladen, Anzeige „voraussichtlicher PV-Überschuss heute“ und Netzstrom bei „Min + PV“ nur an sonnenarmen Tagen. Für Start/Stopp im Minutenbereich ist sie zu grob.
