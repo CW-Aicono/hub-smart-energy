@@ -91,12 +91,35 @@ Verfügbar = Einspeisung am Zähler + aktuell gemessene Ladeleistung der Anschl�
 
 Heute gibt es dafür kein eigenes Feld, nur einzelne Zugangseinstellungen (Anmeldung nötig, freies Laden, Nutzergruppen).
 
-- Neue Einstellung je Ladepunkt: **Nutzung „Privat“ oder „Öffentlich“**. Bestehende Ladepunkte starten als „Privat“; nichts ändert sich, bis jemand umstellt.
-- **Privat:** alle drei Lademodi wählbar.
-- **Öffentlich:** immer „Sofortladen“. Die PV-Modi sind gesperrt, mit Hinweis. Grund: Ein zahlender Gast darf nicht pausiert oder gedrosselt werden, weil die Sonne fehlt.
-- Wird ein Ladepunkt auf „Öffentlich“ gestellt, wechseln seine Anschlüsse auf „Sofortladen“ und die PV-Begrenzung wird entfernt.
-- Leistungsgrenze und Lastmanagement gelten für beide gleich; die Netzbezugsgrenze hat immer Vorrang.
-- Das Etikett „Privat“ oder „Öffentlich“ steht in der Ladepunkt-Liste und auf der Ladepunkt-Seite.
+**Umschalter „Nutzung: Privat / Öffentlich“ je Ladepunkt (Pflichtbestandteil)**
+
+- Ort: Ladepunkt-Seite, Reiter „Details“. Das Etikett „Privat“ oder „Öffentlich“ steht zusätzlich im Kopf der Ladepunkt-Seite und in der Ladepunkt-Liste.
+- Umschalten dürfen Tenant-Admins (dazu Portal-Admins mit Schreibrecht). Jede Umstellung wird mit Benutzer und Zeitpunkt festgehalten.
+- Vor dem Wechsel auf „Öffentlich“ zeigt ein Dialog, was sich ändert.
+- Bestehende Ladepunkte starten als „Privat“; nichts ändert sich, bis jemand umstellt.
+- Beim Wechsel auf „Öffentlich“ wechseln die Anschlüsse auf „Sofortladen“, Günstig-Laden wird ausgeschaltet und die PV-Begrenzung entfernt. Beim Wechsel zurück auf „Privat“ bleibt „Sofortladen“ stehen, bis jemand einen anderen Modus wählt.
+
+**Aufstellung der Funktionen**
+
+| Funktion | Privat | Öffentlich |
+|---|---|---|
+| Sofortladen | ja | ja, fest eingestellt |
+| PV-Überschuss (lädt nur mit Sonne, sonst Pause) | ja | gesperrt |
+| Min + PV | ja | gesperrt |
+| Günstig-Laden (verschiebt in günstige Stunden) | ja | gesperrt |
+| Leistungsbegrenzung des Ladepunkts | ja | ja |
+| Dynamisches Lastmanagement der Gruppe | ja | ja |
+| Lastmanagement am Standort (Netzbezugsgrenze) | ja, hat Vorrang | ja, hat Vorrang |
+| Abregelung durch den Netzbetreiber | ja | ja |
+| Zugang: Anmeldung, freies Laden, Nutzergruppen, maximale Ladedauer | wie eingestellt | wie eingestellt |
+| Tarife, Abrechnung, Bezahlen ohne Vertrag, Eichrecht | wie eingestellt | wie eingestellt |
+| Öffentlicher Status-Link | wie eingestellt | wie eingestellt |
+| ELMI: Nullregelung, Batterie laden, PV-Laden des Akkus, PV-Konto, Einzelphasen | ja | ja |
+
+- Grundsatz: An einem öffentlichen Ladepunkt wird ein Gast nie wegen Sonne oder Strompreis pausiert oder gedrosselt. Gedrosselt wird nur zum Schutz des Anschlusses.
+- Gesperrte Funktionen bleiben sichtbar, sind ausgegraut und tragen den Hinweis „Nur für privat genutzte Ladepunkte“.
+- Die Funktionen der ELMI betreffen den Akku der Station, nicht das Fahrzeug. Sie gelten deshalb in beiden Fällen unverändert.
+- Zugang und Abrechnung werden durch den Umschalter nicht verändert.
 
 ## Schutz der ELMI-Funktionen
 
@@ -122,6 +145,10 @@ Von dir bestätigt:
 3. Wallboxen ohne Ladeprofile bekommen nur „Sofortladen“ und „Min + PV“.
 4. Öffentliche Ladepunkte stehen immer auf „Sofortladen“.
 
+Neu von mir, bitte prüfen:
+
+5. Günstig-Laden ist an öffentlichen Ladepunkten ebenfalls gesperrt, weil es das Laden in andere Stunden verschiebt.
+
 ## Technische Details
 
 **Datenbank – Migration 0115 in `supabase/migrations` und `drizzle/migrations`, wiederholbar**
@@ -129,7 +156,7 @@ Von dir bestätigt:
 - `charge_point_connectors.charging_mode`: Prüfregel auf `immediate`, `pv_surplus_only`, `pv_priority`.
 - Funktion `set_connector_charging_mode(p_connector_id, p_mode)`: leitet den Tenant aus dem Anschluss ab, prüft Tenant-Admin oder `can_portal_write(auth.uid(), 'technical')`, lehnt `pv_surplus_only` bei `supports_charging_profile = false` ab, schreibt einen Audit-Eintrag.
 - Zugriffsregel „Admins can manage connectors“ wird durch eine Regel mit Tenant-Prüfung ersetzt; Portal-Zugriff über `can_portal_write`, nicht über `super_admin`.
-- `charge_points.usage_type` (`private` oder `public`, Standard `private`); beim Wechsel auf `public` setzt ein Trigger die Anschlüsse auf `immediate`; `set_connector_charging_mode` lehnt PV-Modi für `public` und jeden Wechsel für `data_source = 'loxone'` ab.
+- `charge_points.usage_type` (`private` oder `public`, Standard `private`); Wechsel nur über die Funktion `set_charge_point_usage_type` (Tenant- und Rollenprüfung, Audit), die bei `public` die Anschlüsse auf `immediate` setzt und Günstig-Laden in `energy_settings` ausschaltet; `cheap-charging-scheduler` überspringt öffentliche Ladepunkte; `set_connector_charging_mode` lehnt PV-Modi für `public` und jeden Wechsel für `data_source = 'loxone'` ab.
 - `charge_point_active_profile`: eindeutiger Schlüssel künftig `(charge_point_id, connector_id, profile_purpose, source)` statt ohne `source`.
 - `solar_charging_config.min_charge_power_w`: Prüfung auf mindestens 6 A beim Speichern über die Oberfläche; bestehende Zeilen bleiben unverändert.
 
@@ -161,7 +188,7 @@ Von dir bestätigt:
 - Merkeinträge: PV, Lastmanagement und Leistungsgrenze am selben Ladepunkt bestehen nebeneinander.
 - Überschuss: Auto lädt 8 kW, Zähler ±0 → bleibt bei 8 kW; Anschluss auf Sofortladen wird nicht dazugezählt; fehlender oder alter Messwert → kein Anstieg; fehlender Messwert mit Netzbezug → Wert sinkt um den Bezug; Netzbezug des Gebäudes bei ladendem PV-Auto senkt den Wert.
 - Ladeleistung auslesen: Gesamt- und Phasenwerte gleichzeitig → kein doppeltes Zählen; nur Phasenwerte → Summe; Werte in kW; Wallbox-Uhr falsch (Zeitpunkt der Wallbox frisch, Eingang alt, und umgekehrt) → nicht frisch; anderer Messwert als Wirkleistung wird ignoriert; Zuordnung über die Anschlussnummer.
-- Privat/öffentlich: öffentlicher Ladepunkt lehnt PV-Modi ab; Wechsel auf öffentlich setzt Anschlüsse auf Sofortladen und entfernt die PV-Begrenzung; bestehende Ladepunkte sind privat.
+- Privat/öffentlich: Umschalten durch fremden Tenant oder Nicht-Admin wird abgelehnt; öffentlicher Ladepunkt wird vom Günstig-Laden übersprungen; Leistungsgrenze und Lastmanagement wirken an öffentlichen Ladepunkten weiter; öffentlicher Ladepunkt lehnt PV-Modi ab; Wechsel auf öffentlich setzt Anschlüsse auf Sofortladen und entfernt die PV-Begrenzung; bestehende Ladepunkte sind privat.
 - ELMI: Überschuss-Rechnung mit gekoppeltem Speicher liefert ohne PV-Ladeleistung dieselben Werte wie vorher; Sofort-Lauf für einen Ladepunkt löst keine Nullregelung und keinen Heartbeat aus; Fehler im Wallbox-Teil stoppt die Nullregelung nicht; Umschalten an einer ELMI wird abgelehnt.
 - Sofort-Lauf: fremder Tenant und Nicht-Admin werden abgelehnt, eine mitgeschickte Tenant-ID wird ignoriert.
 - Wechsel auf Sofortladen entfernt die PV-Begrenzung.
