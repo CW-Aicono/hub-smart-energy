@@ -1,4 +1,7 @@
 import { csvNum } from "@/lib/chargingCsvExport";
+import { stationCurrentHintIds } from "../../supabase/functions/_shared/phaseLimit";
+
+export { stationCurrentHintIds };
 
 /** Ein Eintrag des Regelverlaufs (Tabelle storage_control_log). */
 export interface ControlLogEntry {
@@ -44,6 +47,16 @@ export interface ControlLogEntry {
   response_state?: string | null;
   /** Der Schutz bei wiederholter Abweichung galt in diesem Lauf. */
   min_guard?: boolean | null;
+  /** Einzelphasen-Messung: ok = Phasenrechnung verwendet, missing/mismatch = Rückfall auf die Gesamtleistung. */
+  phase_status?: string | null;
+  phase_values?: { p_kw?: Array<number | null>; load_a?: Array<number | null>; u_v?: number[]; sum_kw?: number | null; cap_kw?: number | null; phase?: number | null } | null;
+  /** Abweichung der Stationsströme (1030–1034) von der Stationsleistung in A. */
+  station_current_dev_a?: number | null;
+}
+
+/** Rückfall der Einzelphasen-Messung auf die Gesamtleistung: Grund für den Regelverlauf; sonst null. */
+export function phaseFallback(e: Pick<ControlLogEntry, "phase_status">): "missing" | "mismatch" | null {
+  return e.phase_status === "missing" || e.phase_status === "mismatch" ? e.phase_status : null;
 }
 
 export const berlinDateTime = (iso?: string | null) =>
@@ -76,11 +89,13 @@ export function responseWarning(e: Pick<ControlLogEntry, "response_state">): "no
 export const CONTROL_LOG_CSV_COLUMNS = [
   "time", "event", "mode", "state", "vehicle", "refKw", "refSource", "refMeasuredAt", "refAgeS", "prevSetpoint", "setpoint", "sentRaw",
   "limiting", "capKw", "stationGridKw", "stationSource", "pvSurplusKw", "pvMinKw", "inverterKw", "inverterSource", "inverterAt", "maxCharge", "maxDischarge", "socUsed", "socStored", "socAt", "heartbeat", "heartbeatAck",
-  "ackState", "ackRaw", "ackAt", "responseState", "responseKw", "responseAt", "minGuard", "sendError",
+  "ackState", "ackRaw", "ackAt", "responseState", "responseKw", "responseAt", "minGuard",
+  "phaseStatus", "phaseL1Kw", "phaseL2Kw", "phaseL3Kw", "phaseL1A", "phaseL2A", "phaseL3A", "phaseCapKw", "stationCurrentDevA", "stationCurrentHint", "sendError",
 ] as const;
 
 /** CSV-Zeilen im deutschen Zahlenformat; Texte werden beim Schreiben über safeCell geschützt. */
 export function controlLogCsvRows(entries: ControlLogEntry[], label: (group: string, key: string | null) => string): unknown[][] {
+  const hints = stationCurrentHintIds(entries);
   return entries.map((e) => [
     berlinDateTime(e.created_at), label("event", e.event), label("mode", e.mode ?? null), label("state", e.state),
     e.vehicle_charging == null ? "" : label("vehicle", e.vehicle_charging ? "yes" : "no"),
@@ -90,6 +105,10 @@ export function controlLogCsvRows(entries: ControlLogEntry[], label: (group: str
     csvNum(e.soc_pct, 0), csvNum(e.soc_stored_pct, 0), berlinDateTime(e.soc_updated_at),
     e.heartbeat_enabled === null ? "" : label("heartbeat", e.heartbeat_enabled ? "on" : "off"), csvNum(e.heartbeat_ack, 0),
     label("ack", ackKey(e)), csvNum(e.ack_raw, 0), berlinDateTime(e.ack_at),
-    label("response", e.response_state ?? null), csvNum(e.response_kw ?? null), berlinDateTime(e.response_at), e.min_guard ? label("minGuard", "on") : "", e.send_error ?? "",
+    label("response", e.response_state ?? null), csvNum(e.response_kw ?? null), berlinDateTime(e.response_at), e.min_guard ? label("minGuard", "on") : "",
+    label("phase", e.phase_status ?? null),
+    ...[0, 1, 2].map((k) => csvNum(e.phase_values?.p_kw?.[k] ?? null, 2)), ...[0, 1, 2].map((k) => csvNum(e.phase_values?.load_a?.[k] ?? null, 1)),
+    csvNum(e.phase_values?.cap_kw ?? null, 1), csvNum(e.station_current_dev_a ?? null, 1), hints.has(e.id) ? label("stationCurrent", "hint") : "",
+    e.send_error ?? "",
   ]);
 }

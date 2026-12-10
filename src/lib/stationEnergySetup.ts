@@ -3,6 +3,7 @@ import {
   type EmsPriority, type EmsSchedule, type EmsSettings, type ScheduleMode, type ScheduleWindow,
 } from "../../supabase/functions/_shared/storageEms";
 import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, minPowerConfirmed, type StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
+import { PHASE_BINDING_KEYS, type HouseMeasureMode, type HousePhaseBindings, type PhaseBindingKey } from "../../supabase/functions/_shared/phaseLimit";
 import type { LoxoneSourceValue } from "@/components/charging/LoxoneSourceFields";
 
 /** Zeitfenster im Formular: Leistung und Ziel-Ladestand als Eingabetext. */
@@ -41,7 +42,14 @@ export interface StationSetupForm {
   /** Unter 5 kW: „In der ELMI ist derselbe Wert eingestellt“. */
   minConfirmed: boolean;
   registerBindings: Record<string, string>;
+  /** Messung am Hausanschluss: Gesamtleistung oder Einzelphasen L1/L2/L3. */
+  houseMeasureMode: HouseMeasureMode;
+  housePhase: Record<PhaseBindingKey, string>;
 }
+
+/** Zuordnung ohne leere Felder – so wird sie gespeichert und geprüft. */
+export const housePhaseBindings = (f: Pick<StationSetupForm, "housePhase">): HousePhaseBindings =>
+  Object.fromEntries(PHASE_BINDING_KEYS.filter((k) => f.housePhase[k]).map((k) => [k, f.housePhase[k]]));
 
 /** Was die Prüfung der Mindestleistung neben dem Formular braucht: Grenzen der ELMI und der gespeicherte Stand. */
 export interface MinPowerContext {
@@ -120,6 +128,8 @@ export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | 
     minSetpointKw: de(storage?.min_setpoint_kw, "5"),
     minConfirmed: false,
     registerBindings: Object.fromEntries(Object.entries(storage?.register_bindings ?? {}).filter(([, v]) => typeof v === "string" && v)) as Record<string, string>,
+    houseMeasureMode: storage?.house_measure_mode === "phase" ? "phase" : "total",
+    housePhase: Object.fromEntries(PHASE_BINDING_KEYS.map((k) => [k, typeof storage?.house_phase_bindings?.[k] === "string" ? storage.house_phase_bindings[k] : ""])) as Record<PhaseBindingKey, string>,
   };
 }
 
@@ -147,6 +157,8 @@ export function stationSetupEms(f: StationSetupForm, min?: MinPowerContext): Ems
     priority: f.hasBattery ? f.priority : "storage",
     pvBufferKw: parseDe(f.pvBufferKw),
     pvMinKw: parseDe(f.pvMinKw),
+    houseMeasureMode: f.houseMeasureMode,
+    housePhaseBindings: housePhaseBindings(f),
   };
 }
 
@@ -191,6 +203,8 @@ export function stationSetupBody(chargePointId: string, f: StationSetupForm) {
     pvBufferKw: Math.max(0, ems.pvBufferKw ?? 0),
     pvMinKw: ems.pvMinKw ?? 5,
     ...(f.hasBattery ? { minSetpointKw: ems.minKw ?? null, minConfirmed: f.minConfirmed } : {}),
+    houseMeasureMode: f.houseMeasureMode,
+    housePhaseBindings: housePhaseBindings(f),
   };
 }
 

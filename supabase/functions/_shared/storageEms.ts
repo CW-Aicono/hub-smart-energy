@@ -7,6 +7,7 @@
  */
 import { computeZeroGridSetpoint, isChargeImportGuard, minutesOfDay, type StorageSetpointInput } from "./elmiAio.ts";
 import { sensorPowerKw, type LoxoneSensorValue } from "./loxoneChargePointLive.ts";
+import { evaluatePhases, phaseBindingErrors, type HouseMeasureMode, type HousePhaseBindings, type PhaseEvaluation, type PhaseReading } from "./phaseLimit.ts";
 
 export const EMS_GRID_VOLTAGE = 400;
 /** Vorgabe der Mindestleistung der Station je Richtung (Anleitung v1.4); je Station einstellbar (`min_setpoint_kw`). */
@@ -28,7 +29,7 @@ export const EMS_MAX_WINDOWS = 20;
 
 export type EmsMode = "vehicle_priority" | "zero_grid" | "charge_plan" | "pv_surplus" | "idle";
 export type EmsPriority = "storage" | "vehicle";
-export type EmsCapSource = "house_fuse" | "station_limit";
+export type EmsCapSource = "house_fuse" | "station_limit" | "house_l1" | "house_l2" | "house_l3";
 /**
  * Betriebsart eines Zeitfensters: Batterie aus dem Netz laden, Nullregelung, PV-Überschuss, Ruhe.
  * `grid_max` gibt es nur ohne Speicher: das Fahrzeug bekommt die maximal verfügbare Netzleistung.
@@ -199,13 +200,30 @@ export interface EmsLimitInput {
   currentSetpointKw: number;
   /** Leistung der Station im Zählerwert (siehe stationPower); fehlt sie, gilt der letzte Sollwert. */
   stationKw?: number | null;
+  /** Einzelphasen-Messung am Hausanschluss: Werte L1–L3 aus der aktuellen Lieferung; undefined = Gesamtleistung. */
+  housePhases?: PhaseReading[] | null;
 }
+export interface EmsCap { capKw: number; by: EmsCapSource; /** Phasenrechnung; null = Messung über die Gesamtleistung. */ phase: PhaseEvaluation | null }
 
 /**
  * Maximal verfügbare Netzleistung für die Station. null = Sicherungen nicht eingetragen.
  * Ohne aktuellen Zählerwert ist nichts verfügbar.
+ * Mit Einzelphasen-Messung gilt der kleinere Wert aus Gesamt- und Phasenrechnung; fehlen die Phasenwerte
+ * oder passen sie nicht zur Gesamtleistung, bleibt es bei der Gesamtrechnung (phase.status sagt warum).
  */
-export function availableGridKw(i: EmsLimitInput): { capKw: number; by: EmsCapSource } | null {
+export function availableGridKw(i: EmsLimitInput): EmsCap | null {
+  const total = totalGridKw(i);
+  if (!total || i.housePhases === undefined) return total ? { ...total, phase: null } : null;
+  const noGrid = i.gridKw === null || !Number.isFinite(i.gridKw);
+  const phase = evaluatePhases({
+    houseFuseA: i.houseFuseA, marginKw: i.marginKw, phases: noGrid ? null : i.housePhases,
+    gridKw: i.gridKw, stationKw: i.stationKw ?? i.currentSetpointKw,
+  });
+  if (phase.status !== "ok" || phase.capKw === null || phase.capKw >= total.capKw) return { ...total, phase };
+  return { capKw: Math.max(0, floor1(phase.capKw)), by: `house_l${phase.phase}` as EmsCapSource, phase };
+}
+
+function totalGridKw(i: EmsLimitInput): { capKw: number; by: EmsCapSource } | null {
   const house = fuseKw(i.houseFuseA);
   const station = fuseKw(i.stationLimitA);
   if (house === null || station === null) return null;
@@ -322,6 +340,9 @@ export interface EmsSettings {
   minLimitKw?: number | null;
   /** Unter 5 kW: bestätigt, dass in der ELMI derselbe Mindestwert eingestellt ist. */
   minConfirmed?: boolean;
+  /** Messung am Hausanschluss; undefined = nicht Teil dieser Prüfung. */
+  houseMeasureMode?: HouseMeasureMode;
+  housePhaseBindings?: HousePhaseBindings | null;
 }
 export interface EmsSettingsContext {
   hasRefMeter: boolean;
@@ -329,7 +350,7 @@ export interface EmsSettingsContext {
 export type EmsSettingsError =
   | "fuse_invalid" | "limits_required" | "ref_meter_required" | "schedule_mode_invalid" | "plan_window_invalid" | "plan_windows_overlap"
   | "plan_windows_too_many" | "plan_power_required" | "plan_target_invalid" | "pv_min_invalid" | "pv_buffer_invalid"
-  | "min_power_invalid" | "min_power_above_limit" | "min_power_confirm_required";
+  | "min_power_invalid" | "min_power_above_limit" | "min_power_confirm_required" | "phase_power_required" | "phase_optional_incomplete";
 
 /** Betriebsarten, die im Wochenplan vorkommen (Zeitfenster und Grundeinstellung). */
 export function scheduleModes(s: EmsSchedule): ScheduleMode[] {
@@ -350,6 +371,7 @@ export function validateEmsSettings(s: EmsSettings, ctx: EmsSettingsContext): Em
   const usesGrid = emsUsesGrid(s);
   if (usesGrid && (fuseKw(s.houseFuseA) === null || fuseKw(s.stationLimitA) === null)) errors.push("limits_required");
   if (usesGrid && !ctx.hasRefMeter) errors.push("ref_meter_required");
+  errors.push(...phaseBindingErrors(s.houseMeasureMode, s.housePhaseBindings));
 
   const windows = s.schedule.windows;
   const windowModes = s.hasBattery ? BATTERY_WINDOW_MODES : STATION_ONLY_MODES;
@@ -397,6 +419,8 @@ export interface EmsInput extends Omit<StorageSetpointInput, "gridKw" | "allowSe
   pvBufferKw: number;
   /** Mindest-Überschuss für den Start des PV-Ladens. */
   pvMinKw: number;
+  /** Einzelphasen-Messung am Hausanschluss (siehe EmsLimitInput); undefined = Gesamtleistung. */
+  housePhases?: PhaseReading[] | null;
   /** Der letzte Lauf hat im PV-Betrieb geladen. */
   pvCharging?: boolean;
   /** Zeitpunkt (ms), seit dem der Überschuss unter der Mindestleistung liegt; null = liegt nicht darunter. */
@@ -421,6 +445,8 @@ export interface EmsDecision {
   /** In der Rechnung verwendete Leistung der Station und ihre Herkunft. */
   stationKw: number;
   stationSource: StationPowerSource;
+  /** Phasenrechnung am Hausanschluss; null = Messung über die Gesamtleistung oder Sicherungen fehlen. */
+  phase: PhaseEvaluation | null;
 }
 
 /** Eine Entscheidung je Regellauf. */
@@ -431,7 +457,7 @@ export function decideEms(i: EmsInput): EmsDecision {
   const extra = { pvLowSinceMs: null as number | null, pvSurplusKw: null as number | null };
   const done = (kw: number, state: string, mode: EmsMode, limiting: string | null = null): EmsDecision => ({
     setpointKw: kw === 0 ? 0 : kw, state, mode, limiting, capKw: cap?.capKw ?? null,
-    scheduleMode: active.mode, ...extra, stationKw: station.kw, stationSource: station.source,
+    scheduleMode: active.mode, ...extra, stationKw: station.kw, stationSource: station.source, phase: cap?.phase ?? null,
   });
   const min = Math.max(0, i.minKw);
   const noGrid = i.gridKw === null || !Number.isFinite(i.gridKw);

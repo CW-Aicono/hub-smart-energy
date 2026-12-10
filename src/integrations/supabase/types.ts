@@ -5371,6 +5371,8 @@ export type Database = {
           heartbeat_last_error: string | null
           heartbeat_last_sent_at: string | null
           heartbeat_mode: string
+          house_measure_mode: string
+          house_phase_bindings: NonNullable<Json>
           id: string
           last_setpoint_at: string | null
           last_setpoint_error: string | null
@@ -5434,6 +5436,8 @@ export type Database = {
           heartbeat_last_error?: string | null
           heartbeat_last_sent_at?: string | null
           heartbeat_mode?: string
+          house_measure_mode?: string
+          house_phase_bindings?: NonNullable<Json>
           id?: string
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
@@ -5496,6 +5500,8 @@ export type Database = {
           heartbeat_last_error?: string | null
           heartbeat_last_sent_at?: string | null
           heartbeat_mode?: string
+          house_measure_mode?: string
+          house_phase_bindings?: NonNullable<Json>
           id?: string
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
@@ -14615,6 +14621,8 @@ export type Database = {
           max_discharge_kw: number | null
           min_guard: boolean | null
           mode: string | null
+          phase_status: string | null
+          phase_values: Json | null
           prev_setpoint_kw: number | null
           pv_min_kw: number | null
           pv_surplus_kw: number | null
@@ -14632,6 +14640,7 @@ export type Database = {
           soc_stored_pct: number | null
           soc_updated_at: string | null
           state: string
+          station_current_dev_a: number | null
           station_grid_kw: number | null
           station_source: string | null
           storage_id: string
@@ -14658,6 +14667,8 @@ export type Database = {
           max_discharge_kw?: number | null
           min_guard?: boolean | null
           mode?: string | null
+          phase_status?: string | null
+          phase_values?: Json | null
           prev_setpoint_kw?: number | null
           pv_min_kw?: number | null
           pv_surplus_kw?: number | null
@@ -14675,6 +14686,7 @@ export type Database = {
           soc_stored_pct?: number | null
           soc_updated_at?: string | null
           state: string
+          station_current_dev_a?: number | null
           station_grid_kw?: number | null
           station_source?: string | null
           storage_id: string
@@ -14700,6 +14712,8 @@ export type Database = {
           max_discharge_kw?: number | null
           min_guard?: boolean | null
           mode?: string | null
+          phase_status?: string | null
+          phase_values?: Json | null
           prev_setpoint_kw?: number | null
           pv_min_kw?: number | null
           pv_surplus_kw?: number | null
@@ -14717,6 +14731,7 @@ export type Database = {
           soc_stored_pct?: number | null
           soc_updated_at?: string | null
           state?: string
+          station_current_dev_a?: number | null
           station_grid_kw?: number | null
           station_source?: string | null
           storage_id?: string

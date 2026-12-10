@@ -792,6 +792,13 @@
       "when": 1796882535637,
       "tag": "0112_elmi_idle_default_min_power",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796902028079,
+      "tag": "0113_elmi_house_phase_limit",
+      "breakpoints": true
     }
   ]
 }

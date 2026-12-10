@@ -6,8 +6,9 @@ import { berlinMinutesOfDay, toMiniserverSetpoint } from "./elmiAio.ts";
 import { berlinWeekday, decideEms, EMS_LOCK_MS, EMS_VEHICLE_MAX_AGE_MS, normalizeChargePlan, normalizeSchedule, scheduleFromLegacy, stationGridKwFromSensors, vehicleChargingFromSensors, type EmsSchedule } from "./storageEms.ts";
 import { sendSetpointWithRetry } from "./heartbeatReliability.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
+import { housePhasesFromSensors, stationCurrentDeviationA } from "./phaseLimit.ts";
 
-const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode, min_setpoint_guard_since, min_setpoint_confirmed_at";
+const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode, min_setpoint_guard_since, min_setpoint_confirmed_at, house_measure_mode, house_phase_bindings";
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -126,6 +127,10 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       const sameDelivery = snapshotFresh && reference?.source === "snapshot" && !!reference.measuredAt
         && Math.abs(new Date(reference.measuredAt).getTime() - new Date(before.fetchedAt as string).getTime()) <= SAME_DELIVERY_MS;
       const stationMeasuredKw = snapshotFresh ? stationGridKwFromSensors(s.register_bindings, before.sensors) : null;
+      // Einzelphasen-Messung: Werte L1–L3 aus derselben frischen Lieferung; ein alter Snapshot zählt als „fehlt“ (Rückfall auf die Gesamtleistung).
+      const housePhases = s.house_measure_mode === "phase"
+        ? (snapshotFresh ? housePhasesFromSensors(s.house_phase_bindings, s.register_bindings, before.sensors) : null)
+        : undefined;
       const pvLowSince = s.ems_pv_low_since ? new Date(s.ems_pv_low_since).getTime() : null;
 
       // Regelverlauf des vorherigen Sollwerts ergänzen (Rückmeldung 1078, Reaktion der Station) – der ist längst gesendet.
@@ -150,6 +155,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       const decision = decideEms({
         ...calc,
         stationMeasuredKw: sameDelivery ? stationMeasuredKw : null,
+        housePhases,
         schedule: storageSchedule(s),
         pvBufferKw: Number(s.ems_pv_buffer_kw ?? s.zero_buffer_kw ?? 0),
         pvMinKw: Number(s.ems_pv_min_kw ?? 5),
@@ -195,6 +201,9 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         pvSurplusKw: decision.pvSurplusKw, pvMinKw: decision.mode === "pv_surplus" ? Number(s.ems_pv_min_kw ?? 5) : null,
         maxChargeKw: limits.maxChargeKw, maxDischargeKw: limits.maxDischargeKw, socPct, sendError, diagnostics,
         minGuard: guard.minKw !== storedMinKw,
+        phase: decision.phase,
+        // Nur Anzeige: Abweichung der Stationsströme (1030–1034) von der Stationsleistung; ändert den Sollwert nie.
+        stationCurrentDevA: snapshotFresh ? stationCurrentDeviationA(s.register_bindings, before.sensors, stationMeasuredKw) : null,
       }, now);
     } catch (e) {
       console.error(`[zero-grid] storage ${s.id}:`, (e as Error).message);

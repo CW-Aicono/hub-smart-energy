@@ -2,6 +2,7 @@ import { resolveMeterPower } from "./meterPower.ts";
 import { availableGridKw, needsFastRun, stationGridKwFromSensors, stationPower, vehicleChargingFromSensors } from "./storageEms.ts";
 import type { LoxoneSensorValue } from "./loxoneChargePointLive.ts";
 import { fetchHouseFuseA, runZeroGridStorages } from "./zeroGrid.ts";
+import { housePhasesFromSensors } from "./phaseLimit.ts";
 
 /**
  * Schnelle Reaktion: nach jeder Messwert-Lieferung des Miniservers prüfen, ob ein Anschluss
@@ -12,7 +13,7 @@ import { fetchHouseFuseA, runZeroGridStorages } from "./zeroGrid.ts";
 export async function triggerFastEmsRuns(admin: any, locationIntegrationId: string, sensors: LoxoneSensorValue[], now = new Date()): Promise<void> {
   try {
     const { data: storages } = await admin.from("energy_storages")
-      .select("id, tenant_id, location_id, charge_point_id, register_bindings, last_setpoint_kw, zero_ref_meter_id, station_limit_a, ems_margin_kw, ems_vehicle_charging")
+      .select("id, tenant_id, location_id, charge_point_id, register_bindings, last_setpoint_kw, zero_ref_meter_id, station_limit_a, ems_margin_kw, ems_vehicle_charging, house_measure_mode, house_phase_bindings")
       .eq("setpoint_integration_id", locationIntegrationId)
       .eq("control_mode", "zero_grid")
       .eq("status", "active");
@@ -27,7 +28,9 @@ export async function triggerFastEmsRuns(admin: any, locationIntegrationId: stri
         if (reference && reference.kw !== null) {
           cap = availableGridKw({ houseFuseA, stationLimitA: Number(s.station_limit_a), marginKw: Number(s.ems_margin_kw ?? 2), gridKw: reference.kw, currentSetpointKw: lastSetpointKw,
             // Die Sensoren stammen aus der Lieferung, die diesen Lauf ausgelöst hat – nur mit einem Zählerwert aus dem Snapshot vergleichbar.
-            stationKw: reference.source === "snapshot" ? stationPower({ measuredKw: stationGridKwFromSensors(s.register_bindings, sensors), lastSetpointKw }).kw : lastSetpointKw });
+            stationKw: reference.source === "snapshot" ? stationPower({ measuredKw: stationGridKwFromSensors(s.register_bindings, sensors), lastSetpointKw }).kw : lastSetpointKw,
+            // Einzelphasen-Messung: dieselbe Rechnung wie im Regler, mit den Werten dieser Lieferung.
+            housePhases: s.house_measure_mode === "phase" ? housePhasesFromSensors(s.house_phase_bindings, s.register_bindings, sensors) : undefined });
         }
       }
       const reason = needsFastRun({ vehicleCharging, storedVehicleCharging: s.ems_vehicle_charging, lastSetpointKw, cap });

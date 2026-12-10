@@ -20,6 +20,7 @@ import { AlertTriangle, BatteryCharging, HeartPulse, ListChecks, Lock, Send, Sli
 import LoxoneSourceFields from "@/components/charging/LoxoneSourceFields";
 import { LoxoneLiveValues } from "@/components/charging/LoxoneLiveSourceCard";
 import ElmiRegisterTable from "@/components/charging/ElmiRegisterTable";
+import HousePhaseSection from "@/components/charging/HousePhaseSection";
 import StorageControlHistoryCard from "@/components/charging/StorageControlHistoryCard";
 import { berlinNowMinutes, MODE_COLORS, TimelineRow, WeekOverview, WeekScheduleSection } from "@/components/charging/EmsWeekSchedule";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,8 +28,9 @@ import { hiddenRegisterGroups, stationEnergySections, type StationEnergySection 
 import { buildStationSetupForm, fromFormSchedule, parseDe, scheduleDayRows, stationSetupBody, stationSetupEms, stationSetupInput, withBattery, type MinPowerContext, type StationSetupForm } from "@/lib/stationEnergySetup";
 import { resolveLoxoneSources, type LoxoneChargePointLive } from "@/lib/loxoneChargePoint";
 import { useLinkedStorages } from "@/hooks/useLoxoneChargePointLive";
-import { berlinWeekday, EMS_MIN_CONFIRM_BELOW_KW, EMS_MIN_POWER_FLOOR_KW, EMS_MIN_POWER_KW, fuseKw, scheduleModes, type ScheduleMode } from "../../../supabase/functions/_shared/storageEms";
+import { berlinWeekday, EMS_MIN_CONFIRM_BELOW_KW, EMS_MIN_POWER_FLOOR_KW, EMS_MIN_POWER_KW, fuseKw, scheduleModes, stationGridKwFromSensors, type ScheduleMode } from "../../../supabase/functions/_shared/storageEms";
 import { batteryReported, MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, minPowerConfirmed, validateStationSetup } from "../../../supabase/functions/_shared/stationSetup";
+import { sensorPowerKw } from "../../../supabase/functions/_shared/loxoneChargePointLive";
 import { elmiPowerLimits, minPowerLimitKw, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 
 interface Props {
@@ -419,6 +421,12 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
                 </Select>
                 <p className="text-xs text-muted-foreground mt-1">{t("stSetup.refMeterHint")}</p>
               </div>
+              {form.lx.integrationId && (
+                <HousePhaseSection form={form} onChange={set} sensors={sensors} canEdit={canEdit}
+                  houseFuseA={ems.houseFuseA} marginKw={ems.marginKw}
+                  gridKw={sensorPowerKw(sensorById.get((meters.find((m: any) => m.id === form.refMeterId) as any)?.sensor_uuid ?? "") as any)}
+                  stationKw={stationGridKwFromSensors(form.registerBindings, sensors as any) ?? Number(storage?.last_setpoint_kw ?? 0)} />
+              )}
             </Step>
           )}
 

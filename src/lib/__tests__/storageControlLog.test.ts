@@ -57,6 +57,24 @@ beforeEach(() => {
 });
 
 describe("control history of a control run", () => {
+  it("Einzelphasen-Messung ohne Phasenwerte: gleicher Sollwert wie mit Gesamtleistung, keine Regelpause", async () => {
+    const f = fixture({ storagePatch: { house_measure_mode: "phase", house_phase_bindings: { p_l1: "none-1", p_l2: "none-2", p_l3: "none-3" } } });
+    const [result] = await runZeroGridStorages(f.admin, now);
+    expect(result).toMatchObject({ state: "active", setpoint_kw: -18 });
+    expect(sendLoxoneValue).toHaveBeenCalledWith("integration", "input", -180000);
+    // In diesem Aufbau sind keine Sicherungen eingetragen: ohne Grenzrechnung gibt es auch keinen Phasenstatus (der Rückfall-Status selbst ist in phaseLimit.test.ts geprüft).
+    expect(f.inserts[0]).toMatchObject({ setpoint_kw: -18, phase_status: null, station_current_dev_a: null });
+  });
+  it("Messung über die Gesamtleistung: kein Phasenstatus im Regelverlauf", async () => {
+    const f = fixture();
+    await runZeroGridStorages(f.admin, now);
+    expect(f.inserts[0]).toMatchObject({ phase_status: null, phase_values: null });
+  });
+  it("schreibt Phasenwerte und Rückfallgrund in die Zeile", () => {
+    const phase = { status: "mismatch" as const, capKw: null, phase: null, powerKw: [5, -5, 5], loadA: [21.7, -21.7, 21.7], voltageV: [230, 230, 230], sumKw: 5 };
+    const row = controlLogRow(storage, { event: "run", state: "active", prevSetpointKw: 0, setpointKw: 0, sentRaw: 0, phase, stationCurrentDevA: 7.5 }, now);
+    expect(row).toMatchObject({ phase_status: "mismatch", phase_values: { p_kw: [5, -5, 5], sum_kw: 5, cap_kw: null }, station_current_dev_a: 7.5 });
+  });
   it("records the run after sending, with the same reference value the control used", async () => {
     const { admin, inserts, updates } = fixture();
     const [result] = await runZeroGridStorages(admin, now);

@@ -341,3 +341,8 @@
 - [ ] Live: Ladeserver `ocpp-live` neu bauen + App-Deploy v1.45.6, danach Stationslog prüfen (wartet auf Nutzer)
 - [ ] Live: doppelte/hängende Lade-Sessions prüfen (Prüfbefehl im Chat), Transaktion 1794990506 (wartet auf Nutzer)
 - [ ] RFID `f348d4ce` am 30.11. als ungültig abgewiesen – Zuordnung/Lesemodus prüfen (wartet auf Nutzer)
+
+## ELMI Hausanschluss-Grenze je Phase (10.12.)
+- [x] Einzelphasen-Messung L1/L2/L3 am Hausanschluss über Wirkleistung mit Vorzeichen, Rückfall auf Gesamtleistung, Anzeige, Regelverlauf, Sofort-Lauf, Migration 0113, Handbuch (v1.63.0)
+- [ ] Loxone-Bausteine mit Wirkleistung L1/L2/L3 des Shelly Pro3EM anlegen (optional Strom/Spannung), danach in Staging auf „Einzelphasen“ stellen und einen geplanten sowie einen Sofort-Lauf prüfen (wartet auf Nutzer)
+- [ ] Live: Migration 0113, dann Funktionen und Oberfläche v1.63.0 einspielen (wartet auf Nutzer)

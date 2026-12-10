@@ -1,5 +1,14 @@
 # Änderungsprotokoll (intern)
 
+## v1.63.0 – 10.12.2026
+- ELMI (Leon, freigegebener Plan): Hausanschluss-Grenze wahlweise je Phase. Neue reine Logik `_shared/phaseLimit.ts` (`evaluatePhases`, `housePhasesFromSensors`): Gebäude Lx = Hausanschluss Lx − Stationsleistung/3 (1070/1072 mit Vorzeichen über `stationPower`), Erlaubt Lx = (Sicherung − Reserve in A) × Spannung Lx − Gebäude Lx, Max. Sollwert = 3 × kleinster Wert. Grundlage ist die Wirkleistung mit Vorzeichen; Shelly-Strom zählt nur bei Bezug als größerer Wert, bei einspeisender Phase nur Leistung ÷ Spannung. Keine Sonderregel bei Einspeisung.
+- `availableGridKw` liefert das Minimum aus Gesamt- und Phasenrechnung (`by` = `house_l1..3`); nie großzügiger als die Gesamtrechnung. Rückfall auf die Gesamtleistung bei fehlenden/alten Phasenwerten (`missing`) oder wenn L1+L2+L3 um mehr als 2 kW und 10 % von der Gesamtleistung abweicht (`mismatch`); beides steht im Regelverlauf. Regler (`zeroGrid.ts`) und Sofort-Lauf (`storageEmsTrigger.ts`) nutzen dieselbe Funktion.
+- Kein Umschalter für die Station: Ströme 1030–1034 nur Anzeige; `station_current_dev_a` je Lauf, Hinweis in der Oberfläche erst ab 5 A in drei Läufen hintereinander, einmal je Folge (`stationCurrentHintIds`). Ändert den Sollwert nie.
+- Migration 0113 `elmi_house_phase_limit` (wiederholbar): `energy_storages.house_measure_mode` (Standard `total`), `house_phase_bindings`; `storage_control_log.phase_status`, `phase_values`, `station_current_dev_a`; `save_station_energy_setup` nimmt die Felder an, prüft die Pflicht-Zuordnung und auditiert sie. Bestehende Stationen unverändert.
+- Oberfläche: `HousePhaseSection` in der Leistungsbegrenzung (Umschalter, Zuordnung Wirkleistung/Strom/Spannung je Phase, Balken je Phase, Warnung bei Abweichung von der Gesamtleistung); Regelverlauf mit Phase der Begrenzung, Phasenwerten und CSV-Spalten. Handbuch Schritt 36 (4 Sprachen).
+- Tests: neu `phaseLimit.test.ts`; `storageEms.test.ts`, `stationSetup.test.ts`, `storageControlLog.test.ts` ergänzt. Für Live: zuerst Migration 0113, dann `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log`, danach die Oberfläche.
+- Offen: Am Miniserver fehlen noch die Bausteine für die Wirkleistung L1–L3 des Shelly Pro3EM; bis dahin lässt sich „Einzelphasen“ nicht speichern.
+
 ## v1.62.1 – 10.12.2026
 - ELMI: Sendeergebnis getrennt von 1052-Rückmeldung (Zeit seit letzter passender Lieferung). Gemeinsame Online-Schwelle exakt fünf Minuten; unpassende/neue Snapshots verlängern die Frist nicht, passende Rückmeldungen werden in heartbeat_ack_seen_at gespeichert. Keine Regelpause durch 1052; Sende- und Sollwertlogik unverändert. Erfolgreicher Sendestand je 10-s-Takt gespeichert, Oberfläche aktualisiert alle 10 s. Tests, Handbuch und vier Sprachen aktualisiert.
 

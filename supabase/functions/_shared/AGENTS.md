@@ -23,4 +23,6 @@
 
 - The station's minimum power is the per-storage setting (`min_setpoint_kw`, floor `EMS_MIN_POWER_FLOOR_KW`), checked against the smaller live register limit only when both limits are available, and values under the confirmation threshold need `minPowerConfirmed`; a register limit below the minimum sends 0 kW in that direction — the ELMI raises small setpoints to its own minimum, so an unconfirmed low value could export to the grid.
 
+- The per-phase house-connection limit lives in `phaseLimit.ts` and is applied only inside `availableGridKw`, which returns the smaller of the total and the phase result; signed active power per phase is the basis, currents count only on import, and missing or implausible phase values (sum vs. total) fall back to the total calculation with a logged status. Regulator and fast-run precheck call the same function; station currents 1030–1034 are display-only — a phase measurement may only tighten the limit and must never pause control.
+
 - ELMI heartbeat send evidence and polled 1052 feedback use separate UI fields; `heartbeatFeedbackSeenAt`/`heartbeatAckOnline` define the shared five-minute display/uptime grace, and only matching deliveries advance the persisted feedback time. Feedback availability never changes the heartbeat-enabled regulator input — slow polling must not masquerade as transport failure or pause control.

@@ -30,8 +30,8 @@ describe("Leistungsbegrenzung", () => {
     expect(fuseKw(null)).toBeNull();
   });
   it("nimmt den kleinsten Wert aus Hausanschluss-Reserve und Stations-Obergrenze", () => {
-    expect(availableGridKw({ houseFuseA: 100, stationLimitA: 63, marginKw: 2, gridKw: 10, currentSetpointKw: 0 })).toEqual({ capKw: 41.6, by: "station_limit" });
-    expect(availableGridKw({ houseFuseA: 100, stationLimitA: 63, marginKw: 2, gridKw: 60, currentSetpointKw: 0 })).toEqual({ capKw: 7.2, by: "house_fuse" });
+    expect(availableGridKw({ houseFuseA: 100, stationLimitA: 63, marginKw: 2, gridKw: 10, currentSetpointKw: 0 })).toMatchObject({ capKw: 41.6, by: "station_limit" });
+    expect(availableGridKw({ houseFuseA: 100, stationLimitA: 63, marginKw: 2, gridKw: 60, currentSetpointKw: 0 })).toMatchObject({ capKw: 7.2, by: "house_fuse" });
   });
   it("zählt die bereits zur Station fließende Leistung nicht doppelt", () => {
     expect(availableGridKw({ houseFuseA: 100, stationLimitA: 63, marginKw: 2, gridKw: 60, currentSetpointKw: 30 })?.capKw).toBe(37.2);

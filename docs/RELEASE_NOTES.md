@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.63.0 – 10.12.2026
+- ELMI: Die Grenze am Hausanschluss lässt sich wahlweise je Phase (L1/L2/L3) überwachen. Die am stärksten belastete Phase bestimmt, wie viel Netzleistung die Station bekommt. Dafür ordnest du die Wirkleistung je Phase zu; Strom und Spannung sind optional.
+- ELMI: Die Phasenrechnung begrenzt nur zusätzlich. Fehlen Phasenwerte oder passen sie nicht zur Gesamtleistung, rechnet der Regler wie bisher und zeigt das im Regelverlauf.
+- ELMI: Der Regelverlauf zeigt die Werte je Phase und nennt die begrenzende Phase, auch im CSV-Export.
+
 ## v1.62.1 – 10.12.2026
 - ELMI: „Heartbeat gesendet“ und „Rückmeldung ELMI 1052“ getrennt sichtbar. Offline-Warnung erst nach fünf Minuten ohne passende Rückmeldung. Die Regelung läuft bei verzögert abgefragter Rückmeldung weiter.
 

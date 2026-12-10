@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, ChevronRight, Download, History } from "lucide-react";
 import { downloadCsv } from "@/lib/chargingCsvExport";
-import { ackKey, responseWarning, berlinDateTime, berlinDayStartIso, CONTROL_LOG_CSV_COLUMNS, controlLogCsvRows, type ControlLogEntry } from "@/lib/storageControlLog";
+import { ackKey, phaseFallback, stationCurrentHintIds, responseWarning, berlinDateTime, berlinDayStartIso, CONTROL_LOG_CSV_COLUMNS, controlLogCsvRows, type ControlLogEntry } from "@/lib/storageControlLog";
 
 const num = (v: number | null | undefined, digits = 1) =>
   v === null || v === undefined ? "–" : Number(v).toLocaleString("de-DE", { maximumFractionDigits: digits });
@@ -73,6 +73,8 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
     toast({ title: t("ctlLog.exported") });
   };
 
+  const currentHints = stationCurrentHintIds(entries);
+
   return (
     <Card>
       <CardHeader>
@@ -110,6 +112,7 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                   {entries.map((e) => {
                     const ack = ackKey(e);
                     const warn = responseWarning(e);
+                    const fallback = phaseFallback(e);
                     const isOpen = open === e.id;
                     return (
                       <Fragment key={e.id}>
@@ -125,6 +128,8 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                             <Badge variant={ack === "confirmed" ? "default" : ack === "deviating" ? "destructive" : ack === "superseded" ? "outline" : "secondary"}>{t(`ctlLog.ack.${ack}`)}</Badge>
                             {warn && <Badge variant="destructive">{t(`ctlLog.response.${warn}`)}</Badge>}
                             {e.min_guard && <Badge variant="outline">{t("ctlLog.minGuard.on")}</Badge>}
+                            {fallback && <Badge variant={fallback === "mismatch" ? "destructive" : "outline"}>{t(`ctlLog.phase.${fallback}`)}</Badge>}
+                            {currentHints.has(e.id) && <Badge variant="outline">{t("ctlLog.stationCurrent.hint")}</Badge>}
                           </div></TableCell>
                         </TableRow>
                         {isOpen && (
@@ -145,6 +150,8 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.heartbeat")}</dt><dd>{e.heartbeat_enabled === null ? "–" : label("heartbeat", e.heartbeat_enabled ? "on" : "off")} · 1052: {num(e.heartbeat_ack, 0)}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.ack")}</dt><dd>{e.ack_raw === null ? "–" : `${num(e.ack_raw, 0)} · ${berlinDateTime(e.ack_at)}`}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.response")}</dt><dd>{e.response_state ? `${label("response", e.response_state)} · ${kw(e.setpoint_kw)} → ${kw(e.response_kw ?? null)} · ${berlinDateTime(e.response_at)}` : "–"}{warn === "deviating" && e.setpoint_kw != null && Math.abs(e.setpoint_kw) < 5 && <span className="block text-xs text-destructive">{t("ctlLog.response.elmiMinHint")}</span>}</dd></div>
+                                {e.phase_status && <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.phase")}</dt><dd>{label("phase", e.phase_status)}{[0, 1, 2].map((k) => ` · L${k + 1}: ${num(e.phase_values?.p_kw?.[k] ?? null, 2)} kW / ${num(e.phase_values?.load_a?.[k] ?? null)} A`).join("")}{e.phase_values?.cap_kw != null && ` · ${t("ctlLog.d.cap")}: ${kw(e.phase_values.cap_kw)}`}</dd></div>}
+                                {e.station_current_dev_a != null && <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.stationCurrent")}</dt><dd>{num(e.station_current_dev_a)} A</dd></div>}
                                 {e.min_guard && <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.minGuard")}</dt><dd>{t("ctlLog.minGuard.hint")}</dd></div>}
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.error")}</dt><dd>{e.send_error || "–"}</dd></div>
                               </dl>

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { canAdminTenant, jsonResponse, type Caller } from "../_shared/authz.ts";
 import { EMS_MAX_WINDOWS, normalizeSchedule, type EmsSchedule } from "../_shared/storageEms.ts";
 import { minPowerConfirmed, validateStationSetup } from "../_shared/stationSetup.ts";
+import { PHASE_BINDING_KEYS, type PhaseBindingKey } from "../_shared/phaseLimit.ts";
 import { fetchStoragePowerLimitsOrNull, minPowerLimitKw } from "../_shared/elmiRegisterSettings.ts";
 
 const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -53,6 +54,9 @@ export const StationSetupBody = z.object({
   minSetpointKw: z.number().finite().min(0).max(1000).nullable().optional(),
   /** Unter 5 kW: „In der ELMI ist derselbe Wert eingestellt“. */
   minConfirmed: z.boolean().optional(),
+  /** Messung am Hausanschluss: Gesamtleistung oder Einzelphasen (Wirkleistung L1–L3 Pflicht, Strom/Spannung optional). */
+  houseMeasureMode: z.enum(["total", "phase"]).optional(),
+  housePhaseBindings: z.object(Object.fromEntries(PHASE_BINDING_KEYS.map((k) => [k, sensorId.optional()])) as Record<PhaseBindingKey, z.ZodOptional<typeof sensorId>>).strict().optional(),
 });
 export type StationSetupRequest = z.infer<typeof StationSetupBody>;
 
@@ -95,6 +99,8 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
     hasBattery: body.hasBattery, houseFuseA: body.houseFuseA, stationLimitA: body.stationLimitA, marginKw: body.marginKw,
     schedule, priority: body.hasBattery ? body.priority : "storage" as const, pvBufferKw: body.pvBufferKw, pvMinKw: body.pvMinKw,
     minKw, minLimitKw,
+    // Fehlt die Angabe (ältere Oberfläche), bleibt die gespeicherte Messart unverändert und wird nicht geprüft.
+    ...(body.houseMeasureMode ? { houseMeasureMode: body.houseMeasureMode, housePhaseBindings: body.housePhaseBindings ?? {} } : {}),
     minConfirmed: minPowerConfirmed({
       minKw: minKw ?? null, checked: body.minConfirmed === true,
       storedMinKw: storage?.min_setpoint_kw, storedConfirmedAt: storage?.min_setpoint_confirmed_at, guardSince: storage?.min_setpoint_guard_since,
@@ -123,6 +129,7 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
       ems_schedule: schedule, ems_pv_buffer_kw: body.pvBufferKw, ems_pv_min_kw: Math.max(effectiveMinKw, body.pvMinKw), ems_priority: ems.priority,
       ...(withMin && minKw != null ? { min_setpoint_kw: minKw, min_setpoint_confirm: body.minConfirmed === true && minKw < 5 } : {}),
       register_bindings: body.registerBindings,
+      ...(body.houseMeasureMode ? { house_measure_mode: body.houseMeasureMode, house_phase_bindings: body.housePhaseBindings ?? {} } : {}),
     } : null,
     p_house_fuse_a: body.houseFuseA,
   });

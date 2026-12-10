@@ -1,6 +1,7 @@
 import { sensorPowerKw, type LoxoneSensorValue } from "./loxoneChargePointLive.ts";
 import { EMS_MIN_CONFIRM_BELOW_KW, stationGridKwFromSensors } from "./storageEms.ts";
 import type { MeterPowerReading } from "./meterPower.ts";
+import type { PhaseEvaluation } from "./phaseLimit.ts";
 
 /**
  * Regelverlauf eines Speichers (Tabelle storage_control_log).
@@ -12,7 +13,7 @@ import type { MeterPowerReading } from "./meterPower.ts";
 /** fast = Sofort-Regellauf nach Fahrzeugwechsel oder Grenzüberschreitung. */
 export type ControlLogEvent = "run" | "fast" | "mode_auto" | "mode_manual" | "manual_setpoint";
 export type LimitingFactor = "charge_limit" | "discharge_limit" | "soc_full" | "soc_min" | "soc_unknown" | "min_power" | "grid_export_guard" | "import_guard"
-  | "house_fuse" | "station_limit" | "target_soc" | "pv_min_threshold" | "pv_hold" | "vehicle_no_discharge" | "min_above_limit";
+  | "house_fuse" | "station_limit" | "house_l1" | "house_l2" | "house_l3" | "target_soc" | "pv_min_threshold" | "pv_hold" | "vehicle_no_discharge" | "min_above_limit";
 /** superseded = durch einen neuen Sollwert ersetzt, bevor eine verwertbare Lieferung kam. */
 export type AckState = "confirmed" | "deviating" | "superseded";
 /** Reaktion der Station laut 1070/1072 in der nächsten Lieferung nach dem Senden. */
@@ -284,6 +285,10 @@ export interface ControlLogEntry {
   diagnostics?: StorageDiagnostics | null;
   /** Der Schutz bei wiederholter Abweichung galt in diesem Lauf (Regler nutzte 5 kW Mindestleistung). */
   minGuard?: boolean | null;
+  /** Phasenrechnung am Hausanschluss; null = Messung über die Gesamtleistung. */
+  phase?: PhaseEvaluation | null;
+  /** Abweichung der Stationsströme (1030–1034) von der Stationsleistung in A – nur Anzeige. */
+  stationCurrentDevA?: number | null;
 }
 
 export function controlLogRow(s: ControlLogStorage, e: ControlLogEntry, now: Date) {
@@ -323,6 +328,10 @@ export function controlLogRow(s: ControlLogStorage, e: ControlLogEntry, now: Dat
     pv_min_kw: e.pvMinKw ?? null,
     cap_kw: e.capKw ?? null,
     min_guard: e.minGuard ?? null,
+    // ok = Phasenrechnung verwendet, missing/mismatch = Rückfall auf die Gesamtleistung.
+    phase_status: e.phase?.status ?? null,
+    phase_values: e.phase ? { p_kw: e.phase.powerKw, load_a: e.phase.loadA, u_v: e.phase.voltageV, sum_kw: e.phase.sumKw, cap_kw: e.phase.capKw, phase: e.phase.phase } : null,
+    station_current_dev_a: e.stationCurrentDevA ?? null,
   };
 }
 

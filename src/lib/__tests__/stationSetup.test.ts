@@ -162,3 +162,20 @@ describe("Formular und Anfrage", () => {
     expect(rows.pv_surplus).toEqual([[480, 600], [840, 1320]]);
   });
 });
+
+describe("Einzelphasen-Messung am Hausanschluss", () => {
+  it("Speichern ohne alle drei Phasenleistungen wird abgelehnt; Strom/Spannung nur vollständig", () => {
+    expect(validateStationSetup(base({}, { houseMeasureMode: "phase", housePhaseBindings: { p_l1: "a", p_l2: "b" } }), noSoc, NOW)).toContain("phase_power_required");
+    expect(validateStationSetup(base({}, { houseMeasureMode: "phase", housePhaseBindings: { p_l1: "a", p_l2: "b", p_l3: "c", u_l1: "u" } }), noSoc, NOW)).toContain("phase_optional_incomplete");
+    expect(validateStationSetup(base({}, { houseMeasureMode: "phase", housePhaseBindings: { p_l1: "a", p_l2: "b", p_l3: "c" } }), noSoc, NOW)).toEqual([]);
+    expect(validateStationSetup(base({}, { houseMeasureMode: "total", housePhaseBindings: {} }), noSoc, NOW)).toEqual([]);
+  });
+  it("Formular: bestehende Stationen starten mit Gesamtleistung; die Anfrage sendet Messart und Zuordnung ohne leere Felder", () => {
+    const form = buildStationSetupForm({ data_source: "loxone", loxone_integration_id: "ms-1" }, { has_battery: true }, 63);
+    expect(form.houseMeasureMode).toBe("total");
+    const body = stationSetupBody("cp-1", { ...form, houseMeasureMode: "phase", housePhase: { ...form.housePhase, p_l1: "a", p_l2: "b", p_l3: "c" } });
+    expect(body).toMatchObject({ houseMeasureMode: "phase", housePhaseBindings: { p_l1: "a", p_l2: "b", p_l3: "c" } });
+    const stored = buildStationSetupForm({ data_source: "loxone" }, { house_measure_mode: "phase", house_phase_bindings: { p_l1: "a" } }, 63);
+    expect(stored).toMatchObject({ houseMeasureMode: "phase", housePhase: { p_l1: "a", p_l2: "" } });
+  });
+});
