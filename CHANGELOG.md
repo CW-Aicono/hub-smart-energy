@@ -1,5 +1,10 @@
 # Änderungsprotokoll (intern)
 
+## v1.61.1 – 10.12.2026
+- Leistung: `latest_meter_cumulative` (Live-Werte, `useLatestMeterValues`) liest je Zähler nur noch den neuesten Zählerstand (Leon, freigegeben). Migration 0111 `latest_meter_cumulative_lateral`, wiederholbar: erst die Zähler des eigenen Tenants, dann je Zähler `ORDER BY reading_at DESC LIMIT 1` über den vorhandenen Index `meter_cumulative_readings_meter_reading_idx`; vorher `DISTINCT ON` über alle Zählerstände (Statement-Timeouts am 10.12.). Rückgabefelder, `SECURITY DEFINER`, `search_path`, Tenant-Prüfung und Rechte unverändert; kein Timeout erhöht, kein Index neu aufgebaut, keine Instanz- oder Aufbewahrungsänderung.
+- Messung in Staging mit denselben drei Zählern (je rund 156.000 Zählerstände): vorher 53,4 s (19.541 Blöcke von der Platte, Auslagerung beim Sortieren), nachher rund 5,5 ms (17 Pufferseiten, keine Plattenzugriffe, keine Auslagerung).
+- Test `latestMeterCumulativeSql.test.ts`: gleiches Ergebnis wie die bisherige Fassung (auch doppelte IDs, Zähler ohne Zählerstand), fremder Tenant und fehlende Anmeldung liefern nichts. Handbuch unverändert (keine Bedienänderung). Für Live: Migration 0111 mit dem nächsten Deploy.
+
 ## Database pressure review — 10.12.2026 (no application release)
 - Read-only Cloud diagnostics and cost comparison: no current memory/disk/connection exhaustion; CPU and disk IO not directly measured. Cumulative ingestion/bridge-log cleanup work and large bridge-log indexes warrant follow-up; recent bridge connection errors and statement timeouts also observed. No regulator, retention, schema, instance or customer-visible behavior changed. Evidence delivered separately in Files; application remains v1.61.0.
 

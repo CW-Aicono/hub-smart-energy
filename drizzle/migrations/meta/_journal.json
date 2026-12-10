@@ -778,6 +778,13 @@
       "when": 1796826968213,
       "tag": "0110_ems_week_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796880403909,
+      "tag": "0111_latest_meter_cumulative_lateral",
+      "breakpoints": true
     }
   ]
 }

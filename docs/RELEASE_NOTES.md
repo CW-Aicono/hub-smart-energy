@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.61.1 – 10.12.2026
+- Live-Werte laden schneller: Der letzte Zählerstand je Zähler erscheint auch bei Zählern mit langer Historie sofort; Zeitüberschreitungen entfallen.
+
 ## v1.61.0 – 09.12.2026
 - ELMI: Ein gemeinsamer Wochenplan ersetzt die getrennten Zeitfenster. Je Zeitfenster wählst du Uhrzeit, Wochentage und die Betriebsart: Batterie laden, Nullregelung, PV-Überschuss oder Ruhe. PV-Überschuss und Batterieladen lassen sich damit kombinieren.
 - ELMI: PV-Überschussladen hat einen Mindest-Überschuss für den Start (ab 5 kW) und läuft bei kurzen Einbrüchen bis zu 2,5 Minuten weiter.

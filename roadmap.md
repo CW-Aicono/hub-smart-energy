@@ -3,7 +3,9 @@
 ## Cloud database pressure review (10.12., Leon)
 - [x] Read-only diagnosis: Tiny, memory 69%, data disk 48%, connections 24/60, no exhaustion alerts in the past 48 hours; current CPU/IO unmeasured.
 - [x] Investigated cumulative query/read statistics, existing indexes, bridge error events and cleanup plan; cost trade-off and proposed follow-up documented in the database-check report. Application stays v1.61.0.
-- [ ] Awaiting approval: replace the confirmed timed-out `latest_meter_cumulative` history scan/sort with authorized bounded latest-row lookups; optimize bridge reconnect/error logging and inspect oversized bridge-log indexes.
+- [x] v1.61.1: `latest_meter_cumulative` reads only the latest row per authorized meter (migration 0111); 53.4 s → about 5.5 ms on the same three meters.
+- [ ] Follow-up, each needs its own approval: bridge reconnect/error logging and oversized bridge-log indexes; restricting `latest_meter_cumulative` to signed-in callers; request the load report again a few days after rollout before deciding on instance size.
+- [ ] Extern: Live-Deploy Migration 0111.
 - [x] Mini cost comparison presented; resize declined. Instance remains Tiny; do not retry a resize unless requested.
 
 ## ELMI: gemeinsamer Wochenplan (09.12., Leon)
