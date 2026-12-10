@@ -15,13 +15,20 @@ Der Strom, den die Station bei PV-Überschuss in den Akku lädt, wird als Guthab
 
 ## Was du in der Oberfläche siehst
 
+Einrichtung der Station, Schritt „Die Station hat einen Batteriespeicher“ (Punkt 6), sichtbar bei eingeschaltetem Schalter:
+
+- Akkukapazität in kWh
+- Wirkungsgrad in Prozent (50 bis 100, Vorschlag 90)
+- Beide Werte werden mit „Alles speichern“ gesichert und gelten für die Station allgemein, nicht nur für das PV-Konto
+- Ohne Kapazität (0 oder leer) lässt sich weiter speichern; beim PV-Konto erscheint dann der Hinweis „Akkukapazität eintragen“
+
 Neuer Abschnitt „PV-Konto“ im Energiemanagement der Station, standardmäßig ausgeschaltet:
 
 - Schalter „PV-Konto verwenden“
-- Wirkungsgrad in Prozent (50 bis 100, Vorschlag 90)
+- Anzeige des Wirkungsgrads und der Kapazität aus Punkt 6 (dort änderbar)
 - Gültigkeit des Guthabens: „bis verbraucht“ oder „läuft ab nach … Stunden“ (1 bis 168)
 - Schalter „Fahrzeugladung aus dem Akku vom PV-Konto abziehen“ (Standard aus)
-- Akkukapazität in kWh; ohne Eintrag erscheint der Hinweis „Akkukapazität eintragen“, weil die Obergrenze des Guthabens dann nicht greift
+- Hinweis „Akkukapazität eintragen“, solange keine Kapazität hinterlegt ist, weil die Obergrenze des Guthabens dann nicht greift
 - Anzeige: aktuelles Guthaben in kWh, heute eingezahlt, heute entnommen, bei Ablaufzeit zusätzlich „nächste Menge läuft ab um …“
 - Knopf „Guthaben auf 0 setzen“ mit Rückfrage und Audit-Eintrag
 
@@ -86,6 +93,7 @@ Grundsätze:
 - Die ELMI liefert keine Energiezähler und den Ladestand nur in ganzen Prozent; AICONO muss deshalb selbst aus der Leistung mitzählen (Genauigkeit einige Prozent)
 - Die Station liefert Ladeleistung und Abgabe getrennt (1070 / 1072); beide stehen dem Regler bei jedem Lauf zur Verfügung
 - Der Zeitplan kennt heute für Stationen mit Akku die Betriebsarten Batterie laden, Nullregelung, PV-Überschuss und Ruhe
+- Für Kapazität und Wirkungsgrad gibt es bereits Felder an der Station (`capacity_kwh`, `efficiency_pct`); die Einrichtung der ELMI zeigt sie bisher nicht an. Dieselben Felder nutzen auch Stromhandel, Lastspitzenkappung und der Copilot
 - An deiner Station ist als Akkukapazität 0 kWh eingetragen; die Obergrenze greift erst, wenn du die Kapazität einträgst
 - AICONO sendet je Lauf 18 Heartbeat-Takte im Abstand von 10 Sekunden, also 3 Minuten lang
 - Noch nicht geprüft: nach welcher Zeit ohne Heartbeat die ELMI den Sollwert verwirft, und der genaue Laufabstand des Reglers. Beides lese ich als ersten Schritt nach und setze die Werte als benannte Konstanten
@@ -96,11 +104,11 @@ Grundsätze:
 - Neu `_shared/pvCredit.ts` (reine Funktionen): `pvShareKw` (1070 − Netzbezug), `creditDeltaKwh`, `debitDeltaKwh`, `vehicleFromBatteryKw`, `dischargeCapKw` (Guthaben ÷ Laufzeit), `socCapKwh`; Konstanten für die Einzahlungslücke (180 s), die Wirkdauer des Sollwerts und die Laufzeit
 - `_shared/zeroGrid.ts`: Konto vor der Entscheidung lesen, nach dem Senden über die Buchungsfunktion buchen; `storageEmsTrigger.ts` (Sofort-Lauf) nutzt dieselbe Entscheidung und dieselbe Buchungsfunktion
 - Migration 0114, idempotent, in `supabase/migrations/` und `drizzle/migrations/`:
-  - `energy_storages`: `pv_credit_enabled boolean default false`, `pv_credit_efficiency_pct numeric default 90`, `pv_credit_validity_hours integer null` (null = bis verbraucht), `pv_credit_deduct_vehicle boolean default false`, `pv_credit_last_booked_at timestamptz`; `capacity_kwh` wird wiederverwendet
+  - `energy_storages`: `pv_credit_enabled boolean default false`, `pv_credit_validity_hours integer null` (null = bis verbraucht), `pv_credit_deduct_vehicle boolean default false`, `pv_credit_last_booked_at timestamptz`; `capacity_kwh` und `efficiency_pct` werden wiederverwendet, keine neuen Spalten dafür
   - Funktion `book_storage_pv_credit` (SECURITY DEFINER, fester `search_path`, `SELECT … FOR UPDATE` auf die Station, EXECUTE nur für `service_role`): bucht nur, wenn der übergebene vorherige Buchungszeitpunkt noch gilt; erledigt Einzahlung, Verbrauch der ältesten Einzahlungen zuerst, Ablauf, Obergrenze und `pv_credit_last_booked_at`; gibt den neuen Stand zurück
   - Tabelle `storage_pv_credit_lots` (`tenant_id`, `storage_id`, `hour_start`, `credited_kwh`, `used_kwh`, eindeutig je Station und Stunde), GRANT und RLS: Lesen für Nutzer des Tenants, Schreiben nur service_role
   - `storage_control_log`: `pv_credit_kwh`, `pv_credit_delta_kwh`, `pv_credit_note` (z. B. Obergrenze, abgelaufen)
-  - `save_station_energy_setup` um die Einstellungen (Konto, Wirkungsgrad, Gültigkeit, Fahrzeugabzug, Akkukapazität) und die Prüfung „Fenster nutzt die Betriebsart, Konto aus“ erweitern; RPC `reset_storage_pv_credit` mit Tenant-Admin-Prüfung und Audit-Zeile
+  - `save_station_energy_setup` um die Einstellungen (Konto, Gültigkeit, Fahrzeugabzug, Akkukapazität, Wirkungsgrad) mit Audit für Kapazität und Wirkungsgrad und die Prüfung „Fenster nutzt die Betriebsart, Konto aus“ erweitern; RPC `reset_storage_pv_credit` mit Tenant-Admin-Prüfung und Audit-Zeile
   - Der bestehende SQL-Umwandler `ems_schedule_from_legacy` bleibt unverändert, weil die neue Betriebsart nur in neu gespeicherten Plänen vorkommt
 - `storage-control/stationSetup.ts` und `src/lib/stationEnergySetup.ts`: Schema und Formular erweitern
 - Oberfläche: neuer Abschnitt `PvCreditSection.tsx` in `StationEnergySetup.tsx`, Farbe in `WeekOverview` und Tagesplan, Spalte und Grund in `StorageControlHistoryCard.tsx`, CSV
@@ -124,6 +132,7 @@ Grundsätze:
 - Ablauf: Einzahlung verfällt nach der eingestellten Zeit, „bis verbraucht“ verfällt nie
 - Konto nicht lesbar: neue Betriebsart in Ruhe, normale Nullregelung und PV-Überschuss unverändert
 - Bestehende Tests zu PV-Überschuss und Nullregelung bleiben unverändert grün (Konto aus)
+- Punkt 6: Kapazität und Wirkungsgrad werden gespeichert und wieder geladen; ohne Speicher bleiben beide Felder ausgeblendet und unverändert
 - Speichern: Betriebsart ohne eingeschaltetes Konto wird abgelehnt; Wirkungsgrad und Stunden außerhalb der Grenzen werden abgelehnt
 - Prüfung im Browser an deiner Station, ohne zu speichern; danach ein echter Regellauf im Regelverlauf
 
