@@ -27,7 +27,9 @@ Die Auswahl allein reicht nicht. Der PV-Regler für Wallboxen hat Lücken, die e
 9. Der Regler hebt jede Leistung unter 6 A auf 6 A an. Die Mindestleistung lässt sich aber ab 0 W einstellen; in Staging stehen zwei Einstellungen auf 1.400 W. Bei „Min + PV“ käme der Rest dann aus dem Netz.
 10. PV-Regler, Lastmanagement, Leistungsgrenze, Günstig-Laden und Netzbetreiber-Abregelung teilen sich je Ladepunkt einen Merkeintrag und überschreiben ihn gegenseitig.
 
-Die Punkte 2 bis 7, 9 und 10 werden in dieser Version mit behoben.
+11. Die Überschuss-Rechnung nimmt nur die Einspeisung am Zähler. Lädt ein Auto mit dem Überschuss, ist die Einspeisung beim nächsten Lauf etwa 0. Folge: Pause, Einspeisung, Laden, im 3-Minuten-Wechsel, auch bei klarem Himmel.
+
+Die Punkte 2 bis 7 und 9 bis 11 werden in dieser Version mit behoben.
 
 ## Oberfläche
 
@@ -70,6 +72,17 @@ Die Punkte 2 bis 7, 9 und 10 werden in dieser Version mit behoben.
 - Leistungsgrenze, Lastmanagement am Standort und Günstig-Laden bleiben unverändert und haben weiter Vorrang vor dem Lademodus.
 - Ohne Verzögerung kann der Modus „PV-Überschuss“ bei wechselnder Bewölkung bei jedem Lauf (alle 3 Minuten) schalten. Die Verzögerungen sind der nächste Schritt.
 
+## Überschuss-Rechnung
+
+Verfügbar = Einspeisung am Zähler + aktuell gemessene Ladeleistung der Anschlüsse im PV-Modus − Sicherheitspuffer − Anteil Speicher
+
+- Gezählt wird nur die gemessene Ladeleistung der Wallbox (Messwerte des Ladevorgangs), nicht der gesendete Grenzwert.
+- Anschlüsse auf „Sofortladen“ werden nicht dazugezählt.
+- Ein Messwert gilt als frisch, wenn er höchstens 3 Minuten alt ist (ein Regeltakt).
+- Fehlt ein frischer Messwert, bleibt der bisherige Wert des Anschlusses bestehen. Er wird nur gesenkt, wenn am Zähler Netzbezug anliegt, und nie erhöht.
+- Bezieht das Gebäude Netzstrom, während ein Auto im PV-Modus lädt, sinkt der verfügbare Wert um diesen Bezug.
+- Der Regelverlauf zeigt die Ladeleistung der PV-Anschlüsse als eigenen Rechenschritt.
+
 ## Festlegungen
 
 Von dir bestätigt:
@@ -96,6 +109,7 @@ Von dir bestätigt:
 - Umstellung je Wallbox: Findet der Regler einen PV-Merkeintrag auf Anschluss 0, sendet er einmal `ClearChargingProfile` für Anschluss 0 und entfernt den Eintrag, erst danach das Profil je Anschluss.
 - Sofort-Lauf aus der Oberfläche: Aufruf mit der Ladepunkt-ID; der Tenant wird serverseitig aus dem Ladepunkt gelesen und mit `resolveCaller` und `canAdminTenant` aus `_shared/authz.ts` geprüft. Eine Tenant-ID vom Browser wird nicht übernommen. Der Zeitplan-Aufruf bleibt intern.
 - Alle sechs Schreiber von `charge_point_active_profile` (`solar-charging-scheduler`, `dlm-realtime-controller`, `dlm-scheduler`, `power-limit-scheduler`, `cheap-charging-scheduler`, `grid-curtailment-apply`) schreiben künftig mit der Quelle im Schlüssel. Migration und diese sechs Funktionen werden zusammen ausgerollt.
+- `_shared/pvSurplusDecision.ts`: `computeSurplus` erhält die gemessene Ladeleistung der PV-Anschlüsse als Eingabe und einen eigenen Schritt; ohne frischen Wert liefert eine zweite reine Funktion „halten oder senken“. Messwerte aus `ocpp_meter_samples` je Anschluss, Alter über `sampled_at`.
 - Entscheidung je Lauf weiter in `solar_charging_log.decision`, ergänzt um Modus und Aktion je Anschluss.
 
 **Oberfläche**
@@ -112,6 +126,7 @@ Von dir bestätigt:
 - Mindestleistung: Wert unter 6 A wird beim Speichern abgelehnt; alte Einstellung mit 1.400 W rechnet mit 6 A; „Min + PV“ ohne Überschuss ergibt genau 6 A.
 - Umstellung: altes Profil auf Anschluss 0 wird einmal gelöscht, danach gilt nur das Profil je Anschluss, kein Restprofil und kein zweites Löschen.
 - Merkeinträge: PV, Lastmanagement und Leistungsgrenze am selben Ladepunkt bestehen nebeneinander.
+- Überschuss: Auto lädt 8 kW, Zähler ±0 → bleibt bei 8 kW; Anschluss auf Sofortladen wird nicht dazugezählt; fehlender oder alter Messwert → kein Anstieg; fehlender Messwert mit Netzbezug → Wert sinkt um den Bezug; Netzbezug des Gebäudes bei ladendem PV-Auto senkt den Wert.
 - Sofort-Lauf: fremder Tenant und Nicht-Admin werden abgelehnt, eine mitgeschickte Tenant-ID wird ignoriert.
 - Wechsel auf Sofortladen entfernt die PV-Begrenzung.
 - Datenbank: fremder Tenant, Nicht-Admin und ungültiger Modus werden abgelehnt; Tenant-Admin A kann Anschlüsse von Tenant B nicht ändern; Wallbox ohne Ladeprofile lehnt „PV-Überschuss“ ab.
@@ -122,7 +137,7 @@ Von dir bestätigt:
 
 - Ob die Wallbox des Kunden 0 A als Pause annimmt und Profile je Anschluss unterstützt, lässt sich nur an der echten Wallbox prüfen. In Staging steht dafür nur der Simulator zur Verfügung.
 - „PV-Überschuss“ beim Kunden erst einschalten, wenn die Start-/Stopp-Verzögerung umgesetzt ist. Bis dahin beim Kunden nur „Sofortladen“ und „Min + PV“ verwenden.
-- Handbuch: Hinweis zu einphasig ladenden Autos. Die 6 A entsprechen dort nur rund 1,4 kW; der Regler rechnet dreiphasig und teilt solchen Autos daher zu viel Leistung zu.
+- Handbuch: Hinweis zu einphasig ladenden Autos. Sie bekommen bei derselben Grenze in A nur ein Drittel der Leistung, also weniger als den Überschuss. Es wird mehr eingespeist, aber kein Netzstrom bezogen.
 - Umsetzung zuerst nur in Staging.
 
 ## Optionale Ideen
