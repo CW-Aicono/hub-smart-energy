@@ -16,7 +16,7 @@ Vier Punkte am Reiter „Energiemanagement“ der ELMI (Modbus):
 - Der Server lehnt für ELMI-Stationen mit Speicher jede andere Grundeinstellung ab. Oberfläche und Server haben damit dieselbe Regel.
 - Bestand: Deine ELMI steht bereits auf „Ruhe“, dort ändert sich nichts. Die zweite ELMI in Staging steht auf „Nullregelung durchgehend“ ohne Zeitfenster.
 - Umwandlung einer anderen Grundeinstellung: Je Wochentag werden nur die **nicht belegten** Zeiten mit der bisherigen Grundeinstellung gefüllt. Bestehende Zeitfenster bleiben unverändert, es wird nichts darübergelegt. Fenster über Mitternacht zählen dabei wie im Regler zu ihrem Starttag. Danach steht die Grundeinstellung auf „Ruhe“. Das Verhalten ist in jeder Minute der Woche gleich wie vorher und im Wochenplan sichtbar.
-- Ergibt das Füllen mehr Zeitfenster, als der Plan erlaubt, wandelt die Übernahme diese Station nicht um und meldet sie; sie regelt unverändert weiter, bis der Plan von Hand angepasst ist.
+- Ergibt das Füllen mehr Zeitfenster, als der Plan erlaubt, wandelt die Übernahme diese Station nicht um; sie regelt unverändert weiter. Im Bereich „Energiemanagement Speicher“ steht dann ein sichtbarer Hinweis: „Außerhalb der Zeitfenster gilt bei dieser Station weiterhin: <Betriebsart>. Bitte die Lücken im Wochenplan mit Zeitfenstern füllen; mit dem nächsten Speichern gilt dort Ruhe.“ Die Wochenübersicht zeigt diese Zeiten in der Farbe der weiter geltenden Betriebsart, nicht als Ruhe.
 - Stationen ohne Speicher: Dort gibt es „Ruhe“ nicht, weil die Station dann keinen Netzstrom bekäme und kein Fahrzeug laden könnte. Für sie bleibt die Auswahl (PV-Überschuss / maximal verfügbare Netzleistung) bestehen. Wenn du auch dort etwas anderes möchtest, sag es mir.
 - Die älteren Speicher anderer Hersteller nutzen die bisherige Karte und bleiben unverändert.
 
@@ -68,8 +68,12 @@ PV-Überschuss   ░░░░░░░░░░░░░░░░░░░░░
   - Batterie laden mit fester Leistung: Leistung mindestens die Mindestleistung.
   - PV-Überschuss: „Mindest-Überschuss für Start“ mindestens die Mindestleistung; Weiterladen, solange der Überschuss mindestens die Mindestleistung beträgt.
 - **Meldet die ELMI ihren internen Mindestwert per Register? Nein.** Geprüft im Protokolldokument v1.4 und in der Registerliste: Es gibt kein Register dafür. Die Regel „keinen kleineren AICONO-Wert zulassen“ lässt sich deshalb nicht technisch erzwingen.
-- Stattdessen der Hinweis im Regelverlauf: Wurde ein Sollwert ab der Mindestleistung gesendet und zeigt die Station laut 1070 (Bezug) bzw. 1072 (Abgabe) in der nächsten Miniserver-Lieferung weniger als 30 % davon, steht am Eintrag „Station hat nicht reagiert“. Der Hinweis beeinflusst die Regelung nicht. Für die Abgabe gilt er erst, wenn die Richtung von 1072 bestätigt ist (Schritt 1).
-- Zur Kenntnis aus dem Protokolldokument: Dort steht, dass die ELMI Werte unter ihrem Mindestwert nicht verwirft, sondern auf den Mindestwert anhebt („All values between 0 and 5 kW will be set to 5 kW“). Ob das mit dem neuen Mindestwert noch so ist, ist nicht belegt. Wäre es so, würde sie bei −2 kW mit 5 kW entladen. Das zeigt der Vergleich von Sollwert und Messung im aufgeklappten Eintrag; ein eigener Hinweis dafür steht unter „Optionale Ideen“.
+- Laut Protokolldokument verwirft die ELMI zu kleine Werte nicht, sie hebt sie auf ihren Mindestwert an („All values between 0 and 5 kW will be set to 5 kW“). Bei AICONO 2 kW und ELMI 5 kW würde sie bei −3 kW mit 5 kW entladen, also 2 kW ins Netz abgeben. Deshalb zwei Pflichtteile:
+  - **Bestätigung beim Speichern:** Wird eine Mindestleistung unter 5 kW gespeichert, muss das Häkchen „In der ELMI ist derselbe Wert eingestellt“ gesetzt sein. Ohne Häkchen lehnen Oberfläche und Server das Speichern ab. Die Bestätigung steht mit Nutzer, Zeitpunkt und Wert im Audit-Protokoll. Sie wird bei jeder Änderung des Werts unter 5 kW neu verlangt.
+  - **Hinweise im Regelverlauf:** Nach jedem gesendeten Sollwert vergleicht AICONO die gemessene Stationsleistung (1070 Bezug, 1072 Abgabe) aus der nächsten Miniserver-Lieferung mit dem Sollwert.
+    - „Station hat nicht reagiert“: Sollwert ab der Mindestleistung gesendet, Messung unter 30 % davon.
+    - „Station weicht ab“: Messung deutlich über dem Sollwert (mehr als 1 kW und mehr als 20 %). Liegt der Sollwert unter 5 kW, nennt der Hinweis den internen Mindestwert der ELMI als wahrscheinliche Ursache.
+    - Beide Hinweise stehen als Markierung in der Zeile und im aufgeklappten Eintrag mit Sollwert und Messwert. Sie ändern die Regelung nicht.
 - Unverändert: Im Handbetrieb gilt die Mindestleistung nicht. Akkuschutz, Leistungsbegrenzung und Sicherungen hängen nicht von diesem Wert ab.
 - Bestand: Alle Stationen behalten 5 kW, bis du den Wert änderst. Die Änderung wird im Audit-Protokoll mit Alt/Neu festgehalten.
 - Die Texte „mindestens 5“ in Feldern und Hinweisen nennen künftig den eingestellten Wert.
@@ -81,12 +85,12 @@ Was ich in den Daten deiner ELMI gefunden habe:
 - Die Spalte zeigt nicht den Heartbeat, sondern die **Rückmeldung des Sollwerts** (Register 1078). Der Heartbeat selbst ist davon nicht betroffen.
 - In den letzten 24 Stunden blieben 45 von 404 Einträgen ohne Rückmeldung. Die Sollwerte wurden trotzdem gesendet und übernommen: Der jeweils nächste Eintrag startet vom gesendeten Wert.
 - Ursache bei drei der vier Einträge im Screenshot (06:00:04, 06:06:02, 06:08:05): Die Rückmeldung kommt mit der Miniserver-Lieferung, etwa alle 2 Minuten, und wird nur dem jeweils **jüngsten** Eintrag zugeordnet. Folgt innerhalb einer Minute ein weiterer Lauf (Sofort-Regellauf), ist der ältere Eintrag nicht mehr der jüngste und bleibt für immer offen.
-- Der vierte Eintrag (06:12:01, nächster Lauf erst 06:15:03) passt nicht in dieses Muster. Seine Ursache habe ich noch nicht bestätigt; das ist der erste Schritt der Umsetzung, bevor ich die Zuordnung ändere.
+- Der vierte Eintrag (06:12:01) hat eine andere, jetzt bestätigte Ursache: siehe „Ergebnis der Vorprüfung“.
 
 Geplante Korrektur:
 
 - Jede Lieferung wird dem Eintrag zugeordnet, dessen Sollwert zum Zeitpunkt der Lieferung tatsächlich galt (zuletzt gesendet, mindestens 30 Sekunden vorher), nicht nur dem jüngsten.
-- Wurde ein Sollwert durch einen neuen ersetzt, bevor eine Lieferung kommen konnte, heißt der Status „ersetzt vor Rückmeldung“ (neutral, grau). „Keine eindeutige Rückmeldung“ bleibt für echte Fälle: Es kam keine Lieferung oder der Sensor war nicht erreichbar.
+- Wurde ein Sollwert durch einen neuen ersetzt, bevor eine verwertbare Lieferung kam, heißt der Status „ersetzt vor Rückmeldung“ (neutral, grau). Das gilt auch für den Fall 06:12:01. „Keine eindeutige Rückmeldung“ bleibt für echte Fälle: Es kam keine Lieferung oder der Sensor war nicht erreichbar.
 - Die Spaltenüberschrift heißt „Rückmeldung Sollwert (1078)“, damit sie nicht mit dem Heartbeat verwechselt wird.
 - Die Regelung selbst ändert sich nicht; der Regelverlauf darf sie weiterhin nicht beeinflussen.
 
@@ -95,18 +99,36 @@ Geplante Korrektur:
 - Register 1074 (maximale Ladeleistung) und 1076 (maximale Entladeleistung) spiegeln die in der ELMI eingestellten Werte und können sich ändern, wenn sie dort umgestellt werden. Aktuell meldet deine Station 30 kW und 50 kW; die früheren 10 kW waren ein damaliger Wert.
 - Dein Wochenplan steht aktuell auf: Batterie laden 10:00–22:00 Uhr mit „maximal verfügbar“ und Ziel 90 %, Nullregelung 22:00–10:00 Uhr.
 
+## Ergebnis der Vorprüfung
+
+**Eintrag 06:12:01 ohne Rückmeldung – Ursache bestätigt.** Zwischen diesem Lauf und dem nächsten (06:15:03) kam nur eine Miniserver-Lieferung, um 06:12:06, also 5 Sekunden nach dem Senden. Lieferungen in den ersten 30 Sekunden zählen nicht, weil die Station den neuen Wert dann noch nicht sicher zurückmeldet. Die Lieferung um 06:14 Uhr ist ausgefallen; die nächste kam erst um 06:16:04 und gehörte schon zum folgenden Sollwert. Es lag also kein Fehler der Station vor.
+
+**Register 1072 (Abgabe) – bestätigt.** In 12 Entlade-Läufen heute zwischen 06:18 und 06:48 Uhr:
+
+| | Wert |
+|---|---|
+| Gesendeter Sollwert | −5,6 bis −6,7 kW |
+| Gemessene Abgabe (1072) | 5,4 bis 6,7 kW |
+| Größte Abweichung vom zuvor gesendeten Sollwert | 0,3 kW |
+| Wechselrichter-Leistung (1024) | −5,4 bis −6,7 kW, gleiche Richtung |
+| Hausanschluss | sank von rund 8 kW auf rund 1 kW (Sicherheitsabstand 1 kW) |
+
+Während des Entladens meldete 1070 keinen Bezug. Der Betrag von 1072 stimmt damit; AICONO wertet ihn immer als Abgabe, das Vorzeichen des Rohwerts wird nicht gebraucht. Der Hinweis „Station hat nicht reagiert / weicht ab“ kann deshalb von Anfang an auch für das Entladen gelten.
+
+**Folge für die Nullregelung (wie am 09.12. angekündigt):** Der Regler rechnet beim Entladen bisher mit dem letzten Sollwert. Mit dieser Bestätigung stelle ich auch das Entladen auf die gemessene Stationsleistung um, mit Test. Das ist die einzige Änderung am Regler in dieser Version, die nicht aus deinen vier Punkten stammt; wenn du sie getrennt haben möchtest, sag es mir.
+
 ## Reihenfolge der Umsetzung
 
-1. Ursache des Eintrags 06:12:01 klären; Richtung von Register 1072 an den Entlade-Läufen von heute früh prüfen. Beides melden.
-2. Regeln mit Tests: Mindestleistung (Grenzen 2 kW / Register 1074, Wirkung in Nullregelung, Batterie laden, PV), Grundeinstellung „Ruhe“, Zuordnung der Rückmeldung.
-3. Datenbankänderung (wiederholbar): Speichern der Mindestleistung mit Audit, Umwandlung anderer Grundeinstellungen bei ELMI in ganztägige Zeitfenster, neuer Rückmelde-Status.
+1. Erledigt und gemeldet: Ursache des Eintrags 06:12:01 und Prüfung von Register 1072 (siehe „Ergebnis der Vorprüfung“).
+2. Regeln mit Tests: Mindestleistung (2 kW bis min(1074, 1076), Bestätigung unter 5 kW, Wirkung in Nullregelung, Batterie laden, PV), Grundeinstellung „Ruhe“, Zuordnung der Rückmeldung.
+3. Datenbankänderung (wiederholbar): Speichern der Mindestleistung mit Audit, bei ELMI mit anderer Grundeinstellung Lücken füllen statt Grundeinstellung, neuer Rückmelde-Status, Reaktion der Station je Eintrag.
 4. Oberfläche: Feld ausblenden, Mindestleistung mit Hinweis, Wochenübersicht mit wählbarem Tag.
 5. Server-Funktionen in Staging bereitstellen, danach Prüfung an deiner ELMI.
 6. Handbuch (4 Sprachen), Changelog, Versionshinweise, Version 1.62.0, Roadmap.
 
 ## Kontrolle
 
-- Tests: Mindestleistung 1,9 kW wird abgelehnt, 2 kW angenommen, Wert über dem kleineren aus 1074 und 1076 abgelehnt; fehlende, alte oder offline gemeldete Grenzen sperren nicht und zeigen den Hinweis; 1074 oder 1076 später kleiner als die Mindestleistung: die betroffene Richtung sendet 0 kW, mit Warnung; Nullregelung mit 3 kW Bedarf sendet bei Mindestleistung 2 kW einen Wert und bei 5 kW 0; PV lädt weiter ab der Mindestleistung; andere Grundeinstellung als „Ruhe“ wird für ELMI mit Speicher abgelehnt; Umwandlung ergibt in jeder Minute der Woche dieselbe Betriebsart wie vorher – geprüft ohne Fenster, mit bestehenden Fenstern, mit einem Fenster über Mitternacht und mit Fenstern nur an einzelnen Wochentagen, und in TypeScript wie in der Datenbank; bestehende Fenster bleiben unverändert; Hinweis „Station hat nicht reagiert“ wird erzeugt und ändert den gesendeten Sollwert nicht; Rückmeldung wird dem richtigen Eintrag zugeordnet, auch bei Sofort-Regellauf direkt danach.
+- Tests: Mindestleistung 1,9 kW wird abgelehnt, 2 kW angenommen, Wert über dem kleineren aus 1074 und 1076 abgelehnt; fehlende, alte oder offline gemeldete Grenzen sperren nicht und zeigen den Hinweis; 1074 oder 1076 später kleiner als die Mindestleistung: die betroffene Richtung sendet 0 kW, mit Warnung; Nullregelung mit 3 kW Bedarf sendet bei Mindestleistung 2 kW einen Wert und bei 5 kW 0; PV lädt weiter ab der Mindestleistung; andere Grundeinstellung als „Ruhe“ wird für ELMI mit Speicher abgelehnt; Umwandlung ergibt in jeder Minute der Woche dieselbe Betriebsart wie vorher – geprüft ohne Fenster, mit bestehenden Fenstern, mit einem Fenster über Mitternacht und mit Fenstern nur an einzelnen Wochentagen, und in TypeScript wie in der Datenbank; bestehende Fenster bleiben unverändert; Hinweise „Station hat nicht reagiert“ und „Station weicht ab“ werden je Richtung erzeugt und ändern den gesendeten Sollwert nicht; Mindestleistung unter 5 kW ohne Bestätigung wird in Oberfläche und Server abgelehnt, mit Bestätigung gespeichert und auditiert; nicht umgewandelte Station zeigt den Hinweis mit ihrer Grundeinstellung; Rückmeldung wird dem richtigen Eintrag zugeordnet, auch bei Sofort-Regellauf direkt danach.
 - Browser, Desktop und Handy: Feld „Grundeinstellung“ fehlt; Wochenübersicht zeigt deinen Plan mit Ruhe-Lücken; Klick auf einen Tag wechselt die Tagesübersicht; Mindestleistung unter 2 sperrt das Speichern.
 - An deiner ELMI: einen Tag Regelverlauf beobachten, Anteil „keine eindeutige Rückmeldung“ vorher (45 von 404) und nachher melden.
 - Gespeichert wird an deiner Station bei der Prüfung nichts ohne deine Zustimmung.
@@ -115,8 +137,8 @@ Geplante Korrektur:
 
 - `supabase/functions/_shared/storageEms.ts`: `EMS_MIN_POWER_KW = 5` bleibt nur als Vorgabewert; neu `EMS_MIN_POWER_FLOOR_KW = 2`. `validateEmsSettings` prüft `minKw` (2 … min(1074, 1076)); die Grenzen kommen in Oberfläche und Server aus `elmiPowerLimits`/`fetchStoragePowerLimits` mit Höchstalter 5 Minuten, `null` = nicht prüfen (für die Prüfung eine Variante, die fehlende Grenzen als `null` statt 0 liefert; der Regler bleibt bei 0), Ladeleistung und PV-Mindest-Überschuss gegen `minKw`; PV-Duldung nutzt `i.minKw`. Für `hasBattery` ist nur `default_mode = "idle"` gültig (`BATTERY_DEFAULT_MODES` schrumpft für ELMI; `scheduleFromLegacy` und der Regler lesen andere Werte weiter, damit die ältere Karte anderer Hersteller unverändert läuft).
 - `_shared/stationSetup.ts`, `storage-control/stationSetup.ts`, `src/lib/stationEnergySetup.ts`: Feld `min_setpoint_kw` im Formular und in der Anfrage.
-- Migration 0112 (idempotent): `save_station_energy_setup` schreibt und auditiert `energy_storages.min_setpoint_kw`; ELMI-Zeilen mit Speicher und `ems_schedule.default_mode <> 'idle'`: je Wochentag die freien Minutenbereiche bestimmen (wie `windowDaySegments`, Folgetag-Anteile berücksichtigt), gleiche Bereiche über Wochentage zu Fenstern mit `days` zusammenfassen, hinten anhängen, `default_mode = 'idle'`; bei mehr als `EMS_MAX_WINDOWS` keine Umwandlung, Zeile per `RAISE NOTICE` gemeldet. Dieselbe Regel als TypeScript-Funktion `fillDefaultMode` für den Vergleichstest. `storage_control_log.ack_state` erlaubt zusätzlich `superseded`; neue Spalten `response_kw`, `response_at`, `response_state` (`ok | no_response`); `limiting` kennt zusätzlich `min_above_limit`. Der Trigger, der fehlende Werte auf 5 setzt, bleibt.
-- `_shared/storageControlLog.ts`: `matchSetpointAck` bekommt die letzten Einträge statt nur des jüngsten und wählt den zum Lieferzeitpunkt gültigen; ältere offene Einträge davor werden `superseded`. Mit derselben Lieferung wird die Reaktion der Station (1070/1072 gegen `setpoint_kw`) am selben Eintrag vermerkt; Abgabe erst nach Bestätigung von 1072. Schreibt weiterhin erst nach dem Versand und wirft nie.
+- Migration 0112 (idempotent): `save_station_energy_setup` schreibt und auditiert `energy_storages.min_setpoint_kw` samt Bestätigung (`min_setpoint_confirmed_at`, `min_setpoint_confirmed_by`; unter 5 kW ohne Bestätigung lehnt die Funktion ab); ELMI-Zeilen mit Speicher und `ems_schedule.default_mode <> 'idle'`: je Wochentag die freien Minutenbereiche bestimmen (wie `windowDaySegments`, Folgetag-Anteile berücksichtigt), gleiche Bereiche über Wochentage zu Fenstern mit `days` zusammenfassen, hinten anhängen, `default_mode = 'idle'`; bei mehr als `EMS_MAX_WINDOWS` keine Umwandlung, Zeile per `RAISE NOTICE` gemeldet. Dieselbe Regel als TypeScript-Funktion `fillDefaultMode` für den Vergleichstest. `storage_control_log.ack_state` erlaubt zusätzlich `superseded`; neue Spalten `response_kw`, `response_at`, `response_state` (`ok | no_response | deviating`); `limiting` kennt zusätzlich `min_above_limit`. Der Trigger, der fehlende Werte auf 5 setzt, bleibt.
+- `_shared/storageControlLog.ts`: `matchSetpointAck` bekommt die letzten Einträge statt nur des jüngsten und wählt den zum Lieferzeitpunkt gültigen; ältere offene Einträge davor werden `superseded`. Mit derselben Lieferung wird die Reaktion der Station (1070/1072 gegen `setpoint_kw`) am selben Eintrag vermerkt. `EMS_MEASURED_EXPORT = true` (Entladen nutzt die gemessene Stationsleistung aus derselben Lieferung, sonst weiter den letzten Sollwert). Schreibt weiterhin erst nach dem Versand und wirft nie.
 - `src/components/charging/EmsWeekSchedule.tsx`: neue `WeekOverview` (nutzt `scheduleDayRows` je Wochentag), `TimelineRow` unverändert; `StationEnergySetup.tsx` hält den ausgewählten Tag.
 - Bekannte Stolperstellen: Die Datenbank-Umwandlung alter Einstellungen (`ems_schedule_from_legacy`) und ihr TypeScript-Gegenstück werden nicht geändert; der Vergleichstest gegen den Regler bis v1.60.0 bleibt grün. Zu deployen: `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log` – nach der Migration.
 - Für Live: zuerst Migration 0112, dann die vier Funktionen.
@@ -125,4 +147,4 @@ Geplante Korrektur:
 
 - Warnhinweis beim Speichern, wenn ein Tag ganz ohne Zeitfenster ist.
 - Mindestleistung getrennt für Laden und Entladen.
-- Hinweis „Station weicht ab“, wenn die gemessene Leistung deutlich über dem Sollwert liegt (Anheben auf den internen Mindestwert der ELMI).
+- Bei wiederholtem „Station weicht ab“ in der Nullregelung automatisch auf 0 kW gehen, statt nur zu warnen.
