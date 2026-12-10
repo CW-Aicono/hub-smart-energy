@@ -6,6 +6,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 const MIGRATION = "drizzle/migrations/0114_elmi_pv_credit.sql";
 const sql = readFileSync(MIGRATION, "utf8");
 const functions = sql.slice(sql.indexOf("-- >>> pv-credit-functions"), sql.indexOf("-- <<< pv-credit-functions"));
+const saveSetup = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION public.save_station_energy_setup"));
+const CP = "00000000-0000-0000-0000-0000000000c1";
+const LOC = "00000000-0000-0000-0000-0000000000d1";
 
 const db = new PGlite();
 const T = "00000000-0000-0000-0000-0000000000a1";
@@ -28,8 +31,16 @@ const balance = async () => Number((await db.query<{ v: string }>(`SELECT COALES
 beforeAll(async () => {
   await db.exec(`
     CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
-    CREATE TABLE energy_storages (id uuid PRIMARY KEY, tenant_id uuid NOT NULL, name text, device_template text,
-      pv_credit_enabled boolean NOT NULL DEFAULT false, pv_credit_validity_hours integer, pv_credit_last_booked_at timestamptz);
+    CREATE TABLE charge_points (id uuid PRIMARY KEY, tenant_id uuid NOT NULL, location_id uuid, name text, data_source text, loxone_integration_id uuid, loxone_bindings jsonb);
+    CREATE TABLE locations (id uuid PRIMARY KEY, tenant_id uuid NOT NULL, grid_fuse_a numeric);
+    CREATE TABLE energy_storages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, name text, device_template text,
+      pv_credit_enabled boolean NOT NULL DEFAULT false, pv_credit_validity_hours integer, pv_credit_last_booked_at timestamptz,
+      pv_credit_deduct_vehicle boolean NOT NULL DEFAULT false, capacity_kwh numeric NOT NULL DEFAULT 0, efficiency_pct numeric NOT NULL DEFAULT 90,
+      location_id uuid, charge_point_id uuid, created_at timestamptz NOT NULL DEFAULT now(), setpoint_send_factor numeric, heartbeat_mode text, cp_power_unit text,
+      setpoint_integration_id uuid, setpoint_control_uuid text, heartbeat_control_uuid text, zero_ref_meter_id uuid, zero_buffer_kw numeric, min_soc_pct numeric,
+      has_battery boolean, station_limit_a numeric, ems_margin_kw numeric, ems_schedule jsonb, ems_pv_min_kw numeric, ems_pv_buffer_kw numeric, ems_priority text,
+      min_setpoint_kw numeric DEFAULT 5, min_setpoint_confirmed_at timestamptz, min_setpoint_confirmed_by uuid, min_setpoint_guard_since timestamptz,
+      house_measure_mode text NOT NULL DEFAULT 'total', house_phase_bindings jsonb NOT NULL DEFAULT '{}', register_bindings jsonb);
     CREATE TABLE storage_pv_credit_lots (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, storage_id uuid NOT NULL,
       hour_start timestamptz NOT NULL, credited_kwh numeric NOT NULL DEFAULT 0, used_kwh numeric NOT NULL DEFAULT 0, UNIQUE (storage_id, hour_start));
     CREATE TABLE storage_pv_credit_hourly (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, storage_id uuid NOT NULL,
@@ -40,14 +51,19 @@ beforeAll(async () => {
       entity_id uuid, entity_label text, before jsonb, after jsonb, metadata jsonb);
     CREATE TABLE arbitrage_strategies (id serial PRIMARY KEY, storage_id uuid);
     INSERT INTO energy_storages (id, tenant_id, name, device_template) VALUES ('${S}', '${T}', 'ELMI', 'elmi_aio'), ('${OTHER}', '${T}', 'Speicher', NULL);`);
+  await db.exec(`INSERT INTO locations VALUES ('${LOC}', '${T}', 63);
+    INSERT INTO charge_points VALUES ('${CP}', '${T}', '${LOC}', 'ELMI', 'loxone', NULL, '{}');
+    UPDATE energy_storages SET charge_point_id = '${CP}', location_id = '${LOC}' WHERE id = '${S}';`);
   await db.exec(functions);
+  await db.exec(saveSetup);
   await db.exec(`CREATE TRIGGER arbitrage_strategies_reject_elmi BEFORE INSERT OR UPDATE OF storage_id ON arbitrage_strategies
     FOR EACH ROW EXECUTE FUNCTION public.reject_elmi_storage_external_control();`);
 }, 30000);
 afterAll(() => db.close());
 beforeEach(() => db.exec(`
   DELETE FROM storage_pv_credit_lots; DELETE FROM storage_pv_credit_hourly; DELETE FROM audit_logs;
-  UPDATE energy_storages SET pv_credit_enabled = true, pv_credit_validity_hours = NULL, pv_credit_last_booked_at = NULL;`));
+  UPDATE energy_storages SET pv_credit_enabled = true, pv_credit_validity_hours = NULL, pv_credit_last_booked_at = NULL,
+    pv_credit_deduct_vehicle = false, capacity_kwh = 0, efficiency_pct = 90;`));
 
 describe("book_storage_pv_credit", () => {
   it("verbraucht die älteste Einzahlung zuerst", async () => {
@@ -143,5 +159,45 @@ describe("ELMI-Sperre für Stromhandel und Lastspitzenkappung", () => {
     await expect(db.query(`INSERT INTO arbitrage_strategies (storage_id) VALUES ('${S}')`)).rejects.toThrow(/elmi_storage_not_allowed/);
     await db.query(`INSERT INTO arbitrage_strategies (storage_id) VALUES ('${OTHER}')`);
     await expect(db.query(`UPDATE arbitrage_strategies SET storage_id = '${S}'`)).rejects.toThrow(/elmi_storage_not_allowed/);
+  });
+});
+
+describe("save_station_energy_setup mit PV-Konto", () => {
+  const window = (mode: string) => ({ start: "22:00", end: "06:00", days: [], mode, power_mode: "max", power_kw: null, target_soc_pct: 100 });
+  const save = (storage: Record<string, unknown>) => db.query(
+    `SELECT public.save_station_energy_setup('${CP}', '${T}', '{"email":"admin@example.org"}'::jsonb, '{"data_source":"loxone","loxone_bindings":{}}'::jsonb, $1::jsonb, 63)`,
+    [JSON.stringify({
+      heartbeat_mode: "counter", zero_buffer_kw: 0.5, min_soc_pct: 10, has_battery: true, ems_margin_kw: 2, ems_priority: "storage", register_bindings: {},
+      ems_schedule: { default_mode: "idle", windows: [window("zero_grid")] }, ...storage,
+    })]);
+  const stored = async () => (await db.query<Record<string, unknown>>(
+    `SELECT pv_credit_enabled AS on, pv_credit_validity_hours AS hours, pv_credit_deduct_vehicle AS vehicle, capacity_kwh::float AS cap, efficiency_pct::float AS eff,
+       pv_credit_last_booked_at IS NULL AS fresh, ems_schedule->'windows'->0->>'mode' AS mode FROM energy_storages WHERE id = '${S}'`)).rows[0];
+  const pv = { pv_credit_enabled: true, pv_credit_validity_hours: 48, pv_credit_deduct_vehicle: true, capacity_kwh: 40, efficiency_pct: 92 };
+
+  it("speichert PV-Konto, Kapazität und Wirkungsgrad samt Betriebsart und schreibt sie ins Audit-Protokoll", async () => {
+    await db.exec(`UPDATE energy_storages SET pv_credit_enabled = false, pv_credit_last_booked_at = now() WHERE id = '${S}'`);
+    await save({ ...pv, ems_schedule: { default_mode: "idle", windows: [window("pv_zero_grid")] } });
+    // Neu eingeschaltet: der letzte Buchungszeitpunkt wird geleert, es wird nichts nachgebucht.
+    expect(await stored()).toEqual({ on: true, hours: 48, vehicle: true, cap: 40, eff: 92, fresh: true, mode: "pv_zero_grid" });
+    const audit = (await db.query<{ after: Record<string, unknown> }>(`SELECT after FROM audit_logs WHERE action = 'station_energy_setup.update'`)).rows[0].after;
+    expect(audit).toMatchObject({ pv_credit_enabled: true, pv_credit_validity_hours: 48, capacity_kwh: 40, efficiency_pct: 92 });
+  });
+
+  it("lässt die gespeicherten Werte stehen, wenn die Angaben fehlen (ältere Oberfläche)", async () => {
+    await save(pv);
+    await save({});
+    expect(await stored()).toMatchObject({ on: true, hours: 48, vehicle: true, cap: 40, eff: 92 });
+  });
+
+  it("lehnt die Betriebsart ohne eingeschaltetes Konto und Werte außerhalb der Grenzen ab", async () => {
+    const pvWindow = { ems_schedule: { default_mode: "idle", windows: [window("pv_zero_grid")] } };
+    await expect(save({ ...pv, pv_credit_enabled: false, ...pvWindow })).rejects.toThrow(/pv_credit_required/);
+    await db.exec(`UPDATE energy_storages SET pv_credit_enabled = false WHERE id = '${S}'`);
+    await expect(save(pvWindow)).rejects.toThrow(/pv_credit_required/);
+    await expect(save({ ...pv, efficiency_pct: 40 })).rejects.toThrow(/pv_efficiency_invalid/);
+    await expect(save({ ...pv, pv_credit_validity_hours: 200 })).rejects.toThrow(/pv_validity_invalid/);
+    await expect(save({ ...pv, capacity_kwh: -5 })).rejects.toThrow(/capacity_invalid/);
+    expect((await stored()).on).toBe(false);
   });
 });
