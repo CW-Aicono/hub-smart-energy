@@ -33,6 +33,14 @@ Neuer Abschnitt „PV-Konto“ im Energiemanagement der Station, standardmäßig
 - Anzeige: aktuelles Guthaben in kWh, heute eingezahlt, heute entnommen, bei Ablaufzeit zusätzlich „nächste Menge läuft ab um …“
 - Knopf „Guthaben auf 0 setzen“ mit Rückfrage und Audit-Eintrag
 
+Diagramm „PV-Konto“ im selben Abschnitt:
+
+- Umschalter Tag, Woche, Monat, Jahr mit Blättern vor und zurück
+- Säulen für eingezahlt (grün) und entnommen, dazu abgelaufen oder gestrichen; Linie für den Guthabenstand
+- Tag in Stunden, Woche und Monat in Tagen, Jahr in Monaten; Zeiten in deutscher Ortszeit, Zahlen im deutschen Format
+- Summen des gewählten Zeitraums darunter: eingezahlt, entnommen, verfallen
+- Das Diagramm zeigt nur an und beeinflusst die Regelung nicht
+
 Zeitplan:
 
 - Neue Betriebsart „Nullregelung nur mit PV-Strom“, nur wählbar, wenn das PV-Konto eingeschaltet ist
@@ -125,10 +133,12 @@ Deshalb wird für ELMI-Stationen gesperrt:
   - `energy_storages`: `pv_credit_enabled boolean default false`, `pv_credit_validity_hours integer null` (null = bis verbraucht), `pv_credit_deduct_vehicle boolean default false`, `pv_credit_last_booked_at timestamptz`; `capacity_kwh` und `efficiency_pct` werden wiederverwendet, keine neuen Spalten dafür
   - Funktion `book_storage_pv_credit` (SECURITY DEFINER, fester `search_path`, `SELECT … FOR UPDATE` auf die Station, EXECUTE nur für `service_role`): bucht nur, wenn der übergebene vorherige Buchungszeitpunkt noch gilt; erledigt Einzahlung, Verbrauch der ältesten Einzahlungen zuerst, Ablauf, Obergrenze und `pv_credit_last_booked_at`; gibt den neuen Stand zurück
   - Tabelle `storage_pv_credit_lots` (`tenant_id`, `storage_id`, `hour_start`, `credited_kwh`, `used_kwh`, eindeutig je Station und Stunde), GRANT und RLS: Lesen für Nutzer des Tenants, Schreiben nur service_role
+  - Tabelle `storage_pv_credit_hourly` (`tenant_id`, `storage_id`, `hour_start`, `credited_kwh`, `withdrawn_kwh`, `expired_kwh`, `balance_kwh`, eindeutig je Station und Stunde), von der Buchungsfunktion in derselben Transaktion fortgeschrieben; gleiche Zugriffsregeln wie die Einzahlungen; wird dauerhaft aufbewahrt, weil der Regelverlauf nach einiger Zeit bereinigt wird
   - `storage_control_log`: `pv_credit_kwh`, `pv_credit_delta_kwh`, `pv_credit_note` (z. B. Obergrenze, abgelaufen)
   - `save_station_energy_setup` um die Einstellungen (Konto, Gültigkeit, Fahrzeugabzug, Akkukapazität, Wirkungsgrad) mit Audit für Kapazität und Wirkungsgrad und die Prüfung „Fenster nutzt die Betriebsart, Konto aus“ erweitern; RPC `reset_storage_pv_credit` mit Tenant-Admin-Prüfung und Audit-Zeile
   - Der bestehende SQL-Umwandler `ems_schedule_from_legacy` bleibt unverändert, weil die neue Betriebsart nur in neu gespeicherten Plänen vorkommt
 - `storage-control/stationSetup.ts` und `src/lib/stationEnergySetup.ts`: Schema und Formular erweitern
+- Diagramm `PvCreditChart.tsx` (Recharts wie die übrigen Diagramme), Zusammenfassung je Tag und Monat in `src/lib/pvCreditSeries.ts` mit Berliner Tagesgrenzen
 - Oberfläche: neuer Abschnitt `PvCreditSection.tsx` in `StationEnergySetup.tsx`, Farbe in `WeekOverview` und Tagesplan, Spalte und Grund in `StorageControlHistoryCard.tsx`, CSV
 - Sperre für ELMI (`device_template = 'elmi_aio'`): Trigger auf `arbitrage_strategies` und `peak_shaving_configs` in Migration 0114; Filter in `arbitrage-ai-strategy`, `loxone-parameter-push`, `peak-shaving-scheduler`, `copilot-analysis` und in den Auswahllisten der beiden Seiten
 - Texte in DE, EN, ES, NL; Handbuchschritt; Version 1.64.0, Help, CHANGELOG, RELEASE_NOTES; Regel in `_shared/AGENTS.md`; deine drei Entscheidungen als Memory
@@ -156,12 +166,12 @@ Deshalb wird für ELMI-Stationen gesperrt:
 - Bestehende Tests zu PV-Überschuss und Nullregelung bleiben unverändert grün (Konto aus)
 - Punkt 6: Kapazität und Wirkungsgrad werden gespeichert und wieder geladen; ohne Speicher bleiben beide Felder ausgeblendet und unverändert
 - Speichern: Betriebsart ohne eingeschaltetes Konto wird abgelehnt; Wirkungsgrad und Stunden außerhalb der Grenzen werden abgelehnt
+- Diagramm: Stundenwerte werden richtig zu Tagen und Monaten zusammengefasst, auch über die Zeitumstellung; Summe der Säulen entspricht den Buchungen
 - Prüfung im Browser an deiner Station, ohne zu speichern; danach ein echter Regellauf im Regelverlauf
 
 ## Optionale Ideen
 
 - Während der Fahrzeugladung die Ladeleistung des Autos (Register 1300–1360) abziehen statt gar nichts gutzuschreiben
-- Tagesdiagramm „eingezahlt / entnommen“
 
 ## Nach der Umsetzung zu melden
 
