@@ -1,5 +1,9 @@
 # Roadmap
 
+## ELMI: Heartbeat-Senden und verzögerte Rückmeldung (10.12., Leon)
+- [x] v1.62.1: getrennte Anzeige, fünf Minuten ohne passende Rückmeldung, keine Regelpause; 137 Tests grün, echte ELMI auf Desktop/Mobil geprüft (nichts gespeichert), drei Funktionen in Staging eingespielt.
+- [ ] Extern: Live-Deploy der betroffenen Funktionen und Oberfläche.
+
 ## ELMI: Ruhe als Grundeinstellung, Wochenübersicht, Mindestleistung, Rückmeldung (10.12., Leon)
 - [x] v1.62.0: Grundeinstellung fest „Ruhe“ mit Speicher (Lücken der bisherigen Grundeinstellung als Zeitfenster gefüllt, Migration 0112); Wochenübersicht und Tagesübersicht mit wählbarem Tag; Mindestleistung 2 kW bis min(1074, 1076) mit Bestätigung unter 5 kW; Rückmeldung 1078 dem gültigen Eintrag zugeordnet, „ersetzt vor Rückmeldung“; Reaktion der Station (1070/1072) je Eintrag; Schutz bei wiederholter Abweichung; Entladen mit gemessener Stationsleistung (1072 bestätigt).
 - [ ] Wartet auf Leon („Auswertung“ am 11.12.): Anteil „keine eindeutige Rückmeldung“ nach einem Tag (vorher 45 von 404) und Hausanschluss in der ersten Nacht mit Nullregelung (Verlauf, kleinster Wert, Einspeisung, Hinweise „nicht reagiert“/„weicht ab“).

@@ -1,4 +1,5 @@
-import { resolveLoxoneChargePointLive, type LoxoneSensorValue } from "./loxoneChargePointLive.ts";
+import { heartbeatFeedbackSeenAt } from "./elmiAio.ts";
+import { resolveLoxoneChargePointLive, resolveLoxoneSources, type LoxoneSensorValue } from "./loxoneChargePointLive.ts";
 
 export const ONLINE_STATE_RESAVE_MS = 4 * 60_000;
 
@@ -27,12 +28,27 @@ export async function saveLoxoneChargePointOnline(
 
   const { data: storages } = await supabase
     .from("energy_storages")
-    .select("charge_point_id, setpoint_integration_id, heartbeat_mode, heartbeat_ack_seen_at, register_bindings, cp_power_unit")
+    .select("id, charge_point_id, setpoint_integration_id, heartbeat_mode, heartbeat_ack_seen_at, register_bindings, cp_power_unit")
     .in("charge_point_id", points.map((p: any) => p.id));
   const storageByPoint = new Map((storages ?? []).map((s: any) => [s.charge_point_id, s]));
 
   const now = Date.now();
   for (const point of points) {
+    const storage = (storageByPoint.get(point.id) as any) ?? null;
+    const source = resolveLoxoneSources(point.loxone_bindings, storage, locationIntegrationId);
+    const previous = storage?.heartbeat_ack_seen_at ? Date.parse(storage.heartbeat_ack_seen_at) : null;
+    const seen = source.heartbeatAckId ? heartbeatFeedbackSeenAt({
+      mode: storage?.heartbeat_mode ?? "counter",
+      ackValue: sensors.find((s) => s.id === source.heartbeatAckId)?.rawValue,
+      readAtMs: Date.parse(fetchedAt), seenAtMs: previous, nowMs: now,
+    }) : null;
+    if (storage && seen !== null && seen !== previous) {
+      const { error: ackError } = await supabase.from("energy_storages")
+        .update({ heartbeat_ack_seen_at: new Date(seen).toISOString() }).eq("id", storage.id)
+        .eq("setpoint_integration_id", locationIntegrationId);
+      if (ackError) console.warn("[loxone-cp-online] feedback save failed:", ackError.message);
+      else storage.heartbeat_ack_seen_at = new Date(seen).toISOString();
+    }
     const live = resolveLoxoneChargePointLive({
       bindings: point.loxone_bindings,
       sensors,

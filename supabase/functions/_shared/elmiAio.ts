@@ -231,8 +231,9 @@ export function isHeartbeatAckFresh(ackValue: unknown, readAtMs: number): boolea
 
 /** Beim Impuls (1/0) wird die Rückmeldung höchstens so oft gespeichert (wenig Schreiblast). */
 export const HEARTBEAT_ACK_SAVE_MS = 20_000;
-/** Impuls (1/0): erst wenn die Rückmeldung so lange keine 1 mehr gezeigt hat, gilt die Station als offline. */
-export const HEARTBEAT_PULSE_OFFLINE_MS = HEARTBEAT_ACK_MAX_AGE_MS + HEARTBEAT_ACK_SAVE_MS;
+/** Offline-Anzeige erst nach fünf Minuten ohne passende Rückmeldung, unabhängig vom Senden. */
+export const HEARTBEAT_FEEDBACK_OFFLINE_MS = 5 * 60_000;
+export const HEARTBEAT_PULSE_OFFLINE_MS = HEARTBEAT_FEEDBACK_OFFLINE_MS;
 
 function ackNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
@@ -240,30 +241,25 @@ function ackNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/**
- * Ist die Station laut Heartbeat-Rückmeldung (ELMI Register 1052) online?
- * - counter (und ohne Speicher): Rückmeldung 0 → sofort offline; sonst nur online, wenn sie
- *   einen in den letzten 60 s gesendeten Zählerwert zeigt.
- * - pulse (1/0): zwischen den Impulsen steht die Rückmeldung auf 0. Offline erst, wenn sie
- *   60 s lang keine 1 mehr gezeigt hat (seenAtMs = zuletzt ungleich 0 gelesen).
- * - enable (Miniserver taktet selbst): online, solange die Rückmeldung ungleich 0 ist.
- */
-export function heartbeatAckOnline(i: {
+/** Zeitpunkt der letzten passenden Rückmeldung; ein fehlender/ungültiger Wert löscht ihn nicht. */
+export function heartbeatFeedbackSeenAt(i: {
   mode: string | null | undefined;
   ackValue: unknown;
   readAtMs: number;
   seenAtMs?: number | null;
   nowMs: number;
-}): boolean {
+}): number | null {
   const v = ackNumber(i.ackValue);
-  if (i.mode === "pulse") {
-    const seen = Math.max(
-      v !== null && v !== 0 && Number.isFinite(i.readAtMs) ? i.readAtMs : -Infinity,
-      typeof i.seenAtMs === "number" && Number.isFinite(i.seenAtMs) ? i.seenAtMs : -Infinity,
-    );
-    return i.nowMs - seen <= HEARTBEAT_PULSE_OFFLINE_MS;
-  }
-  if (v === null || v === 0) return false;
-  if (i.mode === "enable") return true;
-  return isHeartbeatAckFresh(v, i.readAtMs);
+  const matching = v !== null && v !== 0 &&
+    (i.mode === "pulse" || i.mode === "enable" || isHeartbeatAckFresh(v, i.readAtMs));
+  const read = matching && Number.isFinite(i.readAtMs) && i.readAtMs <= i.nowMs ? i.readAtMs : -Infinity;
+  const saved = typeof i.seenAtMs === "number" && Number.isFinite(i.seenAtMs) && i.seenAtMs <= i.nowMs ? i.seenAtMs : -Infinity;
+  const seen = Math.max(read, saved);
+  return Number.isFinite(seen) ? seen : null;
+}
+
+/** Nur Anzeige/Online-Statistik: niemals eine Freigabe für die Regelung. */
+export function heartbeatAckOnline(i: Parameters<typeof heartbeatFeedbackSeenAt>[0]): boolean {
+  const seen = heartbeatFeedbackSeenAt(i);
+  return seen !== null && i.nowMs - seen <= HEARTBEAT_FEEDBACK_OFFLINE_MS;
 }

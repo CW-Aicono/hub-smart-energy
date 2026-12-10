@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.62.1 – 10.12.2026
+- ELMI: „Heartbeat gesendet“ und „Rückmeldung ELMI 1052“ getrennt sichtbar. Offline-Warnung erst nach fünf Minuten ohne passende Rückmeldung. Die Regelung läuft bei verzögert abgefragter Rückmeldung weiter.
+
 ## v1.62.0 – 10.12.2026
 - ELMI: Außerhalb der Zeitfenster ruht eine Station mit Speicher immer; das Feld „Grundeinstellung“ entfällt dort. Bestehende Einstellungen wurden in Zeitfenster umgewandelt, das Verhalten bleibt gleich.
 - ELMI: Neue Wochenübersicht mit sieben Tagen. Zeiten ohne Zeitfenster sind schraffiert; ein Klick auf einen Tag zeigt ihn in der Tagesübersicht.

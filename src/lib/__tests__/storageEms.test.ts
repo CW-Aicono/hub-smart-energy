@@ -529,3 +529,10 @@ describe("Andere Grundeinstellung als „Ruhe“ in Zeitfenster umwandeln", () =
     expect(fillDefaultMode(many)).toBeNull();
   });
 });
+
+// 1052 is display evidence, not the heartbeat-enabled control input.
+it("runs zero-grid normally when 1052 is offline but heartbeat sending is enabled", () => {
+  const input = base({ schedule: sched([ALL_DAY_ZERO]), gridKw: 10, heartbeatOk: true });
+  expect(decideEms({ ...input, heartbeatAckOnline: false } as EmsInput)).toMatchObject({ setpointKw: -8 });
+  expect(decideEms({ ...input, heartbeatAckOnline: true } as EmsInput)).toEqual(decideEms(input));
+});

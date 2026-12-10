@@ -22,3 +22,5 @@
 - Station power for surplus and house-connection reserve comes from `stationPower`: the measured value (1070 import, 1072 export) only when it belongs to the same delivery as the reference meter, otherwise the last setpoint — a stale or unverified measurement must not be mistaken for building load.
 
 - The station's minimum power is the per-storage setting (`min_setpoint_kw`, floor `EMS_MIN_POWER_FLOOR_KW`), checked against the smaller live register limit only when both limits are available, and values under the confirmation threshold need `minPowerConfirmed`; a register limit below the minimum sends 0 kW in that direction — the ELMI raises small setpoints to its own minimum, so an unconfirmed low value could export to the grid.
+
+- ELMI heartbeat send evidence and polled 1052 feedback use separate UI fields; `heartbeatFeedbackSeenAt`/`heartbeatAckOnline` define the shared five-minute display/uptime grace, and only matching deliveries advance the persisted feedback time. Feedback availability never changes the heartbeat-enabled regulator input — slow polling must not masquerade as transport failure or pause control.

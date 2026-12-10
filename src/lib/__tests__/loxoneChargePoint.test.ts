@@ -103,10 +103,12 @@ describe("Ladestation über Loxone Miniserver", () => {
         const storage = { heartbeat_mode: "pulse", register_bindings: reg, heartbeat_ack_seen_at: iso(now - 30_000) };
         expect(run(storage, [{ id: "h", rawValue: 0 }])).toMatchObject({ online: true, heartbeatOk: true });
       });
-      it("Impuls (1/0): offline erst, wenn 60 s lang keine 1 mehr zurückkam", () => {
+      it("Impuls (1/0): offline erst nach fünf Minuten ohne passende Rückmeldung", () => {
         const at = (ageMs: number) => run({ heartbeat_mode: "pulse", register_bindings: reg, heartbeat_ack_seen_at: iso(now - ageMs) }, [{ id: "h", rawValue: 0 }]).online;
         expect(at(55_000)).toBe(true);
-        expect(at(81_000)).toBe(false);
+        expect(at(81_000)).toBe(true);
+        expect(at(300_000)).toBe(true);
+        expect(at(300_001)).toBe(false);
         expect(run({ heartbeat_mode: "pulse", register_bindings: reg, heartbeat_ack_seen_at: null }, [{ id: "h", rawValue: 0 }]).online).toBe(false);
       });
       it("übernimmt Status und Ladeleistung beider Ladepunkte aus der Registertabelle", () => {

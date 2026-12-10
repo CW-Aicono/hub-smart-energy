@@ -1,3 +1,4 @@
+import ElmiHeartbeatStatus from "@/components/charging/ElmiHeartbeatStatus";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,7 +44,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   const { data: storages = [] } = useQuery({
     queryKey: ["energy-storages", cp.tenant_id, "cp-card"],
     enabled: !!cp.tenant_id,
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
     queryFn: async () => {
       const { data, error } = await supabase.from("energy_storages").select("*").eq("tenant_id", cp.tenant_id).order("name");
       if (error) throw error;
@@ -245,11 +246,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
           <div className="flex items-center justify-between gap-3 rounded-md border p-3">
             <div>
               <Label className="flex items-center gap-1.5"><HeartPulse className="h-4 w-4" />{t("elmiCtl.heartbeat")}</Label>
-              <p className="text-xs text-muted-foreground">
-                {!hbSaved ? t("elmiCtl.hbNeedsInput")
-                  : storage.heartbeat_last_error ? <span className="text-destructive">{t("elmiCtl.lastError")}: {t("cpLive.heartbeatError")}</span>
-                  : `${storage.heartbeat_enabled ? t("elmiCtl.hbStateOn") : t("elmiCtl.hbStateOff")} · ${t("elmiCtl.hbConfirmed")}: ${when(storage.heartbeat_last_sent_at)}`}
-              </p>
+              {!hbSaved ? <p className="text-xs text-muted-foreground">{t("elmiCtl.hbNeedsInput")}</p> : <ElmiHeartbeatStatus storage={storage} />}
               <p className="text-xs text-muted-foreground">{t("elmiCtl.hbHint")}</p>
             </div>
             <Switch checked={!!storage.heartbeat_enabled} onCheckedChange={toggleHeartbeat} disabled={!canEdit || !hbSaved || busy} aria-label={t("elmiCtl.heartbeat")} />

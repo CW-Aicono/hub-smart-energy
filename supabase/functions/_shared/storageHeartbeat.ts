@@ -63,12 +63,12 @@ export async function runStorageHeartbeats(admin: any, opts: { storageId?: strin
         }
         err = await sendHeartbeatWithRetry(() => sendLoxoneValue(s.setpoint_integration_id, s.heartbeat_control_uuid, reset));
       }
-      // Nur beim ersten und letzten Takt sowie bei geändertem Fehlerstand speichern (wenig Schreiblast).
+      // Jeden erfolgreichen UUID-Takt sichtbar machen; Fehler weiterhin erst nach Wiederholung warnen.
       const state = heartbeatFailureState(failures.get(s.id) ?? 0, err);
       failures.set(s.id, state.failures);
       const changed = lastError.has(s.id) && lastError.get(s.id) !== state.visibleError;
       lastError.set(s.id, state.visibleError);
-      if (i === 0 || i === beats - 1 || changed) {
+      if (!err || i === 0 || i === beats - 1 || changed) {
         await admin.from("energy_storages").update({
           heartbeat_last_error: state.visibleError,
           ...(err ? {} : { heartbeat_last_sent_at: new Date().toISOString() }),

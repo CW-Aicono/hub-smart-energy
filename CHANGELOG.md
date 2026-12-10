@@ -1,5 +1,8 @@
 # Änderungsprotokoll (intern)
 
+## v1.62.1 – 10.12.2026
+- ELMI: Sendeergebnis getrennt von 1052-Rückmeldung (Zeit seit letzter passender Lieferung). Gemeinsame Online-Schwelle exakt fünf Minuten; unpassende/neue Snapshots verlängern die Frist nicht, passende Rückmeldungen werden in heartbeat_ack_seen_at gespeichert. Keine Regelpause durch 1052; Sende- und Sollwertlogik unverändert. Erfolgreicher Sendestand je 10-s-Takt gespeichert, Oberfläche aktualisiert alle 10 s. Tests, Handbuch und vier Sprachen aktualisiert.
+
 ## v1.62.0 – 10.12.2026
 - ELMI (Leon, freigegebener Plan): Grundeinstellung fest „Ruhe“ bei Stationen mit Speicher. `validateEmsSettings` lässt mit Speicher nur `default_mode = "idle"` zu, das Formular sendet immer „Ruhe“; das Auswahlfeld bleibt nur ohne Speicher. Migration 0112 `elmi_idle_default_min_power` (wiederholbar): `ems_schedule_fill_default` füllt je Wochentag nur die nicht belegten Zeiten mit der bisherigen Grundeinstellung (bestehende Fenster unverändert, Fenster über Mitternacht zählen zum Starttag, ganz freier Tag = zwei Fenster, bei mehr als 20 Fenstern keine Umwandlung); TypeScript-Gegenstück `fillDefaultMode`. Nicht umgewandelte Stationen zeigen einen Hinweis mit ihrer weiter geltenden Grundeinstellung. In Staging umgewandelt: zweite ELMI (Nullregelung durchgehend → zwei Fenster).
 - Wochenübersicht `WeekOverview` (sieben Säulen, Ruhe schraffiert, Ruhe-Stunden je Tag) und Tagesübersicht mit wählbarem Tag; beide zeigen den Formularstand.

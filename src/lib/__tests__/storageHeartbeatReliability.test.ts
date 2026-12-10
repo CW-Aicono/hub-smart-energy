@@ -38,3 +38,22 @@ it("counts a failed pulse reset as a failed tick instead of silently reporting s
   expect(errors).toEqual([null, "heartbeat_connection_failed"]);
   expect(send.mock.calls.map((call) => call[2])).toEqual(["1", "0", "1", "0"]);
 });
+
+it("records every successful 10-second heartbeat tick for the separate send display", async () => {
+  vi.useFakeTimers();
+  send.mockResolvedValue(null);
+  const updates: Record<string, unknown>[] = [];
+  const admin = { from: () => {
+    const q: any = { select: () => q, eq: () => q, in: () => q, not: () => q,
+      update: (value: Record<string, unknown>) => { updates.push(value); return q; },
+      then: (resolve: any) => Promise.resolve({ data: [{ id: "s", heartbeat_mode: "counter", setpoint_integration_id: "i", heartbeat_control_uuid: "h" }], error: null }).then(resolve) };
+    return q;
+  }};
+  const task = runStorageHeartbeats(admin, { beats: 3 });
+  await vi.runAllTimersAsync();
+  expect(await task).toBe(3);
+  expect(updates).toHaveLength(3);
+  const times = updates.map((u) => Date.parse(String(u.heartbeat_last_sent_at)));
+  expect(times[1] - times[0]).toBe(10_000);
+  expect(times[2] - times[1]).toBe(10_000);
+});
