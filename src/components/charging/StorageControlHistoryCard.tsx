@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, ChevronRight, Download, History } from "lucide-react";
 import { downloadCsv } from "@/lib/chargingCsvExport";
-import { ackKey, phaseFallback, stationCurrentHintIds, responseWarning, berlinDateTime, berlinDayStartIso, CONTROL_LOG_CSV_COLUMNS, controlLogCsvRows, type ControlLogEntry } from "@/lib/storageControlLog";
+import { ackKey, phaseFallback, pvCreditNotes, stationCurrentHintIds, responseWarning, berlinDateTime, berlinDayStartIso, CONTROL_LOG_CSV_COLUMNS, controlLogCsvRows, type ControlLogEntry } from "@/lib/storageControlLog";
 
 const num = (v: number | null | undefined, digits = 1) =>
   v === null || v === undefined ? "–" : Number(v).toLocaleString("de-DE", { maximumFractionDigits: digits });
@@ -74,6 +74,9 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
   };
 
   const currentHints = stationCurrentHintIds(entries);
+  // Spalte „PV-Guthaben“ nur, wenn das PV-Konto im gezeigten Zeitraum gebucht hat.
+  const showPvCredit = entries.some((e) => e.pv_credit_kwh != null || !!e.pv_credit_note);
+  const signed = (v: number | null | undefined) => (v == null ? "" : `${v > 0 ? "+" : ""}${Number(v).toLocaleString("de-DE", { maximumFractionDigits: 3 })}`);
 
   return (
     <Card>
@@ -105,6 +108,7 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                     <TableHead className="text-right">{t("ctlLog.col.reference")}</TableHead>
                     <TableHead className="text-right">{t("ctlLog.col.setpoint")}</TableHead>
                     <TableHead className="text-right">{t("ctlLog.col.sentRaw")}</TableHead>
+                    {showPvCredit && <TableHead className="text-right">{t("ctlLog.col.pvCredit")}</TableHead>}
                     <TableHead>{t("ctlLog.col.ack")}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -124,18 +128,21 @@ export default function StorageControlHistoryCard({ storageId, storageName }: { 
                           <TableCell className="text-right whitespace-nowrap">{kw(e.ref_kw)}{e.ref_age_s != null && <span className="block text-xs text-muted-foreground">{num(e.ref_age_s, 0)} s</span>}</TableCell>
                           <TableCell className="text-right whitespace-nowrap">{kw(e.prev_setpoint_kw)} → {kw(e.setpoint_kw)}</TableCell>
                           <TableCell className="text-right">{num(e.sent_raw, 0)}</TableCell>
+                          {showPvCredit && <TableCell className="text-right whitespace-nowrap">{e.pv_credit_kwh == null ? "–" : num(e.pv_credit_kwh, 2)}{e.pv_credit_delta_kwh ? <span className="block text-xs text-muted-foreground">{signed(e.pv_credit_delta_kwh)}</span> : null}</TableCell>}
                           <TableCell><div className="flex flex-wrap gap-1">
                             <Badge variant={ack === "confirmed" ? "default" : ack === "deviating" ? "destructive" : ack === "superseded" ? "outline" : "secondary"}>{t(`ctlLog.ack.${ack}`)}</Badge>
                             {warn && <Badge variant="destructive">{t(`ctlLog.response.${warn}`)}</Badge>}
                             {e.min_guard && <Badge variant="outline">{t("ctlLog.minGuard.on")}</Badge>}
                             {fallback && <Badge variant={fallback === "mismatch" ? "destructive" : "outline"}>{t(`ctlLog.phase.${fallback}`)}</Badge>}
                             {currentHints.has(e.id) && <Badge variant="outline">{t("ctlLog.stationCurrent.hint")}</Badge>}
+                            {e.limiting === "pv_credit_empty" && <Badge variant="outline">{t("ctlLog.limit.pv_credit_empty")}</Badge>}
+                            {pvCreditNotes(e).map((n) => <Badge key={n} variant={n === "unreadable" ? "destructive" : "outline"}>{t(`ctlLog.pvNote.${n}`)}</Badge>)}
                           </div></TableCell>
                         </TableRow>
                         {isOpen && (
                           <TableRow>
                             <TableCell />
-                            <TableCell colSpan={7}>
+                            <TableCell colSpan={showPvCredit ? 8 : 7}>
                               <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-sm">
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.source")}</dt><dd>{label("source", e.ref_source) || "–"}{e.ref_measured_at && ` · ${berlinDateTime(e.ref_measured_at)}`}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t("ctlLog.d.limiting")}</dt><dd>{label("limit", e.limiting) || t("ctlLog.limit.none")}</dd></div>

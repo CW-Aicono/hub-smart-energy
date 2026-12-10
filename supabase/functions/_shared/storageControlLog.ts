@@ -265,7 +265,7 @@ export interface ControlLogEntry {
   setpointKw: number | null;
   sentRaw: number | null;
   limiting?: LimitingFactor | string | null;
-  /** Betriebsart des gemeinsamen Reglers (vehicle_priority, zero_grid, charge_plan, pv_surplus, idle). */
+  /** Betriebsart des gemeinsamen Reglers (vehicle_priority, zero_grid, pv_zero_grid, charge_plan, pv_surplus, idle). */
   mode?: string | null;
   vehicleCharging?: boolean | null;
   /** Gemessene Netzleistung der Station aus 1070/1072 zum Zeitpunkt der Entscheidung. */
@@ -289,6 +289,10 @@ export interface ControlLogEntry {
   phase?: PhaseEvaluation | null;
   /** Abweichung der Stationsströme (1030–1034) von der Stationsleistung in A – nur Anzeige. */
   stationCurrentDevA?: number | null;
+  /** PV-Konto: Stand nach der Buchung dieses Laufs, Änderung und Vermerk (capped, expired, unreadable); undefined = Konto aus. */
+  pvCreditKwh?: number | null;
+  pvCreditDeltaKwh?: number | null;
+  pvCreditNote?: string | null;
 }
 
 export function controlLogRow(s: ControlLogStorage, e: ControlLogEntry, now: Date) {
@@ -332,6 +336,9 @@ export function controlLogRow(s: ControlLogStorage, e: ControlLogEntry, now: Dat
     phase_status: e.phase?.status ?? null,
     phase_values: e.phase ? { p_kw: e.phase.powerKw, load_a: e.phase.loadA, u_v: e.phase.voltageV, sum_kw: e.phase.sumKw, cap_kw: e.phase.capKw, phase: e.phase.phase } : null,
     station_current_dev_a: e.stationCurrentDevA ?? null,
+    pv_credit_kwh: e.pvCreditKwh ?? null,
+    pv_credit_delta_kwh: e.pvCreditDeltaKwh ?? null,
+    pv_credit_note: e.pvCreditNote ?? null,
   };
 }
 

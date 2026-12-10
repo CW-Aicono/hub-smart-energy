@@ -4,6 +4,7 @@ import {
 } from "../../supabase/functions/_shared/storageEms";
 import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, minPowerConfirmed, type StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
 import { PHASE_BINDING_KEYS, type HouseMeasureMode, type HousePhaseBindings, type PhaseBindingKey } from "../../supabase/functions/_shared/phaseLimit";
+import type { PvCreditSettings } from "../../supabase/functions/_shared/pvCredit";
 import type { LoxoneSourceValue } from "@/components/charging/LoxoneSourceFields";
 
 /** Zeitfenster im Formular: Leistung und Ziel-Ladestand als Eingabetext. */
@@ -45,6 +46,28 @@ export interface StationSetupForm {
   /** Messung am Hausanschluss: Gesamtleistung oder Einzelphasen L1/L2/L3. */
   houseMeasureMode: HouseMeasureMode;
   housePhase: Record<PhaseBindingKey, string>;
+  /** Akkukapazität in kWh und Wirkungsgrad Hin und Rück in Prozent (Punkt „Batteriespeicher“). */
+  capacityKwh: string;
+  efficiencyPct: string;
+  /** PV-Konto: PV-Strom im Akku wird als Guthaben mitgezählt. */
+  pvCreditEnabled: boolean;
+  /** Gültigkeit jeder Einzahlung: bis verbraucht oder eine Zahl von Stunden. */
+  pvValidityMode: "until_used" | "hours";
+  pvValidityHours: string;
+  /** Fahrzeugladung aus dem Akku vom PV-Konto abziehen. */
+  pvDeductVehicle: boolean;
+}
+
+/** PV-Konto, Kapazität und Wirkungsgrad aus dem Formular – so werden sie geprüft und gespeichert. */
+export function pvCreditSettings(f: Pick<StationSetupForm, "capacityKwh" | "efficiencyPct" | "pvCreditEnabled" | "pvValidityMode" | "pvValidityHours">): PvCreditSettings {
+  const hours = parseDe(f.pvValidityHours);
+  return {
+    enabled: f.pvCreditEnabled,
+    // Leeres Stundenfeld bei „läuft ab nach“ ist ungültig (NaN), nicht „bis verbraucht“.
+    validityHours: f.pvValidityMode === "hours" ? (hours ?? Number.NaN) : null,
+    capacityKwh: f.capacityKwh.trim() === "" ? null : (parseDe(f.capacityKwh) ?? Number.NaN),
+    efficiencyPct: parseDe(f.efficiencyPct),
+  };
 }
 
 /** Zuordnung ohne leere Felder – so wird sie gespeichert und geprüft. */
@@ -130,6 +153,12 @@ export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | 
     registerBindings: Object.fromEntries(Object.entries(storage?.register_bindings ?? {}).filter(([, v]) => typeof v === "string" && v)) as Record<string, string>,
     houseMeasureMode: storage?.house_measure_mode === "phase" ? "phase" : "total",
     housePhase: Object.fromEntries(PHASE_BINDING_KEYS.map((k) => [k, typeof storage?.house_phase_bindings?.[k] === "string" ? storage.house_phase_bindings[k] : ""])) as Record<PhaseBindingKey, string>,
+    capacityKwh: Number(storage?.capacity_kwh ?? 0) > 0 ? de(storage?.capacity_kwh) : "",
+    efficiencyPct: de(storage?.efficiency_pct, "90"),
+    pvCreditEnabled: storage?.pv_credit_enabled === true,
+    pvValidityMode: storage?.pv_credit_validity_hours != null ? "hours" : "until_used",
+    pvValidityHours: de(storage?.pv_credit_validity_hours, "24"),
+    pvDeductVehicle: storage?.pv_credit_deduct_vehicle === true,
   };
 }
 
@@ -159,6 +188,7 @@ export function stationSetupEms(f: StationSetupForm, min?: MinPowerContext): Ems
     pvMinKw: parseDe(f.pvMinKw),
     houseMeasureMode: f.houseMeasureMode,
     housePhaseBindings: housePhaseBindings(f),
+    ...(f.hasBattery ? { pvCredit: pvCreditSettings(f) } : {}),
   };
 }
 
@@ -205,6 +235,10 @@ export function stationSetupBody(chargePointId: string, f: StationSetupForm) {
     ...(f.hasBattery ? { minSetpointKw: ems.minKw ?? null, minConfirmed: f.minConfirmed } : {}),
     houseMeasureMode: f.houseMeasureMode,
     housePhaseBindings: housePhaseBindings(f),
+    ...(f.hasBattery && ems.pvCredit ? { pvCredit: {
+      enabled: ems.pvCredit.enabled, validityHours: ems.pvCredit.validityHours, deductVehicle: f.pvDeductVehicle,
+      capacityKwh: ems.pvCredit.capacityKwh, efficiencyPct: ems.pvCredit.efficiencyPct ?? 90,
+    } } : {}),
   };
 }
 

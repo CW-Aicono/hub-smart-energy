@@ -246,10 +246,12 @@ async function processConfig(cfg: ConfigRow): Promise<DispatchResult> {
 
   const { data: storageData } = await admin
     .from("energy_storages")
-    .select("id, max_discharge_kw, max_charge_kw, capacity_kwh, current_soc_pct, gateway_device_id")
+    .select("id, max_discharge_kw, max_charge_kw, capacity_kwh, current_soc_pct, gateway_device_id, device_template")
     .eq("id", cfg.storage_id)
     .maybeSingle();
   if (!storageData) return { config_id: cfg.id, status: "no_storage" };
+  // ELMI-Stationen regelt nur das Stations-Energiemanagement – zwei Regler an einer Station darf es nicht geben.
+  if ((storageData as { device_template?: string | null }).device_template === "elmi_aio") return { config_id: cfg.id, status: "no_storage", detail: "ELMI station excluded" };
   const storage = storageData as StorageRow;
 
   const limit = Number(cfg.peak_limit_kw);

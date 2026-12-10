@@ -7,6 +7,7 @@
  */
 import { computeZeroGridSetpoint, isChargeImportGuard, minutesOfDay, type StorageSetpointInput } from "./elmiAio.ts";
 import { sensorPowerKw, type LoxoneSensorValue } from "./loxoneChargePointLive.ts";
+import { dischargeCapKw, pvCreditErrors, type PvCreditSettings, type PvCreditSettingsError } from "./pvCredit.ts";
 import { evaluatePhases, phaseBindingErrors, type HouseMeasureMode, type HousePhaseBindings, type PhaseEvaluation, type PhaseReading } from "./phaseLimit.ts";
 
 export const EMS_GRID_VOLTAGE = 400;
@@ -27,17 +28,18 @@ export const EMS_PV_HOLD_MS = 150_000;
 export const EMS_MEASURED_EXPORT = true;
 export const EMS_MAX_WINDOWS = 20;
 
-export type EmsMode = "vehicle_priority" | "zero_grid" | "charge_plan" | "pv_surplus" | "idle";
+export type EmsMode = "vehicle_priority" | "zero_grid" | "pv_zero_grid" | "charge_plan" | "pv_surplus" | "idle";
 export type EmsPriority = "storage" | "vehicle";
 export type EmsCapSource = "house_fuse" | "station_limit" | "house_l1" | "house_l2" | "house_l3";
 /**
  * Betriebsart eines Zeitfensters: Batterie aus dem Netz laden, Nullregelung, PV-Überschuss, Ruhe.
  * `grid_max` gibt es nur ohne Speicher: das Fahrzeug bekommt die maximal verfügbare Netzleistung.
  */
-export type ScheduleMode = "grid_charge" | "zero_grid" | "pv_surplus" | "idle" | "grid_max";
+/** pv_zero_grid = „Nullregelung nur mit PV-Strom“: entlädt nur das Guthaben des PV-Kontos (pvCredit.ts). */
+export type ScheduleMode = "grid_charge" | "zero_grid" | "pv_zero_grid" | "pv_surplus" | "idle" | "grid_max";
 export type StationPowerSource = "measured" | "setpoint";
 
-export const BATTERY_WINDOW_MODES: ScheduleMode[] = ["grid_charge", "zero_grid", "pv_surplus", "idle"];
+export const BATTERY_WINDOW_MODES: ScheduleMode[] = ["grid_charge", "zero_grid", "pv_zero_grid", "pv_surplus", "idle"];
 export const BATTERY_DEFAULT_MODES: ScheduleMode[] = ["zero_grid", "pv_surplus", "idle"];
 export const STATION_ONLY_MODES: ScheduleMode[] = ["pv_surplus", "grid_max"];
 
@@ -76,7 +78,7 @@ const finite = (v: unknown): number | null => {
 const floor1 = (n: number) => Math.floor(n * 10 + 1e-9) / 10;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const ALL_MODES: ScheduleMode[] = ["grid_charge", "zero_grid", "pv_surplus", "idle", "grid_max"];
+const ALL_MODES: ScheduleMode[] = ["grid_charge", "zero_grid", "pv_zero_grid", "pv_surplus", "idle", "grid_max"];
 const cleanDays = (raw: unknown): number[] => {
   const days = Array.isArray(raw) ? raw.map((d) => Number(d)).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7) : [];
   const unique = [...new Set(days)].sort();
@@ -343,6 +345,8 @@ export interface EmsSettings {
   /** Messung am Hausanschluss; undefined = nicht Teil dieser Prüfung. */
   houseMeasureMode?: HouseMeasureMode;
   housePhaseBindings?: HousePhaseBindings | null;
+  /** PV-Konto, Akkukapazität und Wirkungsgrad; undefined = nicht Teil dieser Prüfung (dann ist die Betriebsart „nur mit PV-Strom“ nicht speicherbar). */
+  pvCredit?: PvCreditSettings;
 }
 export interface EmsSettingsContext {
   hasRefMeter: boolean;
@@ -350,7 +354,8 @@ export interface EmsSettingsContext {
 export type EmsSettingsError =
   | "fuse_invalid" | "limits_required" | "ref_meter_required" | "schedule_mode_invalid" | "plan_window_invalid" | "plan_windows_overlap"
   | "plan_windows_too_many" | "plan_power_required" | "plan_target_invalid" | "pv_min_invalid" | "pv_buffer_invalid"
-  | "min_power_invalid" | "min_power_above_limit" | "min_power_confirm_required" | "phase_power_required" | "phase_optional_incomplete";
+  | "min_power_invalid" | "min_power_above_limit" | "min_power_confirm_required" | "phase_power_required" | "phase_optional_incomplete"
+  | PvCreditSettingsError;
 
 /** Betriebsarten, die im Wochenplan vorkommen (Zeitfenster und Grundeinstellung). */
 export function scheduleModes(s: EmsSchedule): ScheduleMode[] {
@@ -397,6 +402,10 @@ export function validateEmsSettings(s: EmsSettings, ctx: EmsSettingsContext): Em
     if (!(s.pvMinKw !== null && s.pvMinKw >= minKw && s.pvMinKw <= 1000)) errors.push("pv_min_invalid");
     if (!(s.pvBufferKw !== null && s.pvBufferKw >= 0 && s.pvBufferKw <= 1000)) errors.push("pv_buffer_invalid");
   }
+  // PV-Konto: die Betriebsart „nur mit PV-Strom“ braucht ein eingeschaltetes Konto.
+  const usesPvCredit = s.hasBattery && scheduleModes(s.schedule).includes("pv_zero_grid");
+  if (s.hasBattery && s.pvCredit) errors.push(...pvCreditErrors(s.pvCredit, usesPvCredit));
+  else if (usesPvCredit) errors.push("pv_credit_required");
   return errors;
 }
 
@@ -426,6 +435,8 @@ export interface EmsInput extends Omit<StorageSetpointInput, "gridKw" | "allowSe
   /** Zeitpunkt (ms), seit dem der Überschuss unter der Mindestleistung liegt; null = liegt nicht darunter. */
   pvLowSinceMs?: number | null;
   nowMs?: number;
+  /** Guthaben des PV-Kontos in kWh; null/undefined = nicht lesbar – „Nullregelung nur mit PV-Strom“ geht dann in Ruhe. */
+  pvCreditKwh?: number | null;
 }
 export interface EmsDecision {
   setpointKw: number;
@@ -537,15 +548,16 @@ export function decideEms(i: EmsInput): EmsDecision {
       return done(r.kw, "charge_plan", "charge_plan", r.by);
     }
     if (active.mode === "pv_surplus") return pvWithBattery();
-    if (active.mode === "zero_grid") {
-      const z = zeroGrid();
+    if (active.mode === "zero_grid" || active.mode === "pv_zero_grid") {
+      const z = active.mode === "zero_grid" ? zeroGrid() : pvZeroGrid();
       // Kein Entladen ins Haus, solange ein Fahrzeug lädt.
-      return z.setpointKw < 0 ? done(0, z.state, "zero_grid", "vehicle_no_discharge") : z;
+      return z.setpointKw < 0 ? done(0, z.state, z.mode, "vehicle_no_discharge") : z;
     }
     return done(0, "idle", "idle");
   }
 
   if (active.mode === "zero_grid") return zeroGrid();
+  if (active.mode === "pv_zero_grid") return pvZeroGrid();
 
   if (active.mode === "grid_charge") {
     if (noGrid) return done(0, "no_data", "charge_plan");
@@ -582,6 +594,20 @@ export function decideEms(i: EmsInput): EmsDecision {
     const kw = floor1(cap.capKw);
     return done(kw < min ? 0 : kw, "active", "zero_grid", cap.by);
   }
+
+  /**
+   * Nullregelung nur mit PV-Strom: dieselbe Rechnung wie die Nullregelung; entladen wird höchstens,
+   * was das PV-Konto für einen Lauf deckt (Guthaben ÷ Laufzeit). Darunter oder ohne lesbares Konto: 0 kW.
+   */
+  function pvZeroGrid(): EmsDecision {
+    const credit = i.pvCreditKwh;
+    if (credit === null || credit === undefined || !Number.isFinite(credit)) return done(0, "active", "pv_zero_grid", "pv_credit_unreadable");
+    const z: EmsDecision = { ...zeroGrid(), mode: "pv_zero_grid" };
+    if (z.setpointKw >= 0) return z;
+    const capKw = dischargeCapKw(credit);
+    if (capKw < min || capKw <= 0) return done(0, "active", "pv_zero_grid", "pv_credit_empty");
+    return -z.setpointKw <= capKw ? z : done(-capKw, "active", "pv_zero_grid", "pv_credit_limit");
+  }
 }
 
 /** Gewünschte Netzleistung eines Fensters „Batterie laden“. */
@@ -608,6 +634,12 @@ export function vehicleChargingFromSensors(bindings: Record<string, string | nul
   if (statuses.some((v) => v === 3)) return true;
   if (statuses.some((v) => v !== null && v !== 0)) return false;
   return [read("cp_a_power_w"), read("cp_b_power_w")].some((v) => v !== null && v >= 1);
+}
+
+/** Ladeleistung der Ladepunkte A und B zusammen in kW (1306/1356); null = kein Wert an beiden Anschlüssen. */
+export function vehiclePowerKwFromSensors(bindings: Record<string, string | null | undefined> | null | undefined, sensors: LoxoneSensorValue[]): number | null {
+  const values = ["cp_a_power_w", "cp_b_power_w"].map((key) => finite(sensorNumber(bindings, sensors, key)?.rawValue)).filter((v): v is number => v !== null);
+  return values.length ? values.reduce((sum, v) => sum + Math.max(0, v), 0) : null;
 }
 
 /** Netzleistung der Station aus 1070 (Bezug) und 1072 (Abgabe): + Bezug, − Abgabe. */

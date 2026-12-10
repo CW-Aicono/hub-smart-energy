@@ -67,14 +67,16 @@ serve(async (req) => {
       try {
         const { data: strat } = await sb
           .from("arbitrage_strategies")
-          .select("id, target_power_kw, mode, min_soc_pct, max_soc_pct, price_threshold_ct, active_from, active_until")
+          .select("id, target_power_kw, mode, min_soc_pct, max_soc_pct, price_threshold_ct, active_from, active_until, energy_storages(device_template)")
           .eq("tenant_id", li.tenant_id)
           .lte("active_from", nowIso)
           .gte("active_until", nowIso)
           .order("active_from", { ascending: false })
           .limit(1)
           .maybeSingle();
-        if (strat) {
+        // ELMI-Stationen regelt nur das Stations-Energiemanagement: ihre Strategien werden nicht gesendet.
+        // deno-lint-ignore no-explicit-any
+        if (strat && (strat as any).energy_storages?.device_template !== "elmi_aio") {
           writes.push({ tenant_id: li.tenant_id, location_integration_id: li.id, template_key: "AICO_ArbitrageDispatch", instance: 1, parameter: "TargetPowerKw", value_num: Number(strat.target_power_kw ?? 0), source: "cron:arbitrage", priority: 3 });
           const modeMap: Record<string, number> = { idle: 0, charge: 1, discharge: 2, hold: 3 };
           writes.push({ tenant_id: li.tenant_id, location_integration_id: li.id, template_key: "AICO_ArbitrageDispatch", instance: 1, parameter: "Mode", value_num: modeMap[String(strat.mode ?? "idle").toLowerCase()] ?? 0, source: "cron:arbitrage", priority: 3 });

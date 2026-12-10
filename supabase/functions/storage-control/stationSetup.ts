@@ -9,7 +9,7 @@ import { fetchStoragePowerLimitsOrNull, minPowerLimitKw } from "../_shared/elmiR
 const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const sensorId = z.string().trim().max(100);
 
-const MODE = z.enum(["grid_charge", "zero_grid", "pv_surplus", "idle", "grid_max"]);
+const MODE = z.enum(["grid_charge", "zero_grid", "pv_zero_grid", "pv_surplus", "idle", "grid_max"]);
 
 /** Wochenplan: Grundeinstellung und Zeitfenster mit je einer Betriebsart. */
 export const ScheduleBody = z.object({
@@ -56,6 +56,14 @@ export const StationSetupBody = z.object({
   minConfirmed: z.boolean().optional(),
   /** Messung am Hausanschluss: Gesamtleistung oder Einzelphasen (Wirkleistung L1–L3 Pflicht, Strom/Spannung optional). */
   houseMeasureMode: z.enum(["total", "phase"]).optional(),
+  /** PV-Konto, Akkukapazität und Wirkungsgrad (Hin und Rück); fehlt die Angabe (ältere Oberfläche), bleiben die gespeicherten Werte. */
+  pvCredit: z.object({
+    enabled: z.boolean(),
+    validityHours: z.number().int().min(1).max(168).nullable(),
+    deductVehicle: z.boolean(),
+    capacityKwh: z.number().finite().min(0).max(100000).nullable(),
+    efficiencyPct: z.number().finite().min(1).max(100),
+  }).optional(),
   housePhaseBindings: z.object(Object.fromEntries(PHASE_BINDING_KEYS.map((k) => [k, sensorId.optional()])) as Record<PhaseBindingKey, z.ZodOptional<typeof sensorId>>).strict().optional(),
 });
 export type StationSetupRequest = z.infer<typeof StationSetupBody>;
@@ -101,6 +109,11 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
     minKw, minLimitKw,
     // Fehlt die Angabe (ältere Oberfläche), bleibt die gespeicherte Messart unverändert und wird nicht geprüft.
     ...(body.houseMeasureMode ? { houseMeasureMode: body.houseMeasureMode, housePhaseBindings: body.housePhaseBindings ?? {} } : {}),
+    // Nur mit Speicher; ohne Angabe ist die Betriebsart „nur mit PV-Strom“ nicht speicherbar.
+    ...(withMin && body.pvCredit ? { pvCredit: {
+      enabled: body.pvCredit.enabled, validityHours: body.pvCredit.validityHours,
+      capacityKwh: body.pvCredit.capacityKwh, efficiencyPct: body.pvCredit.efficiencyPct,
+    } } : {}),
     minConfirmed: minPowerConfirmed({
       minKw: minKw ?? null, checked: body.minConfirmed === true,
       storedMinKw: storage?.min_setpoint_kw, storedConfirmedAt: storage?.min_setpoint_confirmed_at, guardSince: storage?.min_setpoint_guard_since,
@@ -129,6 +142,10 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
       ems_schedule: schedule, ems_pv_buffer_kw: body.pvBufferKw, ems_pv_min_kw: Math.max(effectiveMinKw, body.pvMinKw), ems_priority: ems.priority,
       ...(withMin && minKw != null ? { min_setpoint_kw: minKw, min_setpoint_confirm: body.minConfirmed === true && minKw < 5 } : {}),
       register_bindings: body.registerBindings,
+      ...(withMin && body.pvCredit ? {
+        pv_credit_enabled: body.pvCredit.enabled, pv_credit_validity_hours: body.pvCredit.validityHours,
+        pv_credit_deduct_vehicle: body.pvCredit.deductVehicle, capacity_kwh: body.pvCredit.capacityKwh ?? 0, efficiency_pct: body.pvCredit.efficiencyPct,
+      } : {}),
       ...(body.houseMeasureMode ? { house_measure_mode: body.houseMeasureMode, house_phase_bindings: body.housePhaseBindings ?? {} } : {}),
     } : null,
     p_house_fuse_a: body.houseFuseA,

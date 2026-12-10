@@ -52,6 +52,10 @@ export interface ControlLogEntry {
   phase_values?: { p_kw?: Array<number | null>; load_a?: Array<number | null>; u_v?: number[]; sum_kw?: number | null; cap_kw?: number | null; phase?: number | null } | null;
   /** Abweichung der Stationsströme (1030–1034) von der Stationsleistung in A. */
   station_current_dev_a?: number | null;
+  /** PV-Konto: Stand nach dem Lauf, Änderung im Lauf und Vermerk (capped, expired, unreadable). */
+  pv_credit_kwh?: number | null;
+  pv_credit_delta_kwh?: number | null;
+  pv_credit_note?: string | null;
 }
 
 /** Rückfall der Einzelphasen-Messung auf die Gesamtleistung: Grund für den Regelverlauf; sonst null. */
@@ -86,11 +90,17 @@ export function responseWarning(e: Pick<ControlLogEntry, "response_state">): "no
   return e.response_state === "no_response" || e.response_state === "deviating" ? e.response_state : null;
 }
 
+/** Vermerke des PV-Kontos zu einem Lauf (capped, expired, unreadable). */
+export function pvCreditNotes(e: Pick<ControlLogEntry, "pv_credit_note">): string[] {
+  return (e.pv_credit_note ?? "").split(",").map((n) => n.trim()).filter(Boolean);
+}
+
 export const CONTROL_LOG_CSV_COLUMNS = [
   "time", "event", "mode", "state", "vehicle", "refKw", "refSource", "refMeasuredAt", "refAgeS", "prevSetpoint", "setpoint", "sentRaw",
   "limiting", "capKw", "stationGridKw", "stationSource", "pvSurplusKw", "pvMinKw", "inverterKw", "inverterSource", "inverterAt", "maxCharge", "maxDischarge", "socUsed", "socStored", "socAt", "heartbeat", "heartbeatAck",
   "ackState", "ackRaw", "ackAt", "responseState", "responseKw", "responseAt", "minGuard",
-  "phaseStatus", "phaseL1Kw", "phaseL2Kw", "phaseL3Kw", "phaseL1A", "phaseL2A", "phaseL3A", "phaseCapKw", "stationCurrentDevA", "stationCurrentHint", "sendError",
+  "phaseStatus", "phaseL1Kw", "phaseL2Kw", "phaseL3Kw", "phaseL1A", "phaseL2A", "phaseL3A", "phaseCapKw", "stationCurrentDevA", "stationCurrentHint",
+  "pvCreditKwh", "pvCreditDeltaKwh", "pvCreditNote", "sendError",
 ] as const;
 
 /** CSV-Zeilen im deutschen Zahlenformat; Texte werden beim Schreiben über safeCell geschützt. */
@@ -109,6 +119,7 @@ export function controlLogCsvRows(entries: ControlLogEntry[], label: (group: str
     label("phase", e.phase_status ?? null),
     ...[0, 1, 2].map((k) => csvNum(e.phase_values?.p_kw?.[k] ?? null, 2)), ...[0, 1, 2].map((k) => csvNum(e.phase_values?.load_a?.[k] ?? null, 1)),
     csvNum(e.phase_values?.cap_kw ?? null, 1), csvNum(e.station_current_dev_a ?? null, 1), hints.has(e.id) ? label("stationCurrent", "hint") : "",
+    csvNum(e.pv_credit_kwh ?? null, 2), csvNum(e.pv_credit_delta_kwh ?? null, 3), pvCreditNotes(e).map((n) => label("pvNote", n)).join(", "),
     e.send_error ?? "",
   ]);
 }

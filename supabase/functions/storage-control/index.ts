@@ -21,6 +21,7 @@ import { handleStationSetup, StationSetupBody } from "./stationSetup.ts";
  *               damit die Automatik den Wert nicht überschreibt.
  *  - mode:      auto   → Nullregelung einschalten und sofort den eigenen Sollwert senden
  *               manual → Automatik aus, Sollwert 0 kW senden (neutral)
+ *  - pv_credit_reset: Guthaben des PV-Kontos auf 0 setzen
  *  - station_setup: ganze Einrichtung einer ELMI-Station (Datenquelle, Miniserver, Sensoren, Leistungsbegrenzung,
  *               Speicher ja/nein, Funktionen) geprüft und in einer Transaktion gespeichert; legt den Steuerungs-Eintrag bei Bedarf an
  * Nur Tenant-Admins des Speichers (bzw. Partner/Portal mit Admin-Recht).
@@ -29,6 +30,8 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("heartbeat"), storageId: z.string().uuid(), enabled: z.boolean() }),
   z.object({ action: z.literal("setpoint"), storageId: z.string().uuid(), kw: z.number().finite().min(-1000).max(1000) }),
   z.object({ action: z.literal("mode"), storageId: z.string().uuid(), mode: z.enum(["auto", "manual"]) }),
+  /** PV-Konto: Guthaben auf 0 setzen (Stundenwerte und Audit in derselben Transaktion). */
+  z.object({ action: z.literal("pv_credit_reset"), storageId: z.string().uuid() }),
   StationSetupBody,
 ]);
 
@@ -52,6 +55,15 @@ Deno.serve(async (req) => {
       .eq("id", body.storageId)
       .maybeSingle();
     if (!s || !(await canAdminTenant(svc, caller, s.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
+
+    if (body.action === "pv_credit_reset") {
+      const { data, error } = await svc.rpc("reset_storage_pv_credit", {
+        p_storage_id: s.id, p_tenant_id: s.tenant_id,
+        p_actor: { user_id: caller.userId, email: caller.email, role: caller.roles.join(",") || null },
+      });
+      if (error) throw error;
+      return jsonResponse({ success: true, resetKwh: Number((data as { reset_kwh?: number } | null)?.reset_kwh ?? 0) }, 200, cors);
+    }
 
     if (!s.setpoint_integration_id) return jsonResponse({ error: "Kein Miniserver hinterlegt" }, 409, cors);
 

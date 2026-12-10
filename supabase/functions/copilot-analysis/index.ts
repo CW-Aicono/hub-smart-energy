@@ -118,7 +118,10 @@ async function handleInvestmentAnalysis(
   const contextSummary = locationData.map((ld) => {
     const loc = ld.location;
     const existingPV = ld.pvSettings.reduce((sum: number, pv: any) => sum + (pv.capacity_kwp || 0), 0);
-    const existingStorage = ld.storages.reduce((sum: number, s: any) => sum + (s.capacity_kwh || 0), 0);
+    const existingStorage = ld.storages
+      // ELMI-Stationen zählen hier nicht mit: ihre Kapazität dient nur dem PV-Konto der Station.
+      .filter((s: any) => s.device_template !== "elmi_aio")
+      .reduce((sum: number, s: any) => sum + (s.capacity_kwh || 0), 0);
     const mainMeter = ld.meters.find((m: any) => m.is_main_meter);
     const avgSpotPrice = ld.recentSpotPrices.length > 0
       ? ld.recentSpotPrices.reduce((s: number, p: any) => s + p.price_eur_mwh, 0) / ld.recentSpotPrices.length

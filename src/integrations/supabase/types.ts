@@ -5387,6 +5387,10 @@ export type Database = {
           min_soc_pct: number
           name: string
           power_meter_id: string | null
+          pv_credit_deduct_vehicle: boolean
+          pv_credit_enabled: boolean
+          pv_credit_last_booked_at: string | null
+          pv_credit_validity_hours: number | null
           register_bindings: NonNullable<Json>
           setpoint_control_uuid: string | null
           setpoint_integration_id: string | null
@@ -5452,6 +5456,10 @@ export type Database = {
           min_soc_pct?: number
           name: string
           power_meter_id?: string | null
+          pv_credit_deduct_vehicle?: boolean
+          pv_credit_enabled?: boolean
+          pv_credit_last_booked_at?: string | null
+          pv_credit_validity_hours?: number | null
           register_bindings?: NonNullable<Json>
           setpoint_control_uuid?: string | null
           setpoint_integration_id?: string | null
@@ -5516,6 +5524,10 @@ export type Database = {
           min_soc_pct?: number
           name?: string
           power_meter_id?: string | null
+          pv_credit_deduct_vehicle?: boolean
+          pv_credit_enabled?: boolean
+          pv_credit_last_booked_at?: string | null
+          pv_credit_validity_hours?: number | null
           register_bindings?: NonNullable<Json>
           setpoint_control_uuid?: string | null
           setpoint_integration_id?: string | null
@@ -14624,6 +14636,9 @@ export type Database = {
           phase_status: string | null
           phase_values: Json | null
           prev_setpoint_kw: number | null
+          pv_credit_delta_kwh: number | null
+          pv_credit_kwh: number | null
+          pv_credit_note: string | null
           pv_min_kw: number | null
           pv_surplus_kw: number | null
           ref_age_s: number | null
@@ -14670,6 +14685,9 @@ export type Database = {
           phase_status?: string | null
           phase_values?: Json | null
           prev_setpoint_kw?: number | null
+          pv_credit_delta_kwh?: number | null
+          pv_credit_kwh?: number | null
+          pv_credit_note?: string | null
           pv_min_kw?: number | null
           pv_surplus_kw?: number | null
           ref_age_s?: number | null
@@ -14715,6 +14733,9 @@ export type Database = {
           phase_status?: string | null
           phase_values?: Json | null
           prev_setpoint_kw?: number | null
+          pv_credit_delta_kwh?: number | null
+          pv_credit_kwh?: number | null
+          pv_credit_note?: string | null
           pv_min_kw?: number | null
           pv_surplus_kw?: number | null
           ref_age_s?: number | null
@@ -14748,6 +14769,110 @@ export type Database = {
           },
           {
             foreignKeyName: "storage_control_log_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      storage_pv_credit_hourly: {
+        Row: {
+          balance_kwh: number
+          capped_kwh: number
+          credited_kwh: number
+          expired_kwh: number
+          hour_start: string
+          id: string
+          reset_kwh: number
+          storage_id: string
+          tenant_id: string
+          updated_at: string
+          withdrawn_kwh: number
+        }
+        ComputedFields: never
+        Insert: {
+          balance_kwh?: number
+          capped_kwh?: number
+          credited_kwh?: number
+          expired_kwh?: number
+          hour_start: string
+          id?: string
+          reset_kwh?: number
+          storage_id: string
+          tenant_id: string
+          updated_at?: string
+          withdrawn_kwh?: number
+        }
+        Update: {
+          balance_kwh?: number
+          capped_kwh?: number
+          credited_kwh?: number
+          expired_kwh?: number
+          hour_start?: string
+          id?: string
+          reset_kwh?: number
+          storage_id?: string
+          tenant_id?: string
+          updated_at?: string
+          withdrawn_kwh?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "storage_pv_credit_hourly_storage_id_fkey"
+            columns: ["storage_id"]
+            isOneToOne: false
+            referencedRelation: "energy_storages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storage_pv_credit_hourly_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      storage_pv_credit_lots: {
+        Row: {
+          created_at: string
+          credited_kwh: number
+          hour_start: string
+          id: string
+          storage_id: string
+          tenant_id: string
+          used_kwh: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          credited_kwh?: number
+          hour_start: string
+          id?: string
+          storage_id: string
+          tenant_id: string
+          used_kwh?: number
+        }
+        Update: {
+          created_at?: string
+          credited_kwh?: number
+          hour_start?: string
+          id?: string
+          storage_id?: string
+          tenant_id?: string
+          used_kwh?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "storage_pv_credit_lots_storage_id_fkey"
+            columns: ["storage_id"]
+            isOneToOne: false
+            referencedRelation: "energy_storages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storage_pv_credit_lots_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -17068,6 +17193,17 @@ export type Database = {
         Args: { p_sale: string; p_start: string; p_supplement?: boolean }
         Returns: undefined
       }
+      book_storage_pv_credit: {
+        Args: {
+          p_cap_kwh: number
+          p_credit_kwh: number
+          p_debit_kwh: number
+          p_expected_last: string
+          p_now: string
+          p_storage_id: string
+        }
+        Returns: Json
+      }
       booked_tenant_capacity: {
         Args: { p_code: string; p_tenant: string }
         Returns: number
@@ -18146,6 +18282,10 @@ export type Database = {
       release_gateway_refresh_lock: {
         Args: { p_integration_id: string; p_owner: string }
         Returns: undefined
+      }
+      reset_storage_pv_credit: {
+        Args: { p_actor: Json; p_storage_id: string; p_tenant_id: string }
+        Returns: Json
       }
       resolve_partner_branding_by_host: {
         Args: { _host: string }

@@ -1,3 +1,4 @@
+import type React from "react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -18,13 +19,13 @@ export const berlinNowMinutes = () => {
 };
 
 /** Eine Zeile der Tagesübersicht: Zeitfenster als Balken über 24 Stunden. */
-export function TimelineRow({ label, segments, className, now }: { label: string; segments: Array<[number, number]>; className: string; now?: number | null }) {
+export function TimelineRow({ label, segments, className, now, style }: { label: string; segments: Array<[number, number]>; className: string; now?: number | null; style?: React.CSSProperties }) {
   return (
     <div className="grid grid-cols-[7rem_1fr] items-center gap-3">
       <span className="text-xs text-muted-foreground truncate">{label}</span>
       <div className="relative h-3 rounded-full bg-muted overflow-hidden">
         {segments.map(([from, to], i) => (
-          <div key={i} className={`absolute inset-y-0 ${className}`} style={{ left: `${(from / 1440) * 100}%`, width: `${((to - from) / 1440) * 100}%` }} />
+          <div key={i} className={`absolute inset-y-0 ${className}`} style={{ left: `${(from / 1440) * 100}%`, width: `${((to - from) / 1440) * 100}%`, ...style }} />
         ))}
         {now != null && <div className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${(now / 1440) * 100}%` }} />}
       </div>
@@ -34,8 +35,11 @@ export function TimelineRow({ label, segments, className, now }: { label: string
 
 /** Farbe je Betriebsart – gleich in Tages- und Wochenübersicht. */
 export const MODE_COLORS: Record<ScheduleMode, string> = {
-  zero_grid: "bg-primary", grid_charge: "bg-chart-2", pv_surplus: "bg-chart-3", grid_max: "bg-chart-2", idle: "",
+  zero_grid: "bg-primary", pv_zero_grid: "bg-primary", grid_charge: "bg-chart-2", pv_surplus: "bg-chart-3", grid_max: "bg-chart-2", idle: "",
 };
+/** „Nullregelung nur mit PV-Strom“: Farbe der Nullregelung mit hellen Streifen. */
+const PV_ZERO_STRIPES = { backgroundImage: "repeating-linear-gradient(135deg, hsl(var(--background) / 0.6) 0 3px, transparent 3px 8px)" };
+export const modeStyle = (mode: ScheduleMode) => (mode === "pv_zero_grid" ? PV_ZERO_STRIPES : undefined);
 const IDLE_HATCH = { backgroundImage: "repeating-linear-gradient(135deg, hsl(var(--muted-foreground) / 0.35) 0 2px, transparent 2px 7px)" };
 
 /** Stunden ohne Betriebsart („Ruhe“) je Wochentag. */
@@ -73,7 +77,7 @@ export function WeekOverview({ schedule, modes, today, selected, now, onSelect }
                 className={`relative h-56 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected === d ? "ring-2 ring-primary" : ""}`}>
                 {(Object.keys(rows) as ScheduleMode[]).flatMap((mode) => (rows[mode] ?? []).map(([from, to]) => (
                   <span key={`${mode}-${from}`} data-mode={mode} className={`absolute inset-x-0 ${MODE_COLORS[mode]}`}
-                    style={{ bottom: `${(from / 1440) * 100}%`, height: `${((to - from) / 1440) * 100}%`, ...(mode === "idle" ? IDLE_HATCH : {}) }} />
+                    style={{ bottom: `${(from / 1440) * 100}%`, height: `${((to - from) / 1440) * 100}%`, ...(mode === "idle" ? IDLE_HATCH : modeStyle(mode)) }} />
                 )))}
                 {d === today && <span className="absolute inset-x-0 h-0.5 bg-foreground" style={{ bottom: `${(now / 1440) * 100}%` }} />}
               </button>
@@ -86,7 +90,7 @@ export function WeekOverview({ schedule, modes, today, selected, now, onSelect }
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {modes.map((m) => <span key={m} className="inline-flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-sm ${MODE_COLORS[m]}`} />{t(`ems.sched.${m}`)}</span>)}
+        {modes.map((m) => <span key={m} className="inline-flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-sm ${MODE_COLORS[m]}`} style={modeStyle(m)} />{t(`ems.sched.${m}`)}</span>)}
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border bg-muted" style={IDLE_HATCH} />{t("ems.sched.idle")}</span>
       </div>
       {showIdle && (
@@ -105,16 +109,20 @@ interface Props {
   hasBattery: boolean;
   canEdit: boolean;
   onChange: (schedule: FormSchedule) => void;
+  /** PV-Konto eingeschaltet: nur dann ist „Nullregelung nur mit PV-Strom“ wählbar. */
+  pvCredit?: boolean;
 }
 
 /**
  * Wochenplan: Grundeinstellung und Zeitfenster. Jede Zeile hat Uhrzeit, Wochentage und direkt dahinter die Betriebsart;
  * bei „Batterie laden“ stehen Ladestrategie und Ziel-Ladestand in derselben Zeile.
  */
-export function WeekScheduleSection({ schedule, hasBattery, canEdit, onChange, minKw = EMS_MIN_POWER_KW }: Props) {
+export function WeekScheduleSection({ schedule, hasBattery, canEdit, onChange, minKw = EMS_MIN_POWER_KW, pvCredit = false }: Props) {
   const { t: tr } = useTranslation();
   const t = (k: string) => tr(k as any);
-  const windowModes: ScheduleMode[] = hasBattery ? BATTERY_WINDOW_MODES : STATION_ONLY_MODES;
+  // „Nullregelung nur mit PV-Strom“ nur mit PV-Konto – ein Fenster, das sie schon nutzt, behält die Auswahl.
+  const baseModes: ScheduleMode[] = hasBattery ? BATTERY_WINDOW_MODES : STATION_ONLY_MODES;
+  const modesFor = (current: ScheduleMode) => baseModes.filter((m) => m !== "pv_zero_grid" || pvCredit || current === "pv_zero_grid");
   const setWindow = (index: number, patch: Partial<FormWindow>) =>
     onChange({ ...schedule, windows: schedule.windows.map((w, i) => (i === index ? { ...w, ...patch } : w)) });
   return (
@@ -159,7 +167,7 @@ export function WeekScheduleSection({ schedule, hasBattery, canEdit, onChange, m
           <div className="w-56"><Label>{t("ems.windowMode")}</Label>
             <Select value={w.mode} onValueChange={(v) => setWindow(i, { mode: v as ScheduleMode })} disabled={!canEdit}>
               <SelectTrigger aria-label={`${t("ems.windowMode")} ${i + 1}`}><SelectValue /></SelectTrigger>
-              <SelectContent>{windowModes.map((m) => <SelectItem key={m} value={m}>{t(`ems.sched.${m}`)}</SelectItem>)}</SelectContent>
+              <SelectContent>{modesFor(w.mode).map((m) => <SelectItem key={m} value={m}>{t(`ems.sched.${m}`)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           {w.mode === "grid_charge" && (<>

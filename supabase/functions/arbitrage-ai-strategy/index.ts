@@ -62,7 +62,9 @@ serve(async (req) => {
       .from("energy_storages")
       .select("id, name, capacity_kwh, max_charge_kw, max_discharge_kw, efficiency_pct, location_id, status")
       .eq("tenant_id", tenant_id)
-      .eq("status", "active");
+      .eq("status", "active")
+      // ELMI-Stationen regelt nur das Stations-Energiemanagement: keine Handelsvorschläge.
+      .or("device_template.is.null,device_template.neq.elmi_aio");
 
     if (!storages || storages.length === 0) {
       return new Response(JSON.stringify({ suggestions: [], message: "No active storages found." }), {

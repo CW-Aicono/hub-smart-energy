@@ -21,8 +21,9 @@ import LoxoneSourceFields from "@/components/charging/LoxoneSourceFields";
 import { LoxoneLiveValues } from "@/components/charging/LoxoneLiveSourceCard";
 import ElmiRegisterTable from "@/components/charging/ElmiRegisterTable";
 import HousePhaseSection from "@/components/charging/HousePhaseSection";
+import PvCreditSection from "@/components/charging/PvCreditSection";
 import StorageControlHistoryCard from "@/components/charging/StorageControlHistoryCard";
-import { berlinNowMinutes, MODE_COLORS, TimelineRow, WeekOverview, WeekScheduleSection } from "@/components/charging/EmsWeekSchedule";
+import { berlinNowMinutes, MODE_COLORS, modeStyle, TimelineRow, WeekOverview, WeekScheduleSection } from "@/components/charging/EmsWeekSchedule";
 import { Checkbox } from "@/components/ui/checkbox";
 import { hiddenRegisterGroups, stationEnergySections, type StationEnergySection } from "@/lib/chargePointConnection";
 import { buildStationSetupForm, fromFormSchedule, parseDe, scheduleDayRows, stationSetupBody, stationSetupEms, stationSetupInput, withBattery, type MinPowerContext, type StationSetupForm } from "@/lib/stationEnergySetup";
@@ -295,12 +296,16 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
   // Übersichten zeigen den Stand des Formulars – bei einer nicht umgewandelten Station mit ihrer weiter geltenden Grundeinstellung.
   const shownSchedule = fromFormSchedule(form.schedule);
   const dayRows = scheduleDayRows(shownSchedule, selectedDay);
-  const DAY_MODES: ScheduleMode[] = form.hasBattery ? ["zero_grid", "grid_charge", "pv_surplus"] : ["pv_surplus", "grid_max"];
+  // „Nullregelung nur mit PV-Strom“ erscheint nur mit eingeschaltetem PV-Konto (oder wenn ein Fenster sie schon nutzt).
+  const usesPvZero = usedModes.includes("pv_zero_grid");
+  const DAY_MODES: ScheduleMode[] = form.hasBattery
+    ? ["zero_grid", ...(form.pvCreditEnabled || usesPvZero ? ["pv_zero_grid" as const] : []), "grid_charge", "pv_surplus"]
+    : ["pv_surplus", "grid_max"];
   const weekOverview = <WeekOverview schedule={shownSchedule} modes={DAY_MODES} today={today} selected={selectedDay} now={now} onSelect={setSelectedDay} />;
   const dayOverview = (
     <section className="space-y-2" data-testid="day-overview">
       <h3 className="text-sm font-semibold">{t("ems.dayTitle")} – {t(`ems.dayLong.${selectedDay}`)}{selectedDay === today ? ` (${t("ems.today")})` : ""}</h3>
-      {DAY_MODES.map((mode) => <TimelineRow key={mode} label={t(`ems.sched.${mode}`)} segments={dayRows[mode] ?? []} className={MODE_COLORS[mode]} now={selectedDay === today ? now : null} />)}
+      {DAY_MODES.map((mode) => <TimelineRow key={mode} label={t(`ems.sched.${mode}`)} segments={dayRows[mode] ?? []} className={MODE_COLORS[mode]} style={modeStyle(mode)} now={selectedDay === today ? now : null} />)}
       <div className="grid grid-cols-[7rem_1fr] gap-3 text-[10px] text-muted-foreground"><span /><div className="flex justify-between"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>
     </section>
   );
@@ -434,6 +439,22 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
             <Step n={no("battery")} title={t("ems.hasBattery")} hint={t("ems.hasBatteryHint")}
               right={<Switch id="ems-battery" checked={form.hasBattery} disabled={!canEdit || busy} aria-label={t("ems.hasBattery")}
                 onCheckedChange={(v) => (v ? set(withBattery(form, true)) : setConfirmNoBattery(true))} />}>
+              {form.hasBattery && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3" data-testid="battery-data">
+                  <div>
+                    <Label htmlFor="st-capacity">{t("stSetup.capacity")}</Label>
+                    <Input id="st-capacity" inputMode="decimal" value={form.capacityKwh} onChange={(e) => set({ capacityKwh: e.target.value })} disabled={!canEdit}
+                      aria-invalid={errors.includes("capacity_invalid")} />
+                    <p className="mt-1 text-xs text-muted-foreground">{t("stSetup.capacityHint")}</p>
+                  </div>
+                  <div>
+                    <Label htmlFor="st-efficiency">{t("stSetup.efficiency")}</Label>
+                    <Input id="st-efficiency" inputMode="decimal" value={form.efficiencyPct} onChange={(e) => set({ efficiencyPct: e.target.value })} disabled={!canEdit}
+                      aria-invalid={errors.includes("pv_efficiency_invalid")} />
+                    <p className="mt-1 text-xs text-muted-foreground">{t("stSetup.efficiencyHint")}</p>
+                  </div>
+                </div>
+              )}
               {!form.hasBattery && reportsBattery && (
                 <p className="flex items-start gap-1.5 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{t("stSetup.batteryReported").replace("{soc}", num(soc.pct, 0))}
@@ -532,9 +553,12 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
               {isAuto && storage.zero_last_state ? ` · ${t(`elmiCtl.state.${storage.zero_last_state}`)}` : ""}
             </p>
 
-            <WeekScheduleSection schedule={form.schedule} hasBattery canEdit={canEdit} onChange={(schedule) => set({ schedule })} minKw={minKw ?? EMS_MIN_POWER_KW} />
+            <WeekScheduleSection schedule={form.schedule} hasBattery canEdit={canEdit} onChange={(schedule) => set({ schedule })} minKw={minKw ?? EMS_MIN_POWER_KW}
+              pvCredit={form.pvCreditEnabled} />
 
             {minPowerSection}
+
+            <PvCreditSection form={form} onChange={set} canEdit={canEdit} busy={busy} storage={storage} usesMode={usesPvZero} errors={errors} />
 
             {pvSettings}
 

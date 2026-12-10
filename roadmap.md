@@ -342,6 +342,11 @@
 - [ ] Live: doppelte/hängende Lade-Sessions prüfen (Prüfbefehl im Chat), Transaktion 1794990506 (wartet auf Nutzer)
 - [ ] RFID `f348d4ce` am 30.11. als ungültig abgewiesen – Zuordnung/Lesemodus prüfen (wartet auf Nutzer)
 
+## ELMI PV-Konto (10.12.)
+- [x] PV-Konto, Betriebsart „Nullregelung nur mit PV-Strom“, Kapazität/Wirkungsgrad in der Einrichtung, Diagramm Tag/Woche/Monat/Jahr, Sperre ELMI in Stromhandel/Lastspitzenkappung, Migration 0114, Handbuch (v1.64.0, Staging)
+- [ ] Akkukapazität der ELMI eintragen, PV-Konto einschalten und ein Zeitfenster „Nullregelung nur mit PV-Strom“ anlegen; danach Einzahlung und Entnahme im Regelverlauf prüfen (wartet auf Nutzer)
+- [ ] Live: Migration 0114, dann acht Funktionen und Oberfläche v1.64.0 einspielen (wartet auf Nutzer)
+
 ## ELMI Hausanschluss-Grenze je Phase (10.12.)
 - [x] Einzelphasen-Messung L1/L2/L3 am Hausanschluss über Wirkleistung mit Vorzeichen, Rückfall auf Gesamtleistung, Anzeige, Regelverlauf, Sofort-Lauf, Migration 0113, Handbuch (v1.63.0)
 - [ ] Loxone-Bausteine mit Wirkleistung L1/L2/L3 des Shelly Pro3EM anlegen (optional Strom/Spannung), danach in Staging auf „Einzelphasen“ stellen und einen geplanten sowie einen Sofort-Lauf prüfen (wartet auf Nutzer)

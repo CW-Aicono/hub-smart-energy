@@ -3,12 +3,13 @@ import { resolveMeterPower } from "./meterPower.ts";
 import { effectiveSocPct } from "./storageSoc.ts";
 import { backfillSetpointAck, diagnosticsFromSensors, fetchStorageSnapshot, limitingFactor, readMinGuardTrigger, resolveMinGuard, writeControlLog, type ControlLogEvent } from "./storageControlLog.ts";
 import { berlinMinutesOfDay, toMiniserverSetpoint } from "./elmiAio.ts";
-import { berlinWeekday, decideEms, EMS_LOCK_MS, EMS_VEHICLE_MAX_AGE_MS, normalizeChargePlan, normalizeSchedule, scheduleFromLegacy, stationGridKwFromSensors, vehicleChargingFromSensors, type EmsSchedule } from "./storageEms.ts";
+import { berlinWeekday, decideEms, EMS_LOCK_MS, EMS_VEHICLE_MAX_AGE_MS, normalizeChargePlan, normalizeSchedule, scheduleFromLegacy, stationGridKwFromSensors, vehicleChargingFromSensors, vehiclePowerKwFromSensors, type EmsSchedule } from "./storageEms.ts";
+import { bookingNote, creditDeltaKwh, debitDeltaKwh, parseBooking, socCapKwh, type PvBooking } from "./pvCredit.ts";
 import { sendSetpointWithRetry } from "./heartbeatReliability.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
 import { housePhasesFromSensors, stationCurrentDeviationA } from "./phaseLimit.ts";
 
-const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode, min_setpoint_guard_since, min_setpoint_confirmed_at, house_measure_mode, house_phase_bindings";
+const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode, min_setpoint_guard_since, min_setpoint_confirmed_at, house_measure_mode, house_phase_bindings, ems_vehicle_charging, capacity_kwh, efficiency_pct, pv_credit_enabled, pv_credit_deduct_vehicle, pv_credit_last_booked_at";
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -36,6 +37,55 @@ export async function fetchHouseFuseA(admin: any, s: { tenant_id: string; locati
 
 /** Höchster Zeitabstand, bei dem Hausanschluss und Stationsleistung als dieselbe Miniserver-Lieferung gelten. */
 const SAME_DELIVERY_MS = 1_000;
+
+export interface PvBookingContext {
+  now: Date;
+  /** Netzleistung am Hausanschluss (+ Bezug); null = fehlt. */
+  gridKw: number | null;
+  /** Gemessene Netzleistung der Station aus dem frischen Snapshot; null = fehlt. */
+  stationMeasuredKw: number | null;
+  sameDelivery: boolean;
+  vehicleCharging: boolean;
+  vehicleKw: number | null;
+  socPct: number | null;
+}
+
+/**
+ * PV-Konto: bucht die Zeit seit der letzten Buchung (Einzahlung, Entnahme, Ablauf, Obergrenze) in einer
+ * Datenbankfunktion mit Zeilensperre. In dieser Zeit galten die Betriebsart und der Sollwert des letzten Laufs.
+ * Konto aus → undefined. Nicht lesbar → null (nur „Nullregelung nur mit PV-Strom“ geht dann in Ruhe). Wirft nie.
+ */
+// deno-lint-ignore no-explicit-any
+export async function bookPvCredit(admin: any, s: any, c: PvBookingContext): Promise<PvBooking | null | undefined> {
+  if (!s.pv_credit_enabled || s.has_battery === false) return undefined;
+  try {
+    const last = s.pv_credit_last_booked_at ? new Date(s.pv_credit_last_booked_at).getTime() : null;
+    const elapsedS = last === null || !Number.isFinite(last) ? 0 : Math.max(0, (c.now.getTime() - last) / 1000);
+    // Lädt ein Fahrzeug (jetzt oder im letzten Lauf), wird nichts gutgeschrieben.
+    const vehicle = c.vehicleCharging || !!s.ems_vehicle_charging;
+    const credit = creditDeltaKwh({
+      mode: s.ems_last_mode, stationKw: c.stationMeasuredKw, houseGridKw: c.gridKw, sameDelivery: c.sameDelivery,
+      vehicleCharging: vehicle, elapsedS, efficiencyPct: s.efficiency_pct,
+    });
+    const debit = debitDeltaKwh({
+      stationKw: c.stationMeasuredKw, lastSetpointKw: Number(s.last_setpoint_kw ?? 0), elapsedS,
+      deductVehicle: !!s.pv_credit_deduct_vehicle, vehicleKw: c.vehicleKw,
+    });
+    const { data, error } = await admin.rpc("book_storage_pv_credit", {
+      p_storage_id: s.id,
+      p_expected_last: s.pv_credit_last_booked_at ?? null,
+      p_now: c.now.toISOString(),
+      p_credit_kwh: credit,
+      p_debit_kwh: debit,
+      p_cap_kwh: socCapKwh({ socPct: c.socPct, minSocPct: Number(s.min_soc_pct ?? 5), capacityKwh: s.capacity_kwh }),
+    });
+    if (error) throw error;
+    return parseBooking(data);
+  } catch (e) {
+    console.warn("[pv-credit] booking:", (e as Error).message);
+    return null;
+  }
+}
 
 /**
  * Wochenplan des Speichers. Ohne gespeicherten Plan (vor der Übernahme) gilt die Umrechnung der alten Einstellungen.
@@ -142,6 +192,12 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       const guard = resolveMinGuard({ minKw: storedMinKw, guardSince: s.min_setpoint_guard_since, trigger: guardTrigger, nowIso: now.toISOString() });
       if (guard.started) patch.min_setpoint_guard_since = guard.guardSince;
 
+      // PV-Konto: Zeit seit der letzten Buchung buchen; der neue Stand gilt für diese Entscheidung.
+      const pv = await bookPvCredit(admin, s, {
+        now, gridKw, stationMeasuredKw, sameDelivery, vehicleCharging,
+        vehicleKw: snapshotFresh ? vehiclePowerKwFromSensors(s.register_bindings, before.sensors) : null, socPct,
+      });
+
       const calc = {
         gridKw,
         currentSetpointKw: current,
@@ -171,6 +227,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         houseFuseA,
         stationLimitA: num(s.station_limit_a),
         marginKw: Number(s.ems_margin_kw ?? 2),
+        pvCreditKwh: pv ? pv.balanceKwh : null,
       });
       const { setpointKw, state } = decision;
 
@@ -195,7 +252,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       const diagnostics = diagnosticsFromSensors(s.register_bindings, after.sensors, after.fetchedAt);
       await writeControlLog(admin, s, {
         event, state: sendError ? "error" : state, reference, prevSetpointKw: current, setpointKw, sentRaw,
-        limiting: decision.limiting ?? (decision.mode === "zero_grid" && state === "active" ? limitingFactor({ ...calc, stationKw: decision.stationKw }) : null),
+        limiting: decision.limiting ?? ((decision.mode === "zero_grid" || decision.mode === "pv_zero_grid") && state === "active" ? limitingFactor({ ...calc, stationKw: decision.stationKw }) : null),
         mode: decision.mode, vehicleCharging, capKw: decision.capKw,
         stationGridKw: stationMeasuredKw, stationSource: decision.stationSource,
         pvSurplusKw: decision.pvSurplusKw, pvMinKw: decision.mode === "pv_surplus" ? Number(s.ems_pv_min_kw ?? 5) : null,
@@ -204,6 +261,11 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         phase: decision.phase,
         // Nur Anzeige: Abweichung der Stationsströme (1030–1034) von der Stationsleistung; ändert den Sollwert nie.
         stationCurrentDevA: snapshotFresh ? stationCurrentDeviationA(s.register_bindings, before.sensors, stationMeasuredKw) : null,
+        ...(pv === undefined ? {} : {
+          pvCreditKwh: pv?.balanceKwh ?? null,
+          pvCreditDeltaKwh: pv?.booked ? Math.round((pv.creditedKwh - pv.withdrawnKwh - pv.expiredKwh - pv.cappedKwh) * 10000) / 10000 : pv ? 0 : null,
+          pvCreditNote: bookingNote(pv),
+        }),
       }, now);
     } catch (e) {
       console.error(`[zero-grid] storage ${s.id}:`, (e as Error).message);

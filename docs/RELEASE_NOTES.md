@@ -1,5 +1,12 @@
 # Versionshinweise
 
+## v1.64.0 – 10.12.2026
+- ELMI: Neues PV-Konto je Station. AICONO zählt den PV-Strom mit, der in den Akku geladen wurde. Die neue Betriebsart „Nullregelung nur mit PV-Strom“ entlädt nur dieses Guthaben. Die bisherigen Betriebsarten arbeiten unverändert.
+- ELMI: Du wählst, ob das Guthaben bis zum Verbrauch gilt oder nach einer einstellbaren Zeit abläuft, und ob Fahrzeugladung aus dem Akku abgezogen wird.
+- ELMI: Akkukapazität und Wirkungsgrad (Hin und Rück) trägst du in der Einrichtung der Station ein. Mit Kapazität ist das Guthaben nie größer als der Strom im Akku.
+- ELMI: Ein Diagramm zeigt eingezahlt, entnommen und verfallen für Tag, Woche, Monat und Jahr. Der Regelverlauf zeigt das PV-Guthaben je Lauf.
+- ELMI-Stationen stehen in Stromhandel und Lastspitzenkappung nicht mehr zur Auswahl; sie werden nur vom Energiemanagement der Station geregelt.
+
 ## v1.63.0 – 10.12.2026
 - ELMI: Die Grenze am Hausanschluss lässt sich wahlweise je Phase (L1/L2/L3) überwachen. Die am stärksten belastete Phase bestimmt, wie viel Netzleistung die Station bekommt. Dafür ordnest du die Wirkleistung je Phase zu; Strom und Spannung sind optional.
 - ELMI: Die Phasenrechnung begrenzt nur zusätzlich. Fehlen Phasenwerte oder passen sie nicht zur Gesamtleistung, rechnet der Regler wie bisher und zeigt das im Regelverlauf.
