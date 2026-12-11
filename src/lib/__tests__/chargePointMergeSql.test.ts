@@ -7,6 +7,7 @@ const sql0120 = readFileSync(process.env.M0120 ?? "drizzle/migrations/0120_charg
 const sql0121 = readFileSync(process.env.M0121 ?? "drizzle/migrations/0121_charge_point_merge_meter_stats.sql", "utf8");
 const sql0122 = readFileSync(process.env.M0122 ?? "drizzle/migrations/0122_charge_point_merge_timeouts.sql", "utf8");
 const sql0123 = readFileSync(process.env.M0123 ?? "drizzle/migrations/0123_charge_point_merge_execution_timeout.sql", "utf8");
+const sql0124 = readFileSync(process.env.M0124 ?? "drizzle/migrations/0124_charge_point_merge_report.sql", "utf8");
 const db = new PGlite();
 const T = "00000000-0000-0000-0000-0000000000a1";
 const S = "00000000-0000-0000-0000-0000000000c1";
@@ -63,13 +64,16 @@ beforeAll(async () => {
     CREATE TABLE adhoc_payment_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), charge_point_id uuid);
     CREATE TABLE roaming_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), charge_point_id uuid);
     CREATE TABLE audit_logs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_user_id uuid, tenant_id uuid, action text,
-      entity_type text, entity_id uuid, entity_label text, before jsonb, after jsonb, metadata jsonb);
+      entity_type text, entity_id uuid, entity_label text, before jsonb, after jsonb, metadata jsonb,
+      created_at timestamptz DEFAULT now(), actor_email text);
+    CREATE TABLE profiles(user_id uuid, email text);
   `);
   await db.exec(sql);
   await db.exec(sql0120);
   await db.exec(sql0121);
   await db.exec(sql0122);
   await db.exec(sql0123);
+  await db.exec(sql0124);
 }, 30000);
 afterAll(() => db.close());
 
@@ -201,5 +205,49 @@ describe("Migration 0119: Zusammenführen", () => {
     await db.exec(`CREATE OR REPLACE FUNCTION can_admin_charge_point(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$`);
     await db.exec(`UPDATE charge_points SET tenant_id='00000000-0000-0000-0000-0000000000ff' WHERE id='${S}'`);
     await expect(preview()).rejects.toThrow(/forbidden/);
+  });
+});
+
+describe("Migration 0124: Abschlussbericht", () => {
+  const reports = async () => (await one<{ r: any[] }>(`SELECT charge_point_merge_reports('${D}') AS r`)).r;
+
+  it("hält Quelle, Ziel, verschobene Zeilen und bestandene Prüfungen fest", async () => {
+    await db.exec(`INSERT INTO charging_sessions(id, tenant_id, charge_point_id, connector_id, status, energy_kwh, source)
+      VALUES('00000000-0000-0000-0000-0000000000e9', '${T}', '${D}', 1, 'completed', 7.25, 'modbus')`);
+    const p = await approvedPreview();
+    await db.query(`SELECT merge_charge_point_into_station('${S}', '${D}', $1)`, [JSON.stringify(p)]);
+    const list = await reports();
+    expect(list).toHaveLength(1);
+    const r = list[0].report;
+    expect(list[0].source_name).toBe("ELMI alt");
+    expect(r.source_before.ocpp_id).toBe("ELMI-OCPP");
+    expect(r.source_before.status).toBe("available");
+    expect(r.target_before.sessions).toBe(1);
+    expect(r.moved).toMatchObject({ sessions: 1, meter_samples: 1, message_logs: 1, cumulative_readings: 1, power_readings: 1, credentials: 1, capabilities: 1 });
+    expect(r.after.source).toMatchObject({ status: "archived", sessions: 0, meter_samples: 0, meter_archived: true });
+    expect(r.after.target).toMatchObject({ sessions: 2, modbus_sessions: 1, ocpp_id: "ELMI-OCPP", ocpp_link: "external" });
+    expect(Number(r.after.target.moved_energy_kwh)).toBe(12.5);
+    expect(r.checks).toHaveLength(18);
+    expect(r.checks.every((c: any) => c.ok === true)).toBe(true);
+    expect(r.all_passed).toBe(true);
+    expect(r.after.invoices.count).toBe(1);
+    expect(JSON.stringify(r.sessions)).not.toContain("RFID1");
+  });
+
+  it("eine abweichende Messwert-Anzahl bricht ohne jede Änderung und ohne Bericht ab", async () => {
+    const p = await approvedPreview();
+    p.counts.meter_samples = 5;
+    await expect(db.query(`SELECT merge_charge_point_into_station('${S}', '${D}', $1)`, [JSON.stringify(p)])).rejects.toThrow(/merge_verification_failed: meter_samples_moved/);
+    expect((await one<{ n: number }>(`SELECT count(*)::int n FROM ocpp_meter_samples WHERE charge_point_id='${S}'`)).n).toBe(1);
+    expect((await one<{ s: string }>(`SELECT status s FROM charge_points WHERE id='${S}'`)).s).toBe("available");
+    expect(await reports()).toEqual([]);
+  });
+
+  it("Berichte sind nur für berechtigte Admins lesbar und die Zeitlimits bleiben erhalten", async () => {
+    await db.exec(`CREATE OR REPLACE FUNCTION can_admin_charge_point(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$`);
+    await expect(reports()).rejects.toThrow(/forbidden/);
+    await db.exec(`CREATE OR REPLACE FUNCTION can_admin_charge_point(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$`);
+    const cfg = (await one<{ proconfig: string[] }>(`SELECT proconfig FROM pg_proc WHERE proname='merge_charge_point_into_station'`)).proconfig;
+    expect(cfg).toEqual(expect.arrayContaining(["statement_timeout=15min", "lock_timeout=10s"]));
   });
 });

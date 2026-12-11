@@ -1,5 +1,9 @@
 # Versionshinweise
 
+## v1.66.3 – 11.12.2026
+- Abschlussbericht der Zusammenführung: Nach dem Verbinden eines alten OCPP-Eintrags mit einer Station steht im Reiter „OCPP“ ein Bericht als PDF und CSV bereit. Er zeigt den Bestand vorher und nachher, die übertragenen Datensätze und alle Prüfergebnisse.
+- Besteht eine der Prüfungen nicht, wird die Zusammenführung vollständig zurückgenommen.
+
 ## v1.66.2 – 11.12.2026
 - Modbus-Station mit einem alten OCPP-Eintrag verbinden: Im Reiter „OCPP“ zeigt „Mit bestehender Station verbinden“ zuerst eine Vorschau aller betroffenen Ladevorgänge, Messwerte und Zählerstände.
 - Das Zusammenführen erfolgt erst nach Bestätigung durch Eingabe des Stationsnamens. Rechnungen und vorhandene Modbus-Ladevorgänge bleiben unverändert; der alte Eintrag wird archiviert, nicht gelöscht.

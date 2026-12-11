@@ -17388,12 +17388,24 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      charge_point_merge_check: {
+        Args: { p_actual: Json; p_expected: Json; p_key: string }
+        Returns: Json
+      }
+      charge_point_merge_invoice_fingerprint: {
+        Args: { p_session_ids: string[] }
+        Returns: Json
+      }
       charge_point_merge_meter_stats: {
         Args: { p_source_id: string; p_target_id: string }
         Returns: Json
       }
       charge_point_merge_preview: {
         Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
+      charge_point_merge_reports: {
+        Args: { p_charge_point_id: string }
         Returns: Json
       }
       charge_point_merge_sample_count: {

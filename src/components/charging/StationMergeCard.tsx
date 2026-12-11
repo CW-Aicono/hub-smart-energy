@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { GitMerge, Loader2, TriangleAlert } from "lucide-react";
+import { CircleCheck, FileDown, GitMerge, Loader2, TriangleAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useTranslation } from "@/hooks/useTranslation";
 import { toast } from "@/hooks/use-toast";
@@ -11,6 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  buildMergeReportDocument, downloadReportBlob, mergeReportCsv, mergeReportFilename, reportDateTime, reportPassed,
+  type MergeReportEntry,
+} from "@/lib/stationMergeReport";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface MergePreview {
@@ -52,7 +56,32 @@ export default function StationMergeCard({ targetId, isAdmin }: { targetId: stri
     },
   });
 
-  if (!isAdmin || candidates.length === 0) return null;
+  const { data: reports = [] } = useQuery({
+    queryKey: ["station-merge-reports", targetId],
+    enabled: isAdmin,
+    queryFn: async () => {
+      const { data, error } = await (supabase.rpc as any)("charge_point_merge_reports", { p_charge_point_id: targetId });
+      if (error) throw error;
+      return (data ?? []) as MergeReportEntry[];
+    },
+  });
+
+  const exportReport = async (entry: MergeReportEntry, kind: "pdf" | "csv") => {
+    try {
+      const doc = buildMergeReportDocument(entry, tr);
+      if (!doc) return;
+      if (kind === "csv") {
+        downloadReportBlob(new Blob([mergeReportCsv(doc)], { type: "text/csv;charset=utf-8" }), mergeReportFilename(entry, "csv"));
+        return;
+      }
+      const { mergeReportPdf } = await import("@/lib/stationMergeReportPdf");
+      downloadReportBlob(mergeReportPdf(doc, `${tr("stationMergeReport.footer")} ${reportDateTime(new Date().toISOString())}`), mergeReportFilename(entry, "pdf"));
+    } catch (e) {
+      toast({ title: tr("stationMergeReport.downloadFailed"), description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    }
+  };
+
+  if (!isAdmin || (candidates.length === 0 && reports.length === 0)) return null;
   const statsComplete = !!preview && ["meter_samples", "cumulative_readings", "power_readings", "cumulative_conflicts", "power_conflicts"]
     .every((key) => Number(preview.counts[key]) >= 0);
   const mergeAllowed = !!preview?.can_merge && statsComplete
@@ -101,14 +130,15 @@ export default function StationMergeCard({ targetId, isAdmin }: { targetId: stri
       queryClient.invalidateQueries({ queryKey: ["charge-point-connectors"] }),
       queryClient.invalidateQueries({ queryKey: ["charging-sessions"] }),
       queryClient.invalidateQueries({ queryKey: ["station-merge-candidates", targetId] }),
+      queryClient.invalidateQueries({ queryKey: ["station-merge-reports", targetId] }),
     ]);
   };
 
   return (
     <Card>
-      <CardHeader><CardTitle className="flex items-center gap-2"><GitMerge className="h-4 w-4" />{tr("stationMerge.title")}</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2"><GitMerge className="h-4 w-4" />{tr(candidates.length > 0 ? "stationMerge.title" : "stationMergeReport.cardTitle")}</CardTitle></CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm text-muted-foreground">{tr("stationMerge.subtitle")}</p>
+        {candidates.length > 0 && <p className="text-sm text-muted-foreground">{tr("stationMerge.subtitle")}</p>}
         {candidates.map((source) => (
           <div key={source.id} className="flex items-center justify-between gap-3 rounded-lg border p-3 flex-wrap">
             <div className="min-w-0">
@@ -120,6 +150,35 @@ export default function StationMergeCard({ targetId, isAdmin }: { targetId: stri
             </Button>
           </div>
         ))}
+        {reports.length > 0 && (
+          <div className="space-y-3" data-testid="merge-reports">
+            {candidates.length > 0 && <h3 className="text-sm font-semibold pt-2">{tr("stationMergeReport.cardTitle")}</h3>}
+            <p className="text-sm text-muted-foreground">{tr("stationMergeReport.cardHint")}</p>
+            {reports.map((entry) => {
+              const passed = !!entry.report && reportPassed(entry.report);
+              return (
+                <div key={entry.id} className="flex items-center justify-between gap-3 rounded-lg border p-3 flex-wrap">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-medium text-sm break-words">{entry.source_name || "—"}</p>
+                    <p className="text-xs text-muted-foreground">{reportDateTime(entry.created_at)}{entry.actor_email ? ` · ${entry.actor_email}` : ""}</p>
+                    {entry.report ? (
+                      <Badge variant={passed ? "outline" : "destructive"} className="gap-1">
+                        {passed ? <CircleCheck className="h-3 w-3" /> : <TriangleAlert className="h-3 w-3" />}
+                        {tr(passed ? "stationMergeReport.passed" : "stationMergeReport.failed")}
+                      </Badge>
+                    ) : <p className="text-xs text-muted-foreground">{tr("stationMergeReport.noReport")}</p>}
+                  </div>
+                  {entry.report && (
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" onClick={() => void exportReport(entry, "pdf")}><FileDown className="h-4 w-4 mr-2" />PDF</Button>
+                      <Button variant="outline" size="sm" onClick={() => void exportReport(entry, "csv")}><FileDown className="h-4 w-4 mr-2" />CSV</Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </CardContent>
 
       <Dialog open={open} onOpenChange={(v) => { if (!merging) setOpen(v); }}>
