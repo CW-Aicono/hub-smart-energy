@@ -358,7 +358,8 @@
 - [x] Teil B Schritt 3a (v1.66.2, Staging): Vorschau der ELMI-Zusammenführung in der Anwendung und abgesicherte Transaktion, Migrationen 0119–0123, 8 SQL-Tests; reale Vorschau 11 Vorgänge / 351,163 kWh, keine Rechnungen/Profile/Konflikte; erste Ausführung nach 2 min vollständig zurückgerollt, keine Teilübernahme
 - [x] Vorschau von Leon am 11.12. um 09:35 UTC freigegeben; nach erfolgreicher Browserprüfung `merge_charge_point_into_station` in Staging ausführen und Ergebnis nachlesen
 - [x] Abschlussbericht der Zusammenführung (v1.66.3, Staging): Bestand vorher/nachher, übertragene Datensätze, 18 Prüfungen, Export PDF/CSV; fehlgeschlagene Prüfung rollt alles zurück
-- [ ] ELMI-Zusammenführung in Staging ausführen (von Leon freigegeben, noch nicht ausgeführt): Vorschau zählt die Messwerte derzeit nicht fertig
+- [ ] ELMI-Zusammenführung in Staging ausführen (von Leon freigegeben): zwei Versuche als Einzeltransaktion abgebrochen und zurückgerollt (2 min, 15 min; 628.659 Messwerte auf der Tiny-Instanz zu langsam). Wartet auf Leon: Weg wählen (Messwerte in Teilschritten vorab umziehen, größere Datenbank-Instanz für den Lauf, oder alte Messwerte nicht umziehen)
+- [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download), sobald die Zusammenführung durch ist
 - [ ] Teil B Schritt 3b: `configurationProbe.ts` (nur Abfragen), „Nur OCPP“ mit einem Profil, Wechsel der Anbindung, OCPP-/Modbus-Werte nebeneinander
 - [ ] Separater Datenqualitätsfehler: bestehender Modbus-Ladevorgang der ELMI mit 60.773,322 kWh / 942.000 kW durch falsche Einheit/Skalierung prüfen (nicht Teil der Zusammenführung)
 - [ ] Ladevorgang aus Modbus an der echten ELMI prüfen, sobald ein Auto lädt (wartet auf Nutzer)
