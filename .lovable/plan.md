@@ -21,13 +21,11 @@ Die Auswahl allein reicht nicht. Diese Version behebt die Lücken des PV-Reglers
 **Ladepunkt-Seite, Reiter Energie, Karte „PV-Überschussladen“**
 
 - Je Anschluss eine Auswahl mit den drei Modi und je einem Satz Erklärung.
-- Der gewählte Modus erscheint zusätzlich als kleines Etikett an der Anschluss-Kachel.
-- Die PV-Modi sind nur wählbar, wenn PV-Überschussladen eingeschaltet und ein Referenzzähler gewählt ist (am Ladepunkt oder in seiner Gruppe). Sonst steht dort ein Hinweis, was fehlt.
+- Die PV-Modi sind nur wählbar, wenn PV-Überschussladen eingeschaltet und ein Referenzzähler gewählt ist; sonst steht dort, was fehlt.
 - Bei der Mindestleistung steht künftig, wofür sie gilt: Schwelle für „PV-Überschuss“ und Grundleistung für „Min + PV“.
 - Die Mindestleistung lässt sich nicht mehr unter 6 A (dreiphasig rund 4,2 kW) speichern. Neben dem Wert in kW steht der Wert in A.
 - Bestehende Einstellungen unter 6 A werden nicht still geändert: Der Regler rechnet mit 6 A, die Oberfläche zeigt einen Hinweis, bis der Wert angepasst ist.
 - Unterstützt eine Wallbox keine Ladeprofile, wird „PV-Überschuss“ nicht angeboten, weil sie nicht pausieren kann. Ein Hinweis erklärt das.
-- Stationen, die über das Energiemanagement geregelt werden (z. B. ELMI), zeigen die Auswahl nicht.
 
 **Gruppen-Einstellung PV-Überschussladen**
 
@@ -49,7 +47,6 @@ Die Auswahl allein reicht nicht. Diese Version behebt die Lücken des PV-Reglers
 
 - Ein Fahrzeug gilt als angeschlossen bei den Zuständen Charging, SuspendedEVSE oder SuspendedEV. Erkannt wird das über die gemeinsame Statusfunktion, nicht per Textvergleich.
 - Ein pausiertes Fahrzeug startet wieder, sobald der Überschuss reicht, aber nur, wenn sein Ladevorgang noch offen ist.
-- Die Mindestleistung beträgt im Regler immer mindestens 6 A.
 - Beim Wechsel auf Sofortladen wird die PV-Begrenzung sofort entfernt.
 - Einmalig je Wallbox wird die alte PV-Begrenzung für die ganze Wallbox gelöscht, bevor die neue je Anschluss gilt. Es bleibt kein Restprofil zurück.
 - Die Begrenzung wird je Anschluss gesendet. Kann eine Wallbox nur als Ganzes begrenzt werden, gilt der höhere Wert; die Oberfläche weist darauf hin.
@@ -146,7 +143,7 @@ Von dir bestätigt:
 - `charge_points.usage_type` (`private` oder `public`, Standard `private`); Wechsel in der Oberfläche über die Funktion `set_charge_point_usage_type` (Tenant- und Rollenprüfung), die bei `public` die Anschlüsse auf `immediate` setzt und Günstig-Laden in `charge_points.energy_settings` ausschaltet; `charge_point_groups.energy_settings` bleibt unverändert.
 - Trigger auf `charge_point_connectors` (`charging_mode`) und auf `charge_points` (`usage_type`): prüfen bei jeder Änderung dieselben Regeln (öffentlich → nur `immediate`; `supports_charging_profile = false` → kein `pv_surplus_only`; `data_source = 'loxone'` → keine Änderung) und schreiben den Audit-Eintrag. Grund: Die Zugriffsregel erlaubt Tenant-Admins weiterhin direkte Updates an den Funktionen vorbei. Die Funktionen prüfen nur noch die Berechtigung, die Regeln liegen einmal im Trigger.
 - `solar-charging-scheduler` behandelt öffentliche Ladepunkte immer als Sofortladen; `cheap-charging-scheduler` überspringt sie immer, auch bei Günstig-Laden aus der Gruppe, und entfernt eine bestehende Günstig-Lade-Begrenzung.
-- `charge_points.controlled_by_charge_point_id` (Verweis auf die regelnde Station, sonst leer); gesetzt per Migration für den alten OCPP-Eintrag über seine Staging-ID; fehlt die Zeile (Live), passiert nichts und es gibt keinen Fehler. Doppel-Einträge in Live werden vor A6 nur als Liste gemeldet, nie automatisch markiert. Schutz der Spalte per Trigger: Änderung nur mit `can_portal_write(…, 'technical')` oder durch `merge_charge_point_into_station`, kein Verweis auf sich selbst, Ziel muss eine Station mit Modbus-Regelung sein. `isOcppControlled` gilt nur, wenn `data_source <> 'loxone'` und die Markierung leer ist. Trigger auf `pending_ocpp_commands` (schon in Teil A): lehnt `SetChargingProfile` und leistungsbezogenes `ChangeConfiguration` für Ladepunkte mit `data_source = 'loxone'` oder gesetzter Markierung ab. `set_connector_charging_mode` und der Trigger auf den Anschlüssen lehnen markierte Ladepunkte ab.
+- `charge_points.controlled_by_charge_point_id` (Verweis auf die regelnde Station, sonst leer); gesetzt per Migration für den alten OCPP-Eintrag über seine Staging-ID; fehlt die Zeile (Live), passiert nichts und es gibt keinen Fehler. Doppel-Einträge in Live werden vor A6 nur als Liste gemeldet, nie automatisch markiert. Reihenfolge in 0115: erst setzen (nur `WHERE controlled_by_charge_point_id IS NULL`), dann den Schutz-Trigger anlegen; er prüft nur bei `IS DISTINCT FROM`. In Teil B und C bleibt die Bedingung „Markierung leer“ in `isOcppControlled` und im Trigger erhalten. Schutz der Spalte per Trigger: Änderung nur mit `can_portal_write(…, 'technical')` oder durch `merge_charge_point_into_station`, kein Verweis auf sich selbst, Ziel muss eine Station mit Modbus-Regelung sein. `isOcppControlled` gilt nur, wenn `data_source <> 'loxone'` und die Markierung leer ist. Trigger auf `pending_ocpp_commands` (schon in Teil A): lehnt `SetChargingProfile` und leistungsbezogenes `ChangeConfiguration` für Ladepunkte mit `data_source = 'loxone'` oder gesetzter Markierung ab. `set_connector_charging_mode` und der Trigger auf den Anschlüssen lehnen markierte Ladepunkte ab.
 - `charge_point_active_profile`: eindeutiger Schlüssel künftig `(charge_point_id, connector_id, profile_purpose, source)` statt ohne `source`.
 - `solar_charging_config.min_charge_power_w`: Prüfung auf mindestens 6 A beim Speichern über die Oberfläche; bestehende Zeilen bleiben unverändert.
 
@@ -182,7 +179,7 @@ Von dir bestätigt:
 - Gruppe mit Günstig-Laden, ein privater und ein öffentlicher Ladepunkt → nur der private wird verschoben; die Gruppen-Einstellung bleibt beim Wechsel auf öffentlich unverändert; „Für alle setzen“ überspringt den öffentlichen.
 - Privat/öffentlich: Umschalten durch fremden Tenant oder Nicht-Admin wird abgelehnt; öffentlicher Ladepunkt wird vom Günstig-Laden übersprungen; Leistungsgrenze und Lastmanagement wirken an öffentlichen Ladepunkten weiter; öffentlicher Ladepunkt lehnt PV-Modi ab; Wechsel auf öffentlich setzt Anschlüsse auf Sofortladen und entfernt die PV-Begrenzung; bestehende Ladepunkte sind privat.
 - ELMI: Überschuss-Rechnung mit gekoppeltem Speicher liefert ohne PV-Ladeleistung dieselben Werte wie vorher; Sofort-Lauf für einen Ladepunkt löst keine Nullregelung und keinen Heartbeat aus; Fehler im Wallbox-Teil stoppt die Nullregelung nicht; Umschalten an einer ELMI wird abgelehnt.
-- Markierung: Tenant-Admin kann sie per direktem Update weder leeren noch setzen; Verweis auf sich selbst und auf eine Station ohne Modbus wird abgelehnt; Migration ohne die Staging-Zeile läuft fehlerfrei; Ladeprofil an die OCPP-ID eines markierten Eintrags wird abgelehnt; jeder der sechs Regler überspringt ihn, auch mit PV-Überschuss in seiner Gruppe; Lademodus-Wechsel wird abgelehnt; Wallbox ohne Markierung ist nicht betroffen.
+- Markierung: Tenant-Admin kann sie per direktem Update weder leeren noch setzen; Verweis auf sich selbst und auf eine Station ohne Modbus wird abgelehnt; Migration ohne die Staging-Zeile und zweimal hintereinander läuft fehlerfrei, Wert unverändert; markierter Eintrag ist auch nach Teil B und Teil C gesperrt; Ladeprofil an die OCPP-ID eines markierten Eintrags wird abgelehnt; jeder der sechs Regler überspringt ihn, auch mit PV-Überschuss in seiner Gruppe; Lademodus-Wechsel wird abgelehnt; Wallbox ohne Markierung ist nicht betroffen.
 - Sofort-Lauf: fremder Tenant und Nicht-Admin werden abgelehnt, eine mitgeschickte Tenant-ID wird ignoriert.
 - Wechsel auf Sofortladen entfernt die PV-Begrenzung.
 - Datenbank: fremder Tenant, Nicht-Admin und ungültiger Modus werden abgelehnt; Tenant-Admin A kann Anschlüsse von Tenant B nicht ändern; Wallbox ohne Ladeprofile lehnt „PV-Überschuss“ ab.
