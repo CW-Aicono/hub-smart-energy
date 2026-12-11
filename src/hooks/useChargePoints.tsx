@@ -96,6 +96,7 @@ export function useChargePoints() {
         .from("charge_points")
         .select("*")
         .eq("tenant_id", tenant!.id)
+        .neq("status", "archived")
         .order("name");
       if (error) throw error;
       const rows = (data ?? []) as unknown as ChargePoint[];

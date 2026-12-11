@@ -17388,6 +17388,18 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      charge_point_merge_meter_stats: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
+      charge_point_merge_preview: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
+      charge_point_merge_sample_count: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: number
+      }
       charge_point_modbus_controlled: {
         Args: { p_controlled_by: string; p_data_source: string }
         Returns: boolean
@@ -18203,6 +18215,10 @@ export type Database = {
       license_term_end: {
         Args: { p_months: number; p_start: string }
         Returns: string
+      }
+      merge_charge_point_into_station: {
+        Args: { p_preview: Json; p_source_id: string; p_target_id: string }
+        Returns: Json
       }
       merge_duplicate_meter: {
         Args: {

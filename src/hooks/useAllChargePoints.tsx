@@ -18,6 +18,7 @@ export function useAllChargePoints() {
       const { data, error } = await supabase
         .from("charge_points")
         .select("*")
+        .neq("status", "archived")
         .order("name");
       if (error) throw error;
       return (data ?? []) as unknown as ChargePoint[];

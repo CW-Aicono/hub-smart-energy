@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.66.2 – 11.12.2026
+- Modbus-Station mit einem alten OCPP-Eintrag verbinden: Im Reiter „OCPP“ zeigt „Mit bestehender Station verbinden“ zuerst eine Vorschau aller betroffenen Ladevorgänge, Messwerte und Zählerstände.
+- Das Zusammenführen erfolgt erst nach Bestätigung durch Eingabe des Stationsnamens. Rechnungen und vorhandene Modbus-Ladevorgänge bleiben unverändert; der alte Eintrag wird archiviert, nicht gelöscht.
+- Bei einem offenen Ladevorgang, offenen Befehl oder Zählerkonflikt wird ohne Änderung abgebrochen. Die OCPP-Anbindung bleibt zunächst unverändert; der Wechsel zu AICONO erfolgt separat.
+
 ## v1.66.1 – 11.12.2026
 - Ladepunkt: Der Reiter „OCPP-Log“ heißt jetzt „OCPP“. Oben stehen die Verbindung (Adresse für die Wallbox, Ladepunkt-ID, Verschlüsselung, Anmeldung) und das Passwort, darunter alle OCPP-Daten der Wallbox mit Zeitpunkt und „veraltet“-Hinweis, zuletzt der Verlauf.
 - OCPP-Passwort: wird nicht mehr angezeigt und nicht mehr lesbar gespeichert. „Neu erzeugen“ zeigt das neue Passwort genau einmal. Bestehende Wallboxen verbinden sich weiter mit ihrem bisherigen Passwort.

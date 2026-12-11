@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import OcppLogViewer from "@/components/charging/OcppLogViewer";
+import StationMergeCard from "@/components/charging/StationMergeCard";
 import { getOcppWssUrl, getOcppWsUrl } from "@/lib/ocppEnvironment";
 import { isChargePointOnline } from "@/lib/formatCharging";
 import { showsOcppTabContent } from "@/lib/chargePointConnection";
@@ -50,15 +51,19 @@ export default function OcppTab({ chargePoint: cp, connectors, isAdmin, onReques
 
   if (!showsOcppTabContent(cp)) {
     return (
-      <Card>
-        <CardHeader><CardTitle>{tr("ocppTab.externalTitle")}</CardTitle></CardHeader>
-        <CardContent><p className="text-sm text-muted-foreground" data-testid="ocpp-external-note">{tr("ocppTab.externalNote")}</p></CardContent>
-      </Card>
+      <div className="space-y-6">
+        <StationMergeCard targetId={cp.id} isAdmin={isAdmin} />
+        <Card>
+          <CardHeader><CardTitle>{tr("ocppTab.externalTitle")}</CardTitle></CardHeader>
+          <CardContent><p className="text-sm text-muted-foreground" data-testid="ocpp-external-note">{tr("ocppTab.externalNote")}</p></CardContent>
+        </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      <StationMergeCard targetId={cp.id} isAdmin={isAdmin} />
       <ConnectionCard cp={cp} isAdmin={isAdmin} tr={tr} />
       <ValuesCard cp={cp} connectors={connectors} isAdmin={isAdmin} tr={tr} onRequestConfiguration={onRequestConfiguration} />
       <div className="space-y-2">

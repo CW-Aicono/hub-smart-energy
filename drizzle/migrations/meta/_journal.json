@@ -834,6 +834,41 @@
       "when": 1796973425055,
       "tag": "0118_ocpp_password_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796981600069,
+      "tag": "0119_charge_point_merge_preview",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796982083533,
+      "tag": "0120_charge_point_merge_sample_count",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796982234294,
+      "tag": "0121_charge_point_merge_meter_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1796982350156,
+      "tag": "0122_charge_point_merge_timeouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796982596911,
+      "tag": "0123_charge_point_merge_execution_timeout",
+      "breakpoints": true
     }
   ]
 }

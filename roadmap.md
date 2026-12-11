@@ -355,7 +355,10 @@
 - [x] Teil B Schritt 2 (v1.66.1, Staging): Reiter „OCPP“ mit Verbindung, Passwort (nur „Neu erzeugen“, einmal sichtbar, gespeichert nur als Prüfwert, Migration 0118), OCPP-Daten und Verlauf; Liste der Ladevorgänge mit Anschluss und Spitzenleistung
 - [ ] Teil B: OCPP- und Modbus-Werte nebeneinander mit Abweichungsmarkierung (mit Schritt 3, sobald „OCPP an AICONO“ an einer Modbus-Station wählbar ist)
 - [ ] Extern: Live-Deploy v1.66.1 – zuerst `ocpp-persistent-api` und `ocpp-password-rotate`, dann Migration 0118, dann Oberfläche
-- [ ] Teil B Schritt 3: Zusammenführen des alten OCPP-Eintrags der ELMI, `configurationProbe.ts` (nur Abfragen), „Nur OCPP“ mit einem Profil, Wechsel der Anbindung
+- [x] Teil B Schritt 3a (v1.66.2, Staging): Vorschau der ELMI-Zusammenführung in der Anwendung und abgesicherte Transaktion, Migrationen 0119–0123, 8 SQL-Tests; reale Vorschau 11 Vorgänge / 351,163 kWh, keine Rechnungen/Profile/Konflikte; erste Ausführung nach 2 min vollständig zurückgerollt, keine Teilübernahme
+- [x] Vorschau von Leon am 11.12. um 09:35 UTC freigegeben; nach erfolgreicher Browserprüfung `merge_charge_point_into_station` in Staging ausführen und Ergebnis nachlesen
+- [ ] Teil B Schritt 3b: `configurationProbe.ts` (nur Abfragen), „Nur OCPP“ mit einem Profil, Wechsel der Anbindung, OCPP-/Modbus-Werte nebeneinander
+- [ ] Separater Datenqualitätsfehler: bestehender Modbus-Ladevorgang der ELMI mit 60.773,322 kWh / 942.000 kW durch falsche Einheit/Skalierung prüfen (nicht Teil der Zusammenführung)
 - [ ] Ladevorgang aus Modbus an der echten ELMI prüfen, sobald ein Auto lädt (wartet auf Nutzer)
 - [ ] Teil C (v1.67.0): Vorlage „ELMI Power AiO 360“ beim Anlegen wählbar, Tabelle `station_templates`
 - [ ] Teil D (v1.68.0): statisches Lastmanagement ohne Messgerät

@@ -1,0 +1,2 @@
+-- v1.66.2: Einmalige manuelle Zusammenführung mit 628.659 Messwerten; atomarer Lauf ohne Teilübernahme.
+ALTER FUNCTION public.merge_charge_point_into_station(uuid, uuid, jsonb) SET statement_timeout = '15min';
