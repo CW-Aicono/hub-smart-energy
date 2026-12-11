@@ -1,4 +1,5 @@
 import type React from "react";
+import { needsHouseMeter } from "../../../supabase/functions/_shared/staticLimit";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -111,18 +112,21 @@ interface Props {
   onChange: (schedule: FormSchedule) => void;
   /** PV-Konto eingeschaltet: nur dann ist „Nullregelung nur mit PV-Strom“ wählbar. */
   pvCredit?: boolean;
+  /** Statisches Lastmanagement: Betriebsarten, die einen Messwert am Hausanschluss brauchen, sind ausgegraut. */
+  staticLoad?: boolean;
 }
 
 /**
  * Wochenplan: Grundeinstellung und Zeitfenster. Jede Zeile hat Uhrzeit, Wochentage und direkt dahinter die Betriebsart;
  * bei „Batterie laden“ stehen Ladestrategie und Ziel-Ladestand in derselben Zeile.
  */
-export function WeekScheduleSection({ schedule, hasBattery, canEdit, onChange, minKw = EMS_MIN_POWER_KW, pvCredit = false }: Props) {
+export function WeekScheduleSection({ schedule, hasBattery, canEdit, onChange, minKw = EMS_MIN_POWER_KW, pvCredit = false, staticLoad = false }: Props) {
   const { t: tr } = useTranslation();
   const t = (k: string) => tr(k as any);
   // „Nullregelung nur mit PV-Strom“ nur mit PV-Konto – ein Fenster, das sie schon nutzt, behält die Auswahl.
   const baseModes: ScheduleMode[] = hasBattery ? BATTERY_WINDOW_MODES : STATION_ONLY_MODES;
   const modesFor = (current: ScheduleMode) => baseModes.filter((m) => m !== "pv_zero_grid" || pvCredit || current === "pv_zero_grid");
+  const blocked = (m: ScheduleMode) => staticLoad && needsHouseMeter(m);
   const setWindow = (index: number, patch: Partial<FormWindow>) =>
     onChange({ ...schedule, windows: schedule.windows.map((w, i) => (i === index ? { ...w, ...patch } : w)) });
   return (
@@ -137,7 +141,7 @@ export function WeekScheduleSection({ schedule, hasBattery, canEdit, onChange, m
           <Label>{t("ems.defaultMode")}</Label>
           <Select value={schedule.default_mode} onValueChange={(v) => onChange({ ...schedule, default_mode: v as ScheduleMode })} disabled={!canEdit}>
             <SelectTrigger aria-label={t("ems.defaultMode")}><SelectValue /></SelectTrigger>
-            <SelectContent>{STATION_ONLY_MODES.map((m) => <SelectItem key={m} value={m}>{t(`ems.sched.${m}`)}</SelectItem>)}</SelectContent>
+            <SelectContent>{STATION_ONLY_MODES.map((m) => <SelectItem key={m} value={m} disabled={blocked(m)}>{t(`ems.sched.${m}`)}</SelectItem>)}</SelectContent>
           </Select>
         </div>
       )}
@@ -146,6 +150,7 @@ export function WeekScheduleSection({ schedule, hasBattery, canEdit, onChange, m
           {t("ems.legacyDefault").replace("{mode}", t(`ems.sched.${schedule.default_mode}`))}
         </p>
       )}
+      {staticLoad && <p className="text-xs text-muted-foreground" data-testid="static-modes-hint">{t("ems.staticModesHint")}</p>}
       {schedule.windows.length === 0 && <p className="text-xs text-muted-foreground">{t(hasBattery ? "ems.noWindowsIdle" : "ems.noWindows")}</p>}
       {schedule.windows.map((w, i) => (
         <div key={i} className="flex flex-wrap items-end gap-3 rounded-md border p-3" data-testid="schedule-window">
@@ -167,7 +172,7 @@ export function WeekScheduleSection({ schedule, hasBattery, canEdit, onChange, m
           <div className="w-56"><Label>{t("ems.windowMode")}</Label>
             <Select value={w.mode} onValueChange={(v) => setWindow(i, { mode: v as ScheduleMode })} disabled={!canEdit}>
               <SelectTrigger aria-label={`${t("ems.windowMode")} ${i + 1}`}><SelectValue /></SelectTrigger>
-              <SelectContent>{modesFor(w.mode).map((m) => <SelectItem key={m} value={m}>{t(`ems.sched.${m}`)}</SelectItem>)}</SelectContent>
+              <SelectContent>{modesFor(w.mode).map((m) => <SelectItem key={m} value={m} disabled={blocked(m)}>{t(`ems.sched.${m}`)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           {w.mode === "grid_charge" && (<>

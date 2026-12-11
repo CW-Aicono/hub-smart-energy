@@ -26,12 +26,13 @@ import StorageControlHistoryCard from "@/components/charging/StorageControlHisto
 import { berlinNowMinutes, MODE_COLORS, modeStyle, TimelineRow, WeekOverview, WeekScheduleSection } from "@/components/charging/EmsWeekSchedule";
 import { Checkbox } from "@/components/ui/checkbox";
 import { hiddenRegisterGroups, stationEnergySections, type StationEnergySection } from "@/lib/chargePointConnection";
-import { buildStationSetupForm, fromFormSchedule, parseDe, scheduleDayRows, stationSetupBody, stationSetupEms, stationSetupInput, withBattery, type MinPowerContext, type StationSetupForm } from "@/lib/stationEnergySetup";
+import { buildStationSetupForm, fromFormSchedule, parseDe, scheduleDayRows, stationSetupBody, stationSetupEms, stationSetupInput, withBattery, withLoadMode, type MinPowerContext, type StationSetupForm } from "@/lib/stationEnergySetup";
 import { resolveLoxoneSources, type LoxoneChargePointLive } from "@/lib/loxoneChargePoint";
 import { useLinkedStorages } from "@/hooks/useLoxoneChargePointLive";
 import { berlinWeekday, EMS_MIN_CONFIRM_BELOW_KW, EMS_MIN_POWER_FLOOR_KW, EMS_MIN_POWER_KW, fuseKw, scheduleModes, stationGridKwFromSensors, type ScheduleMode } from "../../../supabase/functions/_shared/storageEms";
 import { batteryReported, MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, minPowerConfirmed, validateStationSetup } from "../../../supabase/functions/_shared/stationSetup";
 import { sensorPowerKw } from "../../../supabase/functions/_shared/loxoneChargePointLive";
+import { needsHouseMeter, staticGridKw, stationPhasesFromSensors } from "../../../supabase/functions/_shared/staticLimit";
 import { elmiPowerLimits, minPowerLimitKw, storageSetpointFactor } from "../../../supabase/functions/_shared/elmiRegisterSettings";
 
 interface Props {
@@ -110,6 +111,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
   const [serverErrors, setServerErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [confirmNoBattery, setConfirmNoBattery] = useState(false);
+  const [confirmStatic, setConfirmStatic] = useState(false);
   const [manualKw, setManualKw] = useState("0");
   const today = berlinWeekday(new Date());
   const [selectedDay, setSelectedDay] = useState(today);
@@ -210,6 +212,14 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
   const houseKw = fuseKw(ems.houseFuseA);
   const stationKw = fuseKw(ems.stationLimitA);
   const limitText = (v: number | null | undefined) => (v == null ? "–" : `${num(v)} kW`);
+  const isStatic = form.loadMode === "static";
+  // Statisch: dieselbe Rechnung wie im Regler, mit den aktuellen Werten der Station.
+  const staticLive = isStatic ? staticGridKw({
+    houseFuseA: ems.houseFuseA, stationLimitA: ems.stationLimitA, marginKw: ems.marginKw, currentSetpointKw: Number(storage?.last_setpoint_kw ?? 0),
+    stationMeasuredKw: stationGridKwFromSensors(form.registerBindings, sensors as any),
+    stationPhases: form.houseMeasureMode === "phase" ? stationPhasesFromSensors(form.registerBindings, sensors as any) : undefined,
+  }) : null;
+  const staticDropped = form.schedule.windows.filter((w) => needsHouseMeter(w.mode)).length;
   const modeToggle = storage && (
     <>
                 <div className="flex flex-wrap items-center gap-4">
@@ -403,6 +413,19 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
 
           {has("limits") && (
             <Step n={no("limits")} title={t("ems.secLimit")} hint={t("ems.limitHint")}>
+              <div data-testid="load-mode">
+                <Label className="block">{t("stSetup.loadMode")}</Label>
+                <div className="mt-1 inline-flex flex-wrap rounded-full border p-0.5" role="group" aria-label={t("stSetup.loadMode")}>
+                  {(["dynamic", "static"] as const).map((m) => (
+                    <Button key={m} type="button" size="sm" className="rounded-full" variant={form.loadMode === m ? "default" : "ghost"} aria-pressed={form.loadMode === m}
+                      disabled={!canEdit || busy}
+                      onClick={() => { if (m === form.loadMode) return; if (m === "static") setConfirmStatic(true); else set(withLoadMode(form, "dynamic")); }}>
+                      {t(`stSetup.loadMode.${m}`)}
+                    </Button>
+                  ))}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{t(isStatic ? "stSetup.loadMode.staticHint" : "stSetup.loadMode.dynamicHint")}</p>
+              </div>
               <div className="grid md:grid-cols-3 gap-3">
                 <div><Label htmlFor="ems-house">{t("ems.houseFuse")}</Label>
                   <Input id="ems-house" inputMode="decimal" value={form.houseFuseA} onChange={(e) => set({ houseFuseA: e.target.value })} disabled={!canEdit} placeholder="63" />
@@ -416,7 +439,29 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
                   <Input id="ems-margin" inputMode="decimal" value={form.marginKw} onChange={(e) => set({ marginKw: e.target.value })} disabled={!canEdit} />
                 </div>
               </div>
-              <div className="max-w-sm"><Label>{t("stSetup.refMeter")}</Label>
+              {isStatic && (
+                <div className="space-y-2" data-testid="static-load">
+                  <div>
+                    <Label className="block">{t("stSetup.staticBy")}</Label>
+                    <div className="mt-1 inline-flex flex-wrap rounded-full border p-0.5" role="group" aria-label={t("stSetup.staticBy")}>
+                      {(["total", "phase"] as const).map((m) => (
+                        <Button key={m} type="button" size="sm" className="rounded-full" variant={form.houseMeasureMode === m ? "default" : "ghost"} aria-pressed={form.houseMeasureMode === m}
+                          onClick={() => set({ houseMeasureMode: m })} disabled={!canEdit}>{t(`stSetup.houseMeasure.${m}`)}</Button>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">{t(form.houseMeasureMode === "phase" ? "stSetup.staticByPhaseHint" : "stSetup.staticByTotalHint")}</p>
+                  </div>
+                  <p className="text-sm">
+                    <span className="text-muted-foreground">{t("stSetup.staticFixed")}: </span>
+                    <span className="font-semibold">{staticLive ? `${num(staticLive.fixedKw)} kW` : t("ems.required")}</span>
+                    {staticLive && staticLive.capKw < staticLive.fixedKw && <span className="text-muted-foreground"> · {t("stSetup.staticNow")}: {num(staticLive.capKw)} kW</span>}
+                  </p>
+                  {staticLive?.status === "station_missing" && (
+                    <p className="flex items-start gap-1.5 text-xs text-muted-foreground" role="status"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{t("stSetup.staticMissing")}</p>
+                  )}
+                </div>
+              )}
+              {!isStatic && <div className="max-w-sm"><Label>{t("stSetup.refMeter")}</Label>
                 <Select value={form.refMeterId || NONE} onValueChange={(v) => set({ refMeterId: v === NONE ? "" : v })} disabled={!canEdit}>
                   <SelectTrigger aria-label={t("stSetup.refMeter")}><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -425,8 +470,8 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground mt-1">{t("stSetup.refMeterHint")}</p>
-              </div>
-              {form.lx.integrationId && (
+              </div>}
+              {!isStatic && form.lx.integrationId && (
                 <HousePhaseSection form={form} onChange={set} sensors={sensors} canEdit={canEdit}
                   houseFuseA={ems.houseFuseA} marginKw={ems.marginKw}
                   gridKw={sensorPowerKw(sensorById.get((meters.find((m: any) => m.id === form.refMeterId) as any)?.sensor_uuid ?? "") as any)}
@@ -467,7 +512,7 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
             <Step n={no("pv")} title={t("stSetup.stationScheduleTitle")}>
               {weekOverview}
               {dayOverview}
-              <WeekScheduleSection schedule={form.schedule} hasBattery={false} canEdit={canEdit} onChange={(schedule) => set({ schedule })} />
+              <WeekScheduleSection schedule={form.schedule} hasBattery={false} canEdit={canEdit} onChange={(schedule) => set({ schedule })} staticLoad={isStatic} />
               {pvSettings}
             </Step>
           )}
@@ -554,11 +599,13 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
             </p>
 
             <WeekScheduleSection schedule={form.schedule} hasBattery canEdit={canEdit} onChange={(schedule) => set({ schedule })} minKw={minKw ?? EMS_MIN_POWER_KW}
-              pvCredit={form.pvCreditEnabled} />
+              pvCredit={form.pvCreditEnabled} staticLoad={isStatic} />
 
             {minPowerSection}
 
-            <PvCreditSection form={form} onChange={set} canEdit={canEdit} busy={busy} storage={storage} usesMode={usesPvZero} errors={errors} />
+            {isStatic
+              ? <p className="rounded-md border p-3 text-xs text-muted-foreground" data-testid="static-pv-hint">{t("stSetup.staticNoPv")}</p>
+              : <PvCreditSection form={form} onChange={set} canEdit={canEdit} busy={busy} storage={storage} usesMode={usesPvZero} errors={errors} />}
 
             {pvSettings}
 
@@ -619,6 +666,22 @@ export default function StationEnergySetup({ chargePoint: cp, live, canEdit }: P
       )}
 
       {has("history") && storage && <StorageControlHistoryCard storageId={storage.id} storageName={storage.name} />}
+
+      <AlertDialog open={confirmStatic} onOpenChange={setConfirmStatic}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("stSetup.staticConfirmTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("stSetup.staticConfirmText")}
+              {(staticDropped > 0 || form.pvCreditEnabled) && <span className="mt-2 block">{t("stSetup.staticConfirmDrops").replace("{n}", String(staticDropped))}</span>}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => set(withLoadMode(form, "static"))}>{t("stSetup.staticConfirm")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmNoBattery} onOpenChange={setConfirmNoBattery}>
         <AlertDialogContent>

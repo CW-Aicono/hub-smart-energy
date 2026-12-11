@@ -5,6 +5,7 @@ import { EMS_MAX_WINDOWS, normalizeSchedule, type EmsSchedule } from "../_shared
 import { minPowerConfirmed, validateStationSetup } from "../_shared/stationSetup.ts";
 import { PHASE_BINDING_KEYS, type PhaseBindingKey } from "../_shared/phaseLimit.ts";
 import { fetchStoragePowerLimitsOrNull, minPowerLimitKw } from "../_shared/elmiRegisterSettings.ts";
+import { isElmiTemplate } from "../_shared/stationTemplates.ts";
 
 const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const sensorId = z.string().trim().max(100);
@@ -56,6 +57,8 @@ export const StationSetupBody = z.object({
   minConfirmed: z.boolean().optional(),
   /** Messung am Hausanschluss: Gesamtleistung oder Einzelphasen (Wirkleistung L1–L3 Pflicht, Strom/Spannung optional). */
   houseMeasureMode: z.enum(["total", "phase"]).optional(),
+  /** Lastmanagement: dynamisch (Zähler am Hausanschluss) oder statisch (fester Höchstwert); fehlt die Angabe, bleibt der gespeicherte Wert. */
+  loadManagementMode: z.enum(["dynamic", "static"]).optional(),
   /** PV-Konto, Akkukapazität und Wirkungsgrad (Hin und Rück); fehlt die Angabe (ältere Oberfläche), bleiben die gespeicherten Werte. */
   pvCredit: z.object({
     enabled: z.boolean(),
@@ -74,13 +77,14 @@ export type StationSetupRequest = z.infer<typeof StationSetupBody>;
  */
 export async function handleStationSetup(svc: SupabaseClient, caller: Caller, body: StationSetupRequest, cors: Record<string, string>): Promise<Response> {
   const { data: cp } = await svc.from("charge_points")
-    .select("id, tenant_id, location_id, name, vendor, model").eq("id", body.chargePointId).maybeSingle();
+    .select("id, tenant_id, location_id, name, station_template").eq("id", body.chargePointId).maybeSingle();
   if (!cp || !(await canAdminTenant(svc, caller, cp.tenant_id))) return jsonResponse({ error: "Forbidden" }, 403, cors);
 
   const { data: storage } = await svc.from("energy_storages")
-    .select("id, device_template, current_soc_pct, soc_updated_at, min_setpoint_kw, min_setpoint_confirmed_at, min_setpoint_guard_since")
+    .select("id, device_template, current_soc_pct, soc_updated_at, min_setpoint_kw, min_setpoint_confirmed_at, min_setpoint_guard_since, load_management_mode")
     .eq("charge_point_id", cp.id).eq("tenant_id", cp.tenant_id).order("created_at").limit(1).maybeSingle();
-  const elmi = /elmi/i.test(`${cp.vendor ?? ""} ${cp.model ?? ""}`) || storage?.device_template === "elmi_aio";
+  // Erkennung an der Vorlage; der Name spielt keine Rolle. Ein vorhandener ELMI-Steuerungs-Eintrag gilt weiter.
+  const elmi = isElmiTemplate(cp) || storage?.device_template === "elmi_aio";
   if (!elmi) return jsonResponse({ success: false, error: "Nur für die ELMI-Vorlage verfügbar" }, 409, cors);
 
   const modbus = body.source === "loxone";
@@ -107,6 +111,8 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
     hasBattery: body.hasBattery, houseFuseA: body.houseFuseA, stationLimitA: body.stationLimitA, marginKw: body.marginKw,
     schedule, priority: body.hasBattery ? body.priority : "storage" as const, pvBufferKw: body.pvBufferKw, pvMinKw: body.pvMinKw,
     minKw, minLimitKw,
+    // Fehlt die Angabe (ältere Oberfläche), gilt der gespeicherte Wert – auch für die Prüfung der Betriebsarten.
+    loadMode: (body.loadManagementMode ?? (storage?.load_management_mode === "static" ? "static" : "dynamic")) as "dynamic" | "static",
     // Fehlt die Angabe (ältere Oberfläche), bleibt die gespeicherte Messart unverändert und wird nicht geprüft.
     ...(body.houseMeasureMode ? { houseMeasureMode: body.houseMeasureMode, housePhaseBindings: body.housePhaseBindings ?? {} } : {}),
     // Nur mit Speicher; ohne Angabe ist die Betriebsart „nur mit PV-Strom“ nicht speicherbar.
@@ -147,6 +153,7 @@ export async function handleStationSetup(svc: SupabaseClient, caller: Caller, bo
         pv_credit_deduct_vehicle: body.pvCredit.deductVehicle, capacity_kwh: body.pvCredit.capacityKwh ?? 0, efficiency_pct: body.pvCredit.efficiencyPct,
       } : {}),
       ...(body.houseMeasureMode ? { house_measure_mode: body.houseMeasureMode, house_phase_bindings: body.housePhaseBindings ?? {} } : {}),
+      ...(body.loadManagementMode ? { load_management_mode: body.loadManagementMode } : {}),
     } : null,
     p_house_fuse_a: body.houseFuseA,
   });

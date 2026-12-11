@@ -236,7 +236,7 @@ Deno.serve(async (req) => {
           if (!li || (li as any).locations?.tenant_id !== tenantId || !isLoxone) return json(403, { error: "Forbidden" });
 
           const { data: tpl, error: tplErr } = await admin
-            .from("wallbox_modbus_templates").select("vendor, model").eq("id", body.template_id).maybeSingle();
+            .from("wallbox_modbus_templates").select("vendor, model, station_template").eq("id", body.template_id).maybeSingle();
           if (tplErr) throw tplErr;
           if (!tpl) return json(404, { error: "Template not found" });
 
@@ -253,6 +253,8 @@ Deno.serve(async (req) => {
               charging_type: body.charging_type ?? null,
               connector_count: body.connector_count ?? 1,
               data_source: "loxone",
+              // Vorlage der Station aus der Gerätevorlage; ohne Angabe setzt die Datenbank die Standard-Vorlage.
+              ...((tpl as { station_template?: string | null }).station_template ? { station_template: (tpl as { station_template?: string | null }).station_template } : {}),
               loxone_integration_id: body.loxone_integration_id,
               loxone_bindings: bindings,
             })

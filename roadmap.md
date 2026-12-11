@@ -364,8 +364,12 @@
 - [ ] Teil B Schritt 3b: `configurationProbe.ts` (nur Abfragen), „Nur OCPP“ mit einem Profil, Wechsel der Anbindung, OCPP-/Modbus-Werte nebeneinander
 - [ ] Separater Datenqualitätsfehler: bestehender Modbus-Ladevorgang der ELMI mit 60.773,322 kWh / 942.000 kW durch falsche Einheit/Skalierung prüfen (nicht Teil der Zusammenführung)
 - [ ] Ladevorgang aus Modbus an der echten ELMI prüfen, sobald ein Auto lädt (wartet auf Nutzer)
-- [ ] Teil C (v1.67.0): Vorlage „ELMI Power AiO 360“ beim Anlegen wählbar, Tabelle `station_templates`
-- [ ] Teil D (v1.68.0): statisches Lastmanagement ohne Messgerät
+- [x] Teil C (v1.67.0, Staging): Vorlage „ELMI Power AiO 360“ beim Anlegen wählbar (Vorlage → Anbindung → Angaben), Tabelle `station_templates`, Migration 0127, Korrektur nur durch Portal-Admins; Rückfüllung ELMi AiO360 → ELMI, alter OCPP-Eintrag ohne Vorlage
+- [ ] Teil C: neue ELMI einmal in Staging anlegen und prüfen (wartet auf Nutzer)
+- [ ] Teil C/B: „Modbus + OCPP an AICONO“ beim Anlegen freischalten, sobald Teil B Schritt 3b fertig ist
+- [x] Teil D (v1.68.0, Staging): statisches Lastmanagement ohne Messgerät (Auswahl Dynamisch/Statisch, kW oder L1/L2/L3, Migration 0126)
+- [ ] Teil D: statische Grenze im einen OCPP-Profil bei „Nur OCPP an AICONO“ (mit Teil B Schritt 3b, `singleProfileLimit.ts`)
+- [ ] Live: Migration 0126 und 0127 vor den Funktionen `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log`, `wallbox-template-control` und der Oberfläche v1.68.0 einspielen; vorher Liste der ELMI-Einträge ohne Vorlage melden (wartet auf Nutzer)
 - [ ] „PV-Überschuss“ beim Kunden erst mit Start-/Stopp-Verzögerung einschalten
 - [ ] Live: Migration 0115 bis 0117, sieben Funktionen und Oberfläche v1.65.0 einspielen; vorher Liste doppelter Einträge melden (wartet auf Nutzer)
 

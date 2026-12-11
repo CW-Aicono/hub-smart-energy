@@ -53,6 +53,8 @@ import { useChargePointConnectors } from "@/hooks/useChargePointConnectors";
 import { ConnectorStatusGrid } from "@/components/charging/ConnectorStatusGrid";
 import { visibleChargePointTabs, usesStationEnergyManagement, isElmiChargePoint, chargePointConnection, sessionsFromModbus } from "@/lib/chargePointConnection";
 import OcppLinkSetting from "@/components/charging/OcppLinkSetting";
+import StationTemplateSetting from "@/components/charging/StationTemplateSetting";
+import { energyViewOf } from "../../supabase/functions/_shared/stationTemplates";
 import StationEnergySetup from "@/components/charging/StationEnergySetup";
 import { useChargePointStability } from "@/hooks/useChargePointStability";
 import { useChargePointDailyUptime } from "@/hooks/useChargePointDailyUptime";
@@ -165,6 +167,8 @@ const ChargePointDetail = () => {
   }, [cp?.id, cp?.photo_storage_path, cp?.photo_url]);
 
   const cpGroup = cp?.group_id ? groups.find((g) => g.id === cp.group_id) ?? null : null;
+  // Was der Reiter „Energie“ zeigt, bestimmt die Vorlage der Station zusammen mit der Anbindung.
+  const energyView = energyViewOf(cp as any);
   const ocppMeter = useOcppMeterValue(cp?.ocpp_id);
   const { connectors, reorderConnectors } = useChargePointConnectors(cp?.id);
   const queryClient = useQueryClient();
@@ -1215,6 +1219,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                       {chargePointConnection((cp as any).data_source) === "modbus" && (
                         <div className="mt-4 pt-4 border-t"><OcppLinkSetting chargePoint={cp as any} isAdmin={isAdmin} /></div>
                       )}
+                      <div className="mt-4 pt-4 border-t"><StationTemplateSetting chargePoint={cp as any} /></div>
                     </div>
                   )}
                   {editing ? (
@@ -1397,7 +1402,10 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
               ) : (
                 <LoxoneLiveSourceCard chargePoint={cp as any} live={loxoneLive} canEdit={!!isAdmin} />
               )}
-              {!usesStationEnergyManagement(cp as any) && <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />}
+              {energyView === "ocpp_limit" && (
+                <p className="rounded-md border p-3 text-sm text-muted-foreground" data-testid="elmi-ocpp-only-hint">{t("stTpl.ocppOnlyHint" as any)}</p>
+              )}
+              {energyView === "ocpp_cards" && <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />}
               {/* ELMI über Modbus: die OCPP-Energiekarten wirken dort nicht; es gilt die gemeinsame Karte der Station. */}
               {usesStationEnergyManagement(cp as any) ? null : cpGroup ? (
                 <Card>
@@ -1478,7 +1486,8 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                     </CardContent>
                   </Card>
 
-                  <Card>
+                  {/* ELMI nur mit OCPP: über OCPP 1.6 ist dort allein die Leistungsbegrenzung regelbar. */}
+                  {energyView !== "ocpp_limit" && (<Card>
                     <CardHeader>
                       <CardTitle className="flex items-center gap-2">
                         <Calendar className="h-5 w-5" />
@@ -1741,7 +1750,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                         Diese Einstellungen gelten nur für diesen Ladepunkt.
                       </p>
                     </CardContent>
-                  </Card>
+                  </Card>)}
                 </>
               )}
             </TabsContent>

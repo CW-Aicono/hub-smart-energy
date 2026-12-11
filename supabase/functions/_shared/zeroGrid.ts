@@ -9,8 +9,9 @@ import { sendSetpointWithRetry } from "./heartbeatReliability.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
 import { housePhasesFromSensors, stationCurrentDeviationA } from "./phaseLimit.ts";
 import { fetchStationCurtailmentKw } from "./gridCurtailment.ts";
+import { stationPhasesFromSensors } from "./staticLimit.ts";
 
-const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode, min_setpoint_guard_since, min_setpoint_confirmed_at, house_measure_mode, house_phase_bindings, ems_vehicle_charging, capacity_kwh, efficiency_pct, pv_credit_enabled, pv_credit_deduct_vehicle, pv_credit_last_booked_at";
+const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode, min_setpoint_guard_since, min_setpoint_confirmed_at, house_measure_mode, house_phase_bindings, ems_vehicle_charging, capacity_kwh, efficiency_pct, pv_credit_enabled, pv_credit_deduct_vehicle, pv_credit_last_booked_at, load_management_mode";
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -163,7 +164,9 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         if (!patch.heartbeat_last_error) patch.heartbeat_last_sent_at = now.toISOString();
       }
 
-      const reference = s.zero_ref_meter_id ? await resolveMeterPower(admin, s.zero_ref_meter_id) : null;
+      // Statisches Lastmanagement: kein Zähler am Hausanschluss – ein noch gespeicherter Referenzzähler wird nicht gelesen.
+      const isStatic = s.load_management_mode === "static";
+      const reference = s.zero_ref_meter_id && !isStatic ? await resolveMeterPower(admin, s.zero_ref_meter_id) : null;
       const gridKw = reference?.kw ?? null;
       const current = Number(s.last_setpoint_kw ?? 0);
       const limits = await fetchStoragePowerLimits(admin, s, now);
@@ -181,8 +184,12 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         && Math.abs(new Date(reference.measuredAt).getTime() - new Date(before.fetchedAt as string).getTime()) <= SAME_DELIVERY_MS;
       const stationMeasuredKw = snapshotFresh ? stationGridKwFromSensors(s.register_bindings, before.sensors) : null;
       // Einzelphasen-Messung: Werte L1–L3 aus derselben frischen Lieferung; ein alter Snapshot zählt als „fehlt“ (Rückfall auf die Gesamtleistung).
-      const housePhases = s.house_measure_mode === "phase"
+      const housePhases = s.house_measure_mode === "phase" && !isStatic
         ? (snapshotFresh ? housePhasesFromSensors(s.house_phase_bindings, s.register_bindings, before.sensors) : null)
+        : undefined;
+      // Statisch nach L1/L2/L3: Ströme und Spannungen der Station (1030–1040); ein alter Snapshot zählt als „fehlt“.
+      const stationPhases = isStatic && s.house_measure_mode === "phase"
+        ? (snapshotFresh ? stationPhasesFromSensors(s.register_bindings, before.sensors) : null)
         : undefined;
       const pvLowSince = s.ems_pv_low_since ? new Date(s.ems_pv_low_since).getTime() : null;
 
@@ -213,7 +220,10 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       };
       const decision = decideEms({
         ...calc,
-        stationMeasuredKw: sameDelivery ? stationMeasuredKw : null,
+        // Statisch zählt der frische Wert der Station selbst (es gibt keinen Zähler, mit dem er zusammenpassen müsste).
+        stationMeasuredKw: isStatic ? stationMeasuredKw : sameDelivery ? stationMeasuredKw : null,
+        loadMode: isStatic ? "static" : "dynamic",
+        stationPhases,
         housePhases,
         schedule: storageSchedule(s),
         pvBufferKw: Number(s.ems_pv_buffer_kw ?? s.zero_buffer_kw ?? 0),
@@ -263,6 +273,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         maxChargeKw: limits.maxChargeKw, maxDischargeKw: limits.maxDischargeKw, socPct, sendError, diagnostics,
         minGuard: guard.minKw !== storedMinKw,
         phase: decision.phase,
+        loadMode: isStatic ? "static" : "dynamic", staticStatus: decision.staticStatus,
         // Nur Anzeige: Abweichung der Stationsströme (1030–1034) von der Stationsleistung; ändert den Sollwert nie.
         stationCurrentDevA: snapshotFresh ? stationCurrentDeviationA(s.register_bindings, before.sensors, stationMeasuredKw) : null,
         ...(pv === undefined ? {} : {

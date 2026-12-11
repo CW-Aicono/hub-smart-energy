@@ -883,6 +883,20 @@
       "when": 1796986309286,
       "tag": "0125_charge_point_sample_move",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796988509864,
+      "tag": "0126_static_load_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796989132326,
+      "tag": "0127_station_templates",
+      "breakpoints": true
     }
   ]
 }

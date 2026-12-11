@@ -287,6 +287,9 @@ export interface ControlLogEntry {
   minGuard?: boolean | null;
   /** Phasenrechnung am Hausanschluss; null = Messung über die Gesamtleistung. */
   phase?: PhaseEvaluation | null;
+  /** Lastmanagement dieses Laufs (dynamic/static) und – nur statisch – ob die Stationswerte geprüft werden konnten. */
+  loadMode?: string | null;
+  staticStatus?: string | null;
   /** Abweichung der Stationsströme (1030–1034) von der Stationsleistung in A – nur Anzeige. */
   stationCurrentDevA?: number | null;
   /** PV-Konto: Stand nach der Buchung dieses Laufs, Änderung und Vermerk (capped, expired, unreadable); undefined = Konto aus. */
@@ -336,6 +339,8 @@ export function controlLogRow(s: ControlLogStorage, e: ControlLogEntry, now: Dat
     phase_status: e.phase?.status ?? null,
     phase_values: e.phase ? { p_kw: e.phase.powerKw, load_a: e.phase.loadA, u_v: e.phase.voltageV, sum_kw: e.phase.sumKw, cap_kw: e.phase.capKw, phase: e.phase.phase } : null,
     station_current_dev_a: e.stationCurrentDevA ?? null,
+    load_mode: e.loadMode ?? null,
+    static_status: e.staticStatus ?? null,
     pv_credit_kwh: e.pvCreditKwh ?? null,
     pv_credit_delta_kwh: e.pvCreditDeltaKwh ?? null,
     pv_credit_note: e.pvCreditNote ?? null,

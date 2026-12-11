@@ -1,5 +1,15 @@
 # Versionshinweise
 
+## v1.68.0 – 11.12.2026
+- Lastmanagement der Station wahlweise „Dynamisch“ oder „Statisch“: Statisch ist für Anschlüsse, an denen nur die Station hängt. Es gilt ein fester Höchstwert aus Absicherung minus Reserve, ein Zähler am Hausanschluss ist nicht nötig.
+- Statisch regelt wahlweise nach Gesamtleistung oder nach L1/L2/L3 und prüft gegen die eigenen Messwerte der Station. Fehlen diese, bleibt der feste Höchstwert wirksam.
+- Im statischen Betrieb sind Nullregelung, PV-Überschuss und PV-Konto nicht wählbar. Bestehende Stationen bleiben auf „Dynamisch“.
+
+## v1.67.0 – 11.12.2026
+- „Ladepunkt hinzufügen“ führt in drei Schritten durch Vorlage, Anbindung und Angaben. Neu wählbar ist die Vorlage „ELMI Power AiO 360“.
+- Die Vorlage bestimmt, was die Seite des Ladepunkts zeigt. Stecker, Anschlüsse und Leistung kommen aus der Vorlage.
+- Die Vorlage steht im Reiter „Details“. Korrigieren können sie nur Portal-Admins, mit Begründung und Protokolleintrag.
+
 ## v1.66.4 – 11.12.2026
 - Sehr viele alte OCPP-Messwerte ziehen vor dem Zusammenführen in kleinen, geprüften Teilschritten zur Station um. Der Fortschritt steht im Reiter „OCPP“; nach einer Unterbrechung geht es an der offenen Stelle weiter.
 - Solange der Umzug läuft, ist das Zusammenführen gesperrt. Der Abschlussbericht weist die vorab verschobenen Messwerte mit aus.

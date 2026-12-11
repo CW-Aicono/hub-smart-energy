@@ -4,6 +4,7 @@ import { availableGridKw, needsFastRun, stationGridKwFromSensors, stationPower, 
 import type { LoxoneSensorValue } from "./loxoneChargePointLive.ts";
 import { fetchHouseFuseA, runZeroGridStorages } from "./zeroGrid.ts";
 import { housePhasesFromSensors } from "./phaseLimit.ts";
+import { stationPhasesFromSensors } from "./staticLimit.ts";
 
 /**
  * Schnelle Reaktion: nach jeder Messwert-Lieferung des Miniservers prüfen, ob ein Anschluss
@@ -14,7 +15,7 @@ import { housePhasesFromSensors } from "./phaseLimit.ts";
 export async function triggerFastEmsRuns(admin: any, locationIntegrationId: string, sensors: LoxoneSensorValue[], now = new Date()): Promise<void> {
   try {
     const { data: storages } = await admin.from("energy_storages")
-      .select("id, tenant_id, location_id, charge_point_id, register_bindings, last_setpoint_kw, zero_ref_meter_id, station_limit_a, ems_margin_kw, ems_vehicle_charging, house_measure_mode, house_phase_bindings")
+      .select("id, tenant_id, location_id, charge_point_id, register_bindings, last_setpoint_kw, zero_ref_meter_id, station_limit_a, ems_margin_kw, ems_vehicle_charging, house_measure_mode, house_phase_bindings, load_management_mode")
       .eq("setpoint_integration_id", locationIntegrationId)
       .eq("control_mode", "zero_grid")
       .eq("status", "active");
@@ -23,7 +24,14 @@ export async function triggerFastEmsRuns(admin: any, locationIntegrationId: stri
       const lastSetpointKw = Number(s.last_setpoint_kw ?? 0);
       let cap = null;
       // Grenzprüfung nur, wenn gerade Netzleistung zur Station fließt.
-      if (lastSetpointKw > 0 && s.station_limit_a && s.zero_ref_meter_id) {
+      if (lastSetpointKw > 0 && s.station_limit_a && s.load_management_mode === "static") {
+        // Statisch: dieselbe Rechnung wie im Regler, nur mit den Werten der Station aus dieser Lieferung.
+        cap = availableGridKw({ houseFuseA: await fetchHouseFuseA(admin, s), stationLimitA: Number(s.station_limit_a), marginKw: Number(s.ems_margin_kw ?? 2),
+          gridKw: null, currentSetpointKw: lastSetpointKw, loadMode: "static",
+          stationMeasuredKw: stationGridKwFromSensors(s.register_bindings, sensors),
+          stationPhases: s.house_measure_mode === "phase" ? stationPhasesFromSensors(s.register_bindings, sensors) : undefined,
+          curtailmentKw: await fetchStationCurtailmentKw(admin, s, now) });
+      } else if (lastSetpointKw > 0 && s.station_limit_a && s.zero_ref_meter_id) {
         const houseFuseA = await fetchHouseFuseA(admin, s);
         const reference = houseFuseA ? await resolveMeterPower(admin, s.zero_ref_meter_id) : null;
         if (reference && reference.kw !== null) {

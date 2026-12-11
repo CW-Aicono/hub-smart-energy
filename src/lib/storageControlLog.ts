@@ -52,6 +52,9 @@ export interface ControlLogEntry {
   phase_values?: { p_kw?: Array<number | null>; load_a?: Array<number | null>; u_v?: number[]; sum_kw?: number | null; cap_kw?: number | null; phase?: number | null } | null;
   /** Abweichung der Stationsströme (1030–1034) von der Stationsleistung in A. */
   station_current_dev_a?: number | null;
+  /** Lastmanagement des Laufs (dynamic/static) und – nur statisch – ok oder station_missing. */
+  load_mode?: string | null;
+  static_status?: string | null;
   /** PV-Konto: Stand nach dem Lauf, Änderung im Lauf und Vermerk (capped, expired, unreadable). */
   pv_credit_kwh?: number | null;
   pv_credit_delta_kwh?: number | null;

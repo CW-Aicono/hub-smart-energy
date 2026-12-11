@@ -1,3 +1,6 @@
+import { isElmiTemplate, stationConnectionOf, type StationConnection } from "../../supabase/functions/_shared/stationTemplates";
+export type { StationConnection } from "../../supabase/functions/_shared/stationTemplates";
+
 /** Verbindungsart eines Ladepunkts: OCPP oder Modbus (über Loxone Miniserver bzw. AICONO Gateway). */
 export type ChargePointConnection = "ocpp" | "modbus";
 
@@ -17,9 +20,9 @@ export function chargePointConnection(dataSource: string | null | undefined): Ch
 /**
  * ELMI über Modbus: das Energiemanagement läuft über die gemeinsame Karte der Station (Register 1200).
  * Leistungsbegrenzung, Lastmanagement, PV-Überschuss und Günstig-Laden per OCPP wirken dort nicht und werden ausgeblendet.
- * An die Vorlage gebunden: andere Hersteller und eine ELMI mit OCPP behalten die OCPP-Karten.
+ * An die Vorlage gebunden: andere Vorlagen behalten die OCPP-Karten, eine ELMI nur mit OCPP zeigt nur die Leistungsbegrenzung.
  */
-export function usesStationEnergyManagement(cp: { data_source?: string | null; vendor?: string | null; model?: string | null } | null | undefined): boolean {
+export function usesStationEnergyManagement(cp: { data_source?: string | null; station_template?: string | null } | null | undefined): boolean {
   return chargePointConnection(cp?.data_source) === "modbus" && isElmiChargePoint(cp);
 }
 
@@ -36,11 +39,8 @@ export function ocppLinkOf(cp: { data_source?: string | null; ocpp_link?: string
 }
 
 /** Die vier Anbindungen einer Station. */
-export type StationConnection = "modbus_only" | "modbus_ocpp_aicono" | "modbus_ocpp_external" | "ocpp_only";
 export function stationConnection(cp: { data_source?: string | null; ocpp_link?: string | null } | null | undefined): StationConnection {
-  if (chargePointConnection(cp?.data_source) === "ocpp") return "ocpp_only";
-  const link = ocppLinkOf(cp);
-  return link === "aicono" ? "modbus_ocpp_aicono" : link === "external" ? "modbus_ocpp_external" : "modbus_only";
+  return stationConnectionOf(cp);
 }
 
 /** Ladevorgänge bildet AICONO selbst aus Modbus, solange die Station nicht per OCPP an AICONO meldet. */
@@ -91,7 +91,7 @@ export function hiddenRegisterGroups(hasBattery: boolean): string[] {
   return hasBattery ? [] : ["battery", "inverter"];
 }
 
-/** ELMI-Vorlage: die neue Abfolge gilt nur für diese Stationen. */
-export function isElmiChargePoint(cp: { vendor?: string | null; model?: string | null } | null | undefined): boolean {
-  return !!cp && /elmi/i.test(`${cp.vendor ?? ""} ${cp.model ?? ""}`);
+/** ELMI-Station: erkannt an der Vorlage (`station_template`), nicht am Namen. */
+export function isElmiChargePoint(cp: { station_template?: string | null } | null | undefined): boolean {
+  return isElmiTemplate(cp);
 }

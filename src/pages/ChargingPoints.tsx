@@ -20,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,6 +40,7 @@ import { fmtKwh, fmtKw, normalizeConnectorStatus } from "@/lib/formatCharging";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import ChargingOverviewStats from "@/components/charging/ChargingOverviewStats";
 import ModbusWallboxWizard from "@/components/charging/ModbusWallboxWizard";
+import AddStationDialog from "@/components/charging/AddStationDialog";
 import { StatusLiveDataHover } from "@/components/charging/StatusLiveDataHover";
 import { useLoxoneChargePointLive } from "@/hooks/useLoxoneChargePointLive";
 import { useLocations } from "@/hooks/useLocations";
@@ -97,27 +98,8 @@ const ChargingPoints = () => {
 
   const [addOpen, setAddOpen] = useState(false);
   const [modbusOpen, setModbusOpen] = useState(false);
-  // „Ladepunkt hinzufügen“ fragt zuerst die Verbindungsart ab: OCPP- oder Modbus-Maske.
-  const connectionSelect = (current: "ocpp" | "modbus") => (
-    <div>
-      <Label htmlFor="cp-connection">{t("cpConn.label" as any)} *</Label>
-      <Select
-        value={current}
-        onValueChange={(next) => {
-          if (next === current) return;
-          setAddOpen(next === "ocpp");
-          setModbusOpen(next === "modbus");
-        }}
-      >
-        <SelectTrigger id="cp-connection"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          <SelectItem value="ocpp">{t("cpConn.ocpp" as any)}</SelectItem>
-          <SelectItem value="modbus">{t("cpConn.modbus" as any)}</SelectItem>
-        </SelectContent>
-      </Select>
-      <p className="text-xs text-muted-foreground mt-1">{t((current === "ocpp" ? "cpConn.ocppHint" : "cpConn.modbusHint") as any)}</p>
-    </div>
-  );
+  // „Ladepunkt hinzufügen“ beginnt mit Vorlage und Anbindung; Standard-Wallboxen gehen danach in die bisherigen Masken.
+  const [stationOpen, setStationOpen] = useState(false);
   const [publicLinkOpen, setPublicLinkOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [duplicateSource, setDuplicateSource] = useState<ChargePoint | null>(null);
@@ -716,16 +698,20 @@ const ChargingPoints = () => {
                           <ModbusWallboxWizard
                             open={modbusOpen}
                             onOpenChange={setModbusOpen}
-                            header={connectionSelect("modbus")}
                             onCreated={() => queryClient.invalidateQueries({ queryKey: ["charge-points"] })}
                           />
+                          <AddStationDialog
+                            open={stationOpen}
+                            onOpenChange={setStationOpen}
+                            onStandardOcpp={() => { setDuplicateSource(null); resetForm(); setAddOpen(true); }}
+                            onStandardModbus={() => setModbusOpen(true)}
+                            onCreated={(id) => navigate(demoPath(`/charging/points/${id}`))}
+                          />
+                          <Button size="sm" onClick={() => setStationOpen(true)}>
+                            <Plus className="h-4 w-4 sm:mr-2" />
+                            <span className="hidden sm:inline">{t("charging.addChargePoint" as any)}</span>
+                          </Button>
                           <Dialog open={addOpen} onOpenChange={(open) => { setAddOpen(open); if (!open) setDuplicateSource(null); }}>
-                            <DialogTrigger asChild>
-                              <Button size="sm" onClick={() => { setDuplicateSource(null); resetForm(); }}>
-                                <Plus className="h-4 w-4 sm:mr-2" />
-                                <span className="hidden sm:inline">{t("charging.addChargePoint" as any)}</span>
-                              </Button>
-                            </DialogTrigger>
                             <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
                               <DialogHeader>
                                 <DialogTitle>
@@ -737,7 +723,6 @@ const ChargingPoints = () => {
                                   </p>
                                 )}
                               </DialogHeader>
-                              {!duplicateSource && connectionSelect("ocpp")}
                               {formFields}
                               <Button onClick={handleAdd} disabled={!form.name}>{t("common.create" as any)}</Button>
                             </DialogContent>

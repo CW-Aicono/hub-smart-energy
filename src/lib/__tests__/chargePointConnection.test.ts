@@ -13,10 +13,10 @@ describe("Reiter je Verbindungsart", () => {
     expect(tabs).toEqual(["overview", "sessions", "details", "energy", "utilization"]);
   });
   it("ersetzt die vier OCPP-Energiekarten nur bei einer ELMI über Modbus", () => {
-    expect(usesStationEnergyManagement({ data_source: "loxone", vendor: "ELMI", model: "AiO 360" })).toBe(true);
-    expect(usesStationEnergyManagement({ data_source: "ocpp", vendor: "ELMI", model: "AiO 360" })).toBe(false);
-    expect(usesStationEnergyManagement({ data_source: "loxone", vendor: "Mennekes", model: "Amedio" })).toBe(false);
-    expect(usesStationEnergyManagement({ data_source: null, vendor: "ABB", model: "Terra" })).toBe(false);
+    expect(usesStationEnergyManagement({ data_source: "loxone", station_template: "elmi_aio_360" })).toBe(true);
+    expect(usesStationEnergyManagement({ data_source: "ocpp", station_template: "elmi_aio_360" })).toBe(false);
+    expect(usesStationEnergyManagement({ data_source: "loxone", station_template: "modbus_generic" })).toBe(false);
+    expect(usesStationEnergyManagement({ data_source: null, station_template: "ocpp_generic" })).toBe(false);
   });
   it("ordnet die Datenquelle der Verbindungsart zu", () => {
     expect(chargePointConnection("loxone")).toBe("modbus");

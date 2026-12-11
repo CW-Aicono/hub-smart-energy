@@ -5,6 +5,7 @@ import {
 import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT, minPowerConfirmed, type StationSetupInput } from "../../supabase/functions/_shared/stationSetup";
 import { PHASE_BINDING_KEYS, type HouseMeasureMode, type HousePhaseBindings, type PhaseBindingKey } from "../../supabase/functions/_shared/phaseLimit";
 import type { PvCreditSettings } from "../../supabase/functions/_shared/pvCredit";
+import { needsHouseMeter, type LoadManagementMode } from "../../supabase/functions/_shared/staticLimit";
 import type { LoxoneSourceValue } from "@/components/charging/LoxoneSourceFields";
 
 /** Zeitfenster im Formular: Leistung und Ziel-Ladestand als Eingabetext. */
@@ -43,6 +44,8 @@ export interface StationSetupForm {
   /** Unter 5 kW: „In der ELMI ist derselbe Wert eingestellt“. */
   minConfirmed: boolean;
   registerBindings: Record<string, string>;
+  /** Lastmanagement: dynamisch (mit Zähler am Hausanschluss) oder statisch (fester Höchstwert ohne Messgerät). */
+  loadMode: LoadManagementMode;
   /** Messung am Hausanschluss: Gesamtleistung oder Einzelphasen L1/L2/L3. */
   houseMeasureMode: HouseMeasureMode;
   housePhase: Record<PhaseBindingKey, string>;
@@ -151,6 +154,7 @@ export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | 
     minSetpointKw: de(storage?.min_setpoint_kw, "5"),
     minConfirmed: false,
     registerBindings: Object.fromEntries(Object.entries(storage?.register_bindings ?? {}).filter(([, v]) => typeof v === "string" && v)) as Record<string, string>,
+    loadMode: storage?.load_management_mode === "static" ? "static" : "dynamic",
     houseMeasureMode: storage?.house_measure_mode === "phase" ? "phase" : "total",
     housePhase: Object.fromEntries(PHASE_BINDING_KEYS.map((k) => [k, typeof storage?.house_phase_bindings?.[k] === "string" ? storage.house_phase_bindings[k] : ""])) as Record<PhaseBindingKey, string>,
     capacityKwh: Number(storage?.capacity_kwh ?? 0) > 0 ? de(storage?.capacity_kwh) : "",
@@ -165,6 +169,21 @@ export function buildStationSetupForm(cp: CpRow, storage: Record<string, any> | 
 /** Schalter „Station hat einen Batteriespeicher“: der Wochenplan behält nur die Betriebsarten, die dazu passen. */
 export function withBattery(f: StationSetupForm, hasBattery: boolean): StationSetupForm {
   return { ...f, hasBattery, schedule: toFormSchedule(scheduleForBattery(fromFormSchedule(f.schedule), hasBattery)) };
+}
+
+/**
+ * Umschalten auf statisches Lastmanagement: Zeitfenster mit Betriebsarten, die einen Messwert am Hausanschluss brauchen,
+ * entfallen, das PV-Konto geht aus, und ohne Speicher gilt außerhalb der Zeitfenster „Maximale Netzleistung“.
+ */
+export function withLoadMode(f: StationSetupForm, loadMode: LoadManagementMode): StationSetupForm {
+  if (loadMode !== "static") return { ...f, loadMode };
+  return {
+    ...f, loadMode, pvCreditEnabled: false,
+    schedule: {
+      default_mode: needsHouseMeter(f.schedule.default_mode) ? (f.hasBattery ? "idle" : "grid_max") : f.schedule.default_mode,
+      windows: f.schedule.windows.filter((w) => !needsHouseMeter(w.mode)),
+    },
+  };
 }
 
 /** Einstellungen des Energiemanagements; ohne Speicher gibt es keine Vorrangwahl. */
@@ -188,6 +207,7 @@ export function stationSetupEms(f: StationSetupForm, min?: MinPowerContext): Ems
     pvMinKw: parseDe(f.pvMinKw),
     houseMeasureMode: f.houseMeasureMode,
     housePhaseBindings: housePhaseBindings(f),
+    loadMode: f.loadMode,
     ...(f.hasBattery ? { pvCredit: pvCreditSettings(f) } : {}),
   };
 }
@@ -235,6 +255,7 @@ export function stationSetupBody(chargePointId: string, f: StationSetupForm) {
     ...(f.hasBattery ? { minSetpointKw: ems.minKw ?? null, minConfirmed: f.minConfirmed } : {}),
     houseMeasureMode: f.houseMeasureMode,
     housePhaseBindings: housePhaseBindings(f),
+    loadManagementMode: f.loadMode,
     ...(f.hasBattery && ems.pvCredit ? { pvCredit: {
       enabled: ems.pvCredit.enabled, validityHours: ems.pvCredit.validityHours, deductVehicle: f.pvDeductVehicle,
       capacityKwh: ems.pvCredit.capacityKwh, efficiencyPct: ems.pvCredit.efficiencyPct ?? 90,

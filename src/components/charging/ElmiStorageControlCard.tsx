@@ -1,4 +1,5 @@
 import ElmiHeartbeatStatus from "@/components/charging/ElmiHeartbeatStatus";
+import { isElmiTemplate } from "../../../supabase/functions/_shared/stationTemplates";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,7 +21,7 @@ import { MIN_SOC_CEIL_PCT, MIN_SOC_FLOOR_PCT } from "../../../supabase/functions
 import ElmiRegisterTable from "@/components/charging/ElmiRegisterTable";
 
 interface Props {
-  chargePoint: { id: string; tenant_id: string; location_id?: string | null; name: string; vendor?: string | null; model?: string | null };
+  chargePoint: { id: string; tenant_id: string; location_id?: string | null; name: string; station_template?: string | null };
   canEdit: boolean;
 }
 
@@ -39,7 +40,7 @@ export default function ElmiStorageControlCard({ chargePoint: cp, canEdit }: Pro
   const { t: tr } = useTranslation();
   const t = (k: string) => tr(k as any);
   const qc = useQueryClient();
-  const isElmi = /elmi/i.test(`${cp.vendor ?? ""} ${cp.model ?? ""}`);
+  const isElmi = isElmiTemplate(cp);
 
   const { data: storages = [] } = useQuery({
     queryKey: ["energy-storages", cp.tenant_id, "cp-card"],

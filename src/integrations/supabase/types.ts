@@ -1971,6 +1971,7 @@ export type Database = {
           photo_url: string | null
           power_limit_schedule: Json | null
           rfid_read_mode: string
+          station_template: string | null
           status: string
           supports_change_configuration: boolean | null
           supports_charging_profile: boolean | null
@@ -2032,6 +2033,7 @@ export type Database = {
           photo_url?: string | null
           power_limit_schedule?: Json | null
           rfid_read_mode?: string
+          station_template?: string | null
           status?: string
           supports_change_configuration?: boolean | null
           supports_charging_profile?: boolean | null
@@ -2092,6 +2094,7 @@ export type Database = {
           photo_url?: string | null
           power_limit_schedule?: Json | null
           rfid_read_mode?: string
+          station_template?: string | null
           status?: string
           supports_change_configuration?: boolean | null
           supports_charging_profile?: boolean | null
@@ -2145,6 +2148,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "location_integrations"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charge_points_station_template_fkey"
+            columns: ["station_template"]
+            isOneToOne: false
+            referencedRelation: "station_templates"
+            referencedColumns: ["key"]
           },
           {
             foreignKeyName: "charge_points_tenant_id_fkey"
@@ -5586,6 +5596,7 @@ export type Database = {
           last_setpoint_at: string | null
           last_setpoint_error: string | null
           last_setpoint_kw: number | null
+          load_management_mode: string
           location_id: string | null
           max_charge_kw: number
           max_discharge_kw: number
@@ -5655,6 +5666,7 @@ export type Database = {
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
           last_setpoint_kw?: number | null
+          load_management_mode?: string
           location_id?: string | null
           max_charge_kw?: number
           max_discharge_kw?: number
@@ -5723,6 +5735,7 @@ export type Database = {
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
           last_setpoint_kw?: number | null
+          load_management_mode?: string
           location_id?: string | null
           max_charge_kw?: number
           max_discharge_kw?: number
@@ -14767,6 +14780,46 @@ export type Database = {
         }
         Relationships: []
       }
+      station_templates: {
+        Row: {
+          allowed_connections: string[]
+          created_at: string
+          is_active: boolean
+          key: string
+          modbus_control: boolean
+          name: string
+          ocpp_profile_stack_level: number | null
+          ocpp_profile_unit: string | null
+          single_ocpp_profile: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_connections: string[]
+          created_at?: string
+          is_active?: boolean
+          key: string
+          modbus_control?: boolean
+          name: string
+          ocpp_profile_stack_level?: number | null
+          ocpp_profile_unit?: string | null
+          single_ocpp_profile?: boolean
+          updated_at?: string
+        }
+        Update: {
+          allowed_connections?: string[]
+          created_at?: string
+          is_active?: boolean
+          key?: string
+          modbus_control?: boolean
+          name?: string
+          ocpp_profile_stack_level?: number | null
+          ocpp_profile_unit?: string | null
+          single_ocpp_profile?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       steuve_devices: {
         Row: {
           active: boolean
@@ -14838,6 +14891,7 @@ export type Database = {
           inverter_kw: number | null
           inverter_source: string | null
           limiting: string | null
+          load_mode: string | null
           max_charge_kw: number | null
           max_discharge_kw: number | null
           min_guard: boolean | null
@@ -14864,6 +14918,7 @@ export type Database = {
           soc_stored_pct: number | null
           soc_updated_at: string | null
           state: string
+          static_status: string | null
           station_current_dev_a: number | null
           station_grid_kw: number | null
           station_source: string | null
@@ -14887,6 +14942,7 @@ export type Database = {
           inverter_kw?: number | null
           inverter_source?: string | null
           limiting?: string | null
+          load_mode?: string | null
           max_charge_kw?: number | null
           max_discharge_kw?: number | null
           min_guard?: boolean | null
@@ -14913,6 +14969,7 @@ export type Database = {
           soc_stored_pct?: number | null
           soc_updated_at?: string | null
           state: string
+          static_status?: string | null
           station_current_dev_a?: number | null
           station_grid_kw?: number | null
           station_source?: string | null
@@ -14935,6 +14992,7 @@ export type Database = {
           inverter_kw?: number | null
           inverter_source?: string | null
           limiting?: string | null
+          load_mode?: string | null
           max_charge_kw?: number | null
           max_discharge_kw?: number | null
           min_guard?: boolean | null
@@ -14961,6 +15019,7 @@ export type Database = {
           soc_stored_pct?: number | null
           soc_updated_at?: string | null
           state?: string
+          static_status?: string | null
           station_current_dev_a?: number | null
           station_grid_kw?: number | null
           station_source?: string | null
@@ -17129,6 +17188,7 @@ export type Database = {
           notes: string | null
           poll_intervals: NonNullable<Json>
           read_map: NonNullable<Json>
+          station_template: string | null
           status_map: NonNullable<Json>
           updated_at: string
           vendor: string
@@ -17150,6 +17210,7 @@ export type Database = {
           notes?: string | null
           poll_intervals?: NonNullable<Json>
           read_map?: NonNullable<Json>
+          station_template?: string | null
           status_map?: NonNullable<Json>
           updated_at?: string
           vendor: string
@@ -17170,13 +17231,22 @@ export type Database = {
           notes?: string | null
           poll_intervals?: NonNullable<Json>
           read_map?: NonNullable<Json>
+          station_template?: string | null
           status_map?: NonNullable<Json>
           updated_at?: string
           vendor?: string
           version?: number
           write_map?: NonNullable<Json>
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "wallbox_modbus_templates_station_template_fkey"
+            columns: ["station_template"]
+            isOneToOne: false
+            referencedRelation: "station_templates"
+            referencedColumns: ["key"]
+          },
+        ]
       }
       weather_degree_days: {
         Row: {
@@ -17767,6 +17837,14 @@ export type Database = {
           p_to: string
         }
         Returns: string
+      }
+      correct_station_template: {
+        Args: {
+          p_charge_point_id: string
+          p_reason: string
+          p_template: string
+        }
+        Returns: Json
       }
       create_custom_invoice_sale: {
         Args: {
@@ -18621,6 +18699,10 @@ export type Database = {
         Returns: number
       }
       snapshot_tenant_usage: { Args: { p_day?: string }; Returns: number }
+      station_connection: {
+        Args: { p_data_source: string; p_ocpp_link: string }
+        Returns: string
+      }
       tenant_package_summary: {
         Args: Record<PropertyKey, never>
         Returns: Json

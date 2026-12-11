@@ -10,6 +10,8 @@ import { sensorPowerKw, type LoxoneSensorValue } from "./loxoneChargePointLive.t
 import { dischargeCapKw, pvCreditErrors, type PvCreditSettings, type PvCreditSettingsError } from "./pvCredit.ts";
 import { evaluatePhases, phaseBindingErrors, type HouseMeasureMode, type HousePhaseBindings, type PhaseEvaluation, type PhaseReading } from "./phaseLimit.ts";
 
+import { needsHouseMeter, staticGridKw, type LoadManagementMode, type StaticStatus, type StationPhaseReading } from "./staticLimit.ts";
+export type { LoadManagementMode } from "./staticLimit.ts";
 export const EMS_GRID_VOLTAGE = 400;
 /** Vorgabe der Mindestleistung der Station je Richtung (Anleitung v1.4); je Station einstellbar (`min_setpoint_kw`). */
 export const EMS_MIN_POWER_KW = 5;
@@ -30,7 +32,7 @@ export const EMS_MAX_WINDOWS = 20;
 
 export type EmsMode = "vehicle_priority" | "zero_grid" | "pv_zero_grid" | "charge_plan" | "pv_surplus" | "idle";
 export type EmsPriority = "storage" | "vehicle";
-export type EmsCapSource = "house_fuse" | "station_limit" | "house_l1" | "house_l2" | "house_l3" | "curtailment";
+export type EmsCapSource = "house_fuse" | "station_limit" | "house_l1" | "house_l2" | "house_l3" | "curtailment" | "static_fuse" | "static_l1" | "static_l2" | "static_l3";
 /**
  * Betriebsart eines Zeitfensters: Batterie aus dem Netz laden, Nullregelung, PV-Überschuss, Ruhe.
  * `grid_max` gibt es nur ohne Speicher: das Fahrzeug bekommt die maximal verfügbare Netzleistung.
@@ -206,8 +208,18 @@ export interface EmsLimitInput {
   housePhases?: PhaseReading[] | null;
   /** § 14a: erlaubter Netzbezug der Station während einer Abregelung des Netzbetreibers; null/undefined = keine aktiv. */
   curtailmentKw?: number | null;
+  /** Lastmanagement: dynamisch (mit Zähler am Hausanschluss, Vorgabe) oder statisch (fester Höchstwert, nur Werte der Station). */
+  loadMode?: LoadManagementMode;
+  /** Statisch: gemessene Netzleistung der Station (1070/1072); null = fehlt. */
+  stationMeasuredKw?: number | null;
+  /** Statisch nach L1/L2/L3: Ströme und Spannungen der Station; undefined = Regelung nach Gesamtleistung. */
+  stationPhases?: StationPhaseReading[] | null;
 }
-export interface EmsCap { capKw: number; by: EmsCapSource; /** Phasenrechnung; null = Messung über die Gesamtleistung. */ phase: PhaseEvaluation | null }
+export interface EmsCap {
+  capKw: number; by: EmsCapSource; /** Phasenrechnung; null = Messung über die Gesamtleistung. */ phase: PhaseEvaluation | null;
+  /** Nur statisch: ok = Stationswerte geprüft, station_missing = fester Höchstwert ohne Stationswerte. */
+  staticStatus?: StaticStatus;
+}
 
 /**
  * Maximal verfügbare Netzleistung für die Station. null = Sicherungen nicht eingetragen.
@@ -226,6 +238,11 @@ export function availableGridKw(i: EmsLimitInput): EmsCap | null {
 }
 
 function fuseGridKw(i: EmsLimitInput): EmsCap | null {
+  // Statisch: eigene Rechnung ohne Zähler am Hausanschluss; die dynamische Rechnung darunter bleibt unverändert.
+  if (i.loadMode === "static") {
+    const s = staticGridKw(i);
+    return s ? { capKw: s.capKw, by: s.by, phase: null, staticStatus: s.status } : null;
+  }
   const total = totalGridKw(i);
   if (!total || i.housePhases === undefined) return total ? { ...total, phase: null } : null;
   const noGrid = i.gridKw === null || !Number.isFinite(i.gridKw);
@@ -359,6 +376,8 @@ export interface EmsSettings {
   housePhaseBindings?: HousePhaseBindings | null;
   /** PV-Konto, Akkukapazität und Wirkungsgrad; undefined = nicht Teil dieser Prüfung (dann ist die Betriebsart „nur mit PV-Strom“ nicht speicherbar). */
   pvCredit?: PvCreditSettings;
+  /** Lastmanagement; undefined = dynamisch. */
+  loadMode?: LoadManagementMode;
 }
 export interface EmsSettingsContext {
   hasRefMeter: boolean;
@@ -367,6 +386,7 @@ export type EmsSettingsError =
   | "fuse_invalid" | "limits_required" | "ref_meter_required" | "schedule_mode_invalid" | "plan_window_invalid" | "plan_windows_overlap"
   | "plan_windows_too_many" | "plan_power_required" | "plan_target_invalid" | "pv_min_invalid" | "pv_buffer_invalid"
   | "min_power_invalid" | "min_power_above_limit" | "min_power_confirm_required" | "phase_power_required" | "phase_optional_incomplete"
+  | "static_mode_needs_meter"
   | PvCreditSettingsError;
 
 /** Betriebsarten, die im Wochenplan vorkommen (Zeitfenster und Grundeinstellung). */
@@ -387,8 +407,11 @@ export function validateEmsSettings(s: EmsSettings, ctx: EmsSettingsContext): Em
   if (bad(s.houseFuseA) || bad(s.stationLimitA) || !(s.marginKw >= 0)) errors.push("fuse_invalid");
   const usesGrid = emsUsesGrid(s);
   if (usesGrid && (fuseKw(s.houseFuseA) === null || fuseKw(s.stationLimitA) === null)) errors.push("limits_required");
-  if (usesGrid && !ctx.hasRefMeter) errors.push("ref_meter_required");
-  errors.push(...phaseBindingErrors(s.houseMeasureMode, s.housePhaseBindings));
+  const isStatic = s.loadMode === "static";
+  // Statisch: kein Zähler am Hausanschluss nötig; dafür sind Betriebsarten gesperrt, die ohne ihn nicht rechnen können.
+  if (usesGrid && !isStatic && !ctx.hasRefMeter) errors.push("ref_meter_required");
+  if (!isStatic) errors.push(...phaseBindingErrors(s.houseMeasureMode, s.housePhaseBindings));
+  if (isStatic && (scheduleModes(s.schedule).some(needsHouseMeter) || (s.hasBattery && s.pvCredit?.enabled))) errors.push("static_mode_needs_meter");
 
   const windows = s.schedule.windows;
   const windowModes = s.hasBattery ? BATTERY_WINDOW_MODES : STATION_ONLY_MODES;
@@ -470,6 +493,8 @@ export interface EmsDecision {
   stationSource: StationPowerSource;
   /** Phasenrechnung am Hausanschluss; null = Messung über die Gesamtleistung oder Sicherungen fehlen. */
   phase: PhaseEvaluation | null;
+  /** Nur statisches Lastmanagement: ok oder station_missing (fester Höchstwert ohne Stationswerte); sonst null. */
+  staticStatus: StaticStatus | null;
 }
 
 /** Eine Entscheidung je Regellauf. */
@@ -481,9 +506,14 @@ export function decideEms(i: EmsInput): EmsDecision {
   const done = (kw: number, state: string, mode: EmsMode, limiting: string | null = null): EmsDecision => ({
     setpointKw: kw === 0 ? 0 : kw, state, mode, limiting, capKw: cap?.capKw ?? null,
     scheduleMode: active.mode, ...extra, stationKw: station.kw, stationSource: station.source, phase: cap?.phase ?? null,
+    staticStatus: cap?.staticStatus ?? null,
   });
   const min = Math.max(0, i.minKw);
-  const noGrid = i.gridKw === null || !Number.isFinite(i.gridKw);
+  const isStatic = i.loadMode === "static";
+  // Statisch gibt es keinen Zähler am Hausanschluss: die Grenze ist der feste Höchstwert, „kein Messwert“ sperrt nicht.
+  const noGrid = !isStatic && (i.gridKw === null || !Number.isFinite(i.gridKw));
+  // Betriebsarten, die einen Messwert am Hausanschluss brauchen, senden statisch 0 kW (gespeichert werden sie dort nicht).
+  const staticBlocked = isStatic && needsHouseMeter(active.mode);
   const socUnknown = i.socPct === null || !Number.isFinite(i.socPct);
 
   /** Netzbezug der Station: nie über Register 1074 und nie über der kleinsten Sicherung; unter Mindestleistung 0. */
@@ -537,6 +567,7 @@ export function decideEms(i: EmsInput): EmsDecision {
     if (!i.vehicleCharging) return done(0, "idle", "idle");
     if (noGrid) return done(0, "no_data", "idle");
     if (!cap) return done(0, "limits_missing", "idle");
+    if (staticBlocked) return done(0, "static_needs_meter", "idle", "static_needs_meter");
     if (active.mode === "pv_surplus") return pvSurplus();
     const r = limited(Number.POSITIVE_INFINITY);
     return done(r.kw, "vehicle_priority", "vehicle_priority", r.by);
@@ -552,6 +583,7 @@ export function decideEms(i: EmsInput): EmsDecision {
       // Leerer oder unbekannter Akku: das Netz übernimmt, auch bei „Speicher hat Vorrang“ (eigener Anzeige-Zustand).
       return done(r.kw, i.priority === "vehicle" ? "vehicle_priority" : "vehicle_soc_low", "vehicle_priority", r.by);
     }
+    if (staticBlocked) return done(0, "static_needs_meter", "idle", "static_needs_meter");
     // Speicher hat Vorrang: die Betriebsart des Fensters bleibt, die Netzleistung bleibt gering.
     if (active.mode === "grid_charge") {
       if (noGrid) return done(0, "no_data", "charge_plan");
@@ -568,6 +600,7 @@ export function decideEms(i: EmsInput): EmsDecision {
     return done(0, "idle", "idle");
   }
 
+  if (staticBlocked) return done(0, "static_needs_meter", "idle", "static_needs_meter");
   if (active.mode === "zero_grid") return zeroGrid();
   if (active.mode === "pv_zero_grid") return pvZeroGrid();
 
