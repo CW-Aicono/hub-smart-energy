@@ -60,3 +60,20 @@ describe("Abschlussbericht der Zusammenführung", () => {
     expect(mergeReportFilename(entry(), "pdf")).toBe("abschlussbericht-zusammenfuehrung_elmi-aio360_2026-12-11.pdf");
   });
 });
+
+describe("Vorab verschobene Messwerte", () => {
+  it("erscheinen als eigener Abschnitt mit Anzahl und Teilschritten", () => {
+    const tr = (k: string) => k;
+    const doc = buildMergeReportDocument({ ...entry(), sample_move: {
+      expected_total: 628659, moved_total: 628659, steps: 130, failed_steps: 0,
+      started_at: "2026-12-11T10:55:00Z", finished_at: "2026-12-11T13:05:00Z",
+      sample_first_at: "2026-10-30T15:23:50Z", sample_last_at: "2026-12-04T07:40:00Z",
+    } }, tr)!;
+    const section = doc.sections.find((s) => s.title === "stationMove.reportTitle")!;
+    expect(section.rows[0][1]).toBe("628.659");
+    expect(section.rows[1][1]).toBe("628.659");
+    expect(section.rows[2][1]).toBe("130");
+    expect(section.rows.at(-1)![1]).toBe("stationMergeReport.passed");
+    expect(buildMergeReportDocument(entry(), tr)!.sections.some((s) => s.title === "stationMove.reportTitle")).toBe(false);
+  });
+});

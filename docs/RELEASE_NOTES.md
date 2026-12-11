@@ -1,5 +1,9 @@
 # Versionshinweise
 
+## v1.66.4 – 11.12.2026
+- Sehr viele alte OCPP-Messwerte ziehen vor dem Zusammenführen in kleinen, geprüften Teilschritten zur Station um. Der Fortschritt steht im Reiter „OCPP“; nach einer Unterbrechung geht es an der offenen Stelle weiter.
+- Solange der Umzug läuft, ist das Zusammenführen gesperrt. Der Abschlussbericht weist die vorab verschobenen Messwerte mit aus.
+
 ## v1.66.3 – 11.12.2026
 - Abschlussbericht der Zusammenführung: Nach dem Verbinden eines alten OCPP-Eintrags mit einer Station steht im Reiter „OCPP“ ein Bericht als PDF und CSV bereit. Er zeigt den Bestand vorher und nachher, die übertragenen Datensätze und alle Prüfergebnisse.
 - Besteht eine der Prüfungen nicht, wird die Zusammenführung vollständig zurückgenommen.

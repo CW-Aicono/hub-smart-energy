@@ -11,11 +11,20 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import {
   buildMergeReportDocument, downloadReportBlob, mergeReportCsv, mergeReportFilename, reportDateTime, reportPassed,
   type MergeReportEntry,
 } from "@/lib/stationMergeReport";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+interface SampleMove {
+  status: "running" | "paused" | "completed" | "reverted";
+  direction: "forward" | "back";
+  pause_reason: string | null;
+  expected_total: number; moved_total: number; batch_size: number; step_count: number;
+  updated_at: string; finished_at: string | null; failed_steps: number;
+}
 
 interface MergePreview {
   source: { id: string; name: string; ocpp_id: string | null; updated_at: string };
@@ -65,6 +74,18 @@ export default function StationMergeCard({ targetId, isAdmin }: { targetId: stri
       return (data ?? []) as MergeReportEntry[];
     },
   });
+
+  const { data: move } = useQuery({
+    queryKey: ["station-sample-move", targetId],
+    enabled: isAdmin,
+    refetchInterval: (query) => ((query.state.data as SampleMove | null | undefined)?.status === "running" ? 30_000 : false),
+    queryFn: async () => {
+      const { data, error } = await (supabase.rpc as any)("charge_point_sample_move_status", { p_charge_point_id: targetId });
+      if (error) throw error;
+      return (data ?? null) as SampleMove | null;
+    },
+  });
+  const moveOpen = move?.status === "running" || move?.status === "paused";
 
   const exportReport = async (entry: MergeReportEntry, kind: "pdf" | "csv") => {
     try {
@@ -145,11 +166,30 @@ export default function StationMergeCard({ targetId, isAdmin }: { targetId: stri
               <p className="font-medium text-sm break-words">{source.name}</p>
               <p className="text-xs text-muted-foreground font-mono break-all">{source.ocpp_id || "—"}</p>
             </div>
-            <Button variant="outline" onClick={() => void showPreview(source.id)} disabled={loading}>
+            <Button variant="outline" onClick={() => void showPreview(source.id)} disabled={loading || moveOpen}>
               {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}{tr("stationMerge.preview")}
             </Button>
           </div>
         ))}
+        {move && move.status !== "reverted" && candidates.length > 0 && (
+          <div className="rounded-lg border p-3 space-y-2" data-testid="sample-move">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-sm font-medium">{tr("stationMove.title")}</p>
+              <Badge variant={move.status === "paused" ? "destructive" : "outline"} className="gap-1">
+                {move.status === "running" && <Loader2 className="h-3 w-3 animate-spin" />}
+                {move.status === "completed" && <CircleCheck className="h-3 w-3" />}
+                {move.status === "paused" && <TriangleAlert className="h-3 w-3" />}
+                {tr(`stationMove.status.${move.status}${move.status === "running" && move.direction === "back" ? "Back" : ""}`)}
+              </Badge>
+            </div>
+            <Progress value={move.expected_total > 0 ? (Number(move.moved_total) / Number(move.expected_total)) * 100 : 0} />
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {int(move.moved_total)} / {int(move.expected_total)} · {tr("stationMove.steps")}: {int(move.step_count)} · {tr("stationMove.lastStep")}: {when(move.updated_at)}
+            </p>
+            {move.status === "paused" && <p className="text-xs text-destructive break-words">{tr("stationMove.pausedHint")} ({move.pause_reason ?? "—"})</p>}
+            {moveOpen && <p className="text-xs text-muted-foreground">{tr("stationMove.openHint")}</p>}
+          </div>
+        )}
         {reports.length > 0 && (
           <div className="space-y-3" data-testid="merge-reports">
             {candidates.length > 0 && <h3 className="text-sm font-semibold pt-2">{tr("stationMergeReport.cardTitle")}</h3>}

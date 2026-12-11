@@ -1693,6 +1693,148 @@ export type Database = {
           },
         ]
       }
+      charge_point_sample_move_steps: {
+        Row: {
+          created_at: string
+          direction: string
+          duration_ms: number
+          fingerprint: string | null
+          first_sampled_at: string | null
+          id: number
+          last_sampled_at: string | null
+          move_id: string
+          moved_total_after: number
+          note: string | null
+          ok: boolean
+          rows_moved: number
+          source_remaining_checked: number | null
+          step_no: number
+          value_sum: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          direction: string
+          duration_ms?: number
+          fingerprint?: string | null
+          first_sampled_at?: string | null
+          id?: number
+          last_sampled_at?: string | null
+          move_id: string
+          moved_total_after: number
+          note?: string | null
+          ok: boolean
+          rows_moved?: number
+          source_remaining_checked?: number | null
+          step_no: number
+          value_sum?: number | null
+        }
+        Update: {
+          created_at?: string
+          direction?: string
+          duration_ms?: number
+          fingerprint?: string | null
+          first_sampled_at?: string | null
+          id?: number
+          last_sampled_at?: string | null
+          move_id?: string
+          moved_total_after?: number
+          note?: string | null
+          ok?: boolean
+          rows_moved?: number
+          source_remaining_checked?: number | null
+          step_no?: number
+          value_sum?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "charge_point_sample_move_steps_move_id_fkey"
+            columns: ["move_id"]
+            isOneToOne: false
+            referencedRelation: "charge_point_sample_moves"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      charge_point_sample_moves: {
+        Row: {
+          batch_size: number
+          created_at: string
+          db_size_start: number
+          direction: string
+          expected_total: number
+          finished_at: string | null
+          id: string
+          moved_total: number
+          pause_reason: string | null
+          sample_first_at: string | null
+          sample_last_at: string | null
+          source_charge_point_id: string
+          status: string
+          step_count: number
+          target_before: number
+          target_charge_point_id: string
+          tenant_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          batch_size?: number
+          created_at?: string
+          db_size_start?: number
+          direction?: string
+          expected_total: number
+          finished_at?: string | null
+          id?: string
+          moved_total?: number
+          pause_reason?: string | null
+          sample_first_at?: string | null
+          sample_last_at?: string | null
+          source_charge_point_id: string
+          status?: string
+          step_count?: number
+          target_before?: number
+          target_charge_point_id: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          batch_size?: number
+          created_at?: string
+          db_size_start?: number
+          direction?: string
+          expected_total?: number
+          finished_at?: string | null
+          id?: string
+          moved_total?: number
+          pause_reason?: string | null
+          sample_first_at?: string | null
+          sample_last_at?: string | null
+          source_charge_point_id?: string
+          status?: string
+          step_count?: number
+          target_before?: number
+          target_charge_point_id?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "charge_point_sample_moves_source_charge_point_id_fkey"
+            columns: ["source_charge_point_id"]
+            isOneToOne: false
+            referencedRelation: "charge_points"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charge_point_sample_moves_target_charge_point_id_fkey"
+            columns: ["target_charge_point_id"]
+            isOneToOne: false
+            referencedRelation: "charge_points"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       charge_point_terminals: {
         Row: {
           charge_point_id: string
@@ -17415,6 +17557,30 @@ export type Database = {
       charge_point_modbus_controlled: {
         Args: { p_controlled_by: string; p_data_source: string }
         Returns: boolean
+      }
+      charge_point_sample_move_control: {
+        Args: { p_action: string; p_move_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_cron: {
+        Args: { p_enable: boolean }
+        Returns: undefined
+      }
+      charge_point_sample_move_start: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_status: {
+        Args: { p_charge_point_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_step: {
+        Args: { p_move_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_tick: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       cleanup_bridge_raw_samples: {
         Args: Record<PropertyKey, never>

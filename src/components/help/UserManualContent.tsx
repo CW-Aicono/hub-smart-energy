@@ -580,6 +580,7 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
             <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.ocpp3")}</p>
             <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.merge")}</p>
             <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.mergeReport")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.sampleMove")}</p>
           </section>
 
           <Separator />

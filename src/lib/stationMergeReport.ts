@@ -24,6 +24,12 @@ export interface MergeReportEntry {
   target_name: string | null;
   counts: Record<string, unknown> | null;
   report: MergeReport | null;
+  /** Vorab in Teilschritten verschobene OCPP-Messwerte (falls es einen abgeschlossenen Umzug gab). */
+  sample_move?: SampleMoveSummary | null;
+}
+export interface SampleMoveSummary {
+  expected_total: number; moved_total: number; steps: number; failed_steps: number;
+  started_at: string | null; finished_at: string | null; sample_first_at: string | null; sample_last_at: string | null;
 }
 export interface ReportSection { title: string; columns: string[]; rows: string[][] }
 export interface ReportDocument { title: string; subtitle: string; passed: boolean; sections: ReportSection[] }
@@ -160,6 +166,24 @@ export function buildMergeReportDocument(entry: MergeReportEntry, tr: Tr): Repor
       rows: (r.sessions ?? []).map((s) => [reportDateTime(s.start_time), reportDateTime(s.stop_time), text(s.connector_id), kwh(s.energy_kwh), text(s.transaction_id)]),
     },
   ];
+  const sm = entry.sample_move;
+  if (sm) {
+    sections.splice(4, 0, {
+      title: tr("stationMove.reportTitle"),
+      columns: [tr("stationMergeReport.colItem"), tr("stationMergeReport.colValue")],
+      rows: [
+        [tr("stationMergeReport.colExpected"), int(sm.expected_total)],
+        [tr("stationMergeReport.colMoved"), int(sm.moved_total)],
+        [tr("stationMove.steps"), int(sm.steps)],
+        [tr("stationMove.failedSteps"), int(sm.failed_steps)],
+        [tr("stationMove.period"), `${reportDateTime(sm.sample_first_at)} – ${reportDateTime(sm.sample_last_at)}`],
+        [tr("stationMove.startedAt"), reportDateTime(sm.started_at)],
+        [tr("stationMove.finishedAt"), reportDateTime(sm.finished_at)],
+        [tr("stationMergeReport.result"), Number(sm.moved_total) === Number(sm.expected_total)
+          ? tr("stationMergeReport.passed") : tr("stationMergeReport.failed")],
+      ],
+    });
+  }
   return {
     title: tr("stationMergeReport.title"),
     subtitle: `${text(entry.source_name ?? sb.name)} -> ${text(entry.target_name ?? tb.name)}`,

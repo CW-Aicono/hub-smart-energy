@@ -1,5 +1,15 @@
 # Änderungsprotokoll (intern)
 
+## v1.66.4 – 11.12.2026 (Teil B, Schritt 3: Messwerte in Teilschritten umziehen)
+- Migration 0125 `charge_point_sample_move`: Tabellen `charge_point_sample_moves` und `charge_point_sample_move_steps` (RLS an, kein direkter Zugriff), Funktionen `charge_point_sample_move_start/step/tick/control/status/cron`. Die Migration verschiebt nichts und legt keinen Zeitplan an.
+- Ein Schritt = eine Transaktion: älteste Messwerte zuerst, Anzahl und Fingerabdruck (id, Wert, Zeit) vorher/nachher; Abweichung nimmt nur diesen Schritt zurück und hält an (`paused` mit Grund). Schrittgröße 500–5.000, passt sich an die gemessene Dauer an (Ziel unter 20 s, Limit 50 s). Exakte Gegenzählung am alten Eintrag beim ersten Schritt, alle 25 Schritte und am Ende; dazwischen nur die Prüfung des Schritts (eine Vollzählung dauert etwa 8 s).
+- Schutz: Halt bei neuen Messwerten an der Quelle, geänderter Markierung, Datenbankwachstum über 1 GB. Start nur für markierte Quellen, nicht doppelt, nicht bei eigenen Messwerten des Ziels im selben Zeitraum (sonst wäre das Zurücknehmen nicht eindeutig). Zurücknehmen in Teilschritten über `control(…, 'revert')`.
+- Anstoß: pg_cron-Job `charge-point-sample-move` jede Minute, wird erst beim Start angelegt und entfernt sich selbst, sobald kein Umzug mehr läuft. In Live entsteht ohne Start kein Job.
+- Trigger `charge_points_block_archive_during_sample_move`: Quelle kann bei offenem Umzug nicht archiviert (zusammengeführt) werden. `charge_point_merge_reports` liefert `sample_move` für den Abschlussbericht (eigener Abschnitt in PDF/CSV).
+- `StationMergeCard`: Fortschritt des Umzugs (Anzahl, Teilschritte, letzter Schritt, Halt mit Grund); „Vorschau prüfen“ bei offenem Umzug gesperrt.
+- Tests: `chargePointSampleMoveSql.test.ts` 10 (vollständiger Umzug, Reihenfolge, Pause/Fortsetzen, fehlerhafter Schritt, neue Messwerte, Gegenzählung, Zurücknehmen, Startregeln, Archivsperre, Wiederholbarkeit/Rechte), `stationMergeReport.test.ts` +1.
+- Start in Staging am 11.12. für die ELMI: Umzug `3a0959c4-…`, 628.659 Messwerte, Ziel vorher 0.
+
 ## v1.66.3 – 11.12.2026 (Teil B, Schritt 3: Abschlussbericht der Zusammenführung)
 - Migration 0124 `charge_point_merge_report`: `merge_charge_point_into_station` erfasst in derselben Transaktion den Bestand von Quelle und Ziel vorher/nachher, die tatsächlich verschobenen Zeilen (`ROW_COUNT`) und 18 Prüfungen (`charge_point_merge_check`), darunter Rechnungs-Fingerabdruck (`charge_point_merge_invoice_fingerprint`), unveränderte Modbus-Ladevorgänge, leere und archivierte Quelle. Der Bericht steht in `audit_logs.metadata.report`; RFID-Kennungen werden nicht gespeichert.
 - Strenger als bisher: Schlägt eine Prüfung fehl (`merge_verification_failed`), wird alles zurückgerollt. Das gilt auch, wenn die in der Vorschau gezählten OCPP-Messwerte nicht genau der verschobenen Anzahl entsprechen (bisher nur „≥ 0“ geprüft).
