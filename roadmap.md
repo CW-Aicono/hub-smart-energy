@@ -364,7 +364,10 @@
 - [x] Abgebrochene Anstöße des Umzugs in der Karte sichtbar (v1.69.1, Migration 0129: Anzahl, letzter Abbruch, Art); Schritt- und Anstoßfunktion des laufenden Umzugs unverändert
 - [ ] Nach dem Umzug: Anhalten nach wiederholtem Abbruch am Zeitlimit prüfen (heute nur Anzeige)
 - [ ] Datenbankgröße bis zum Abschluss des Umzugs nicht ändern (Leon, 11.12.); danach neu messen und berichten
-- [ ] Messwert-Umzug der ELMI bis zum Abschluss beobachten (Status `completed`, Quelle 0, Ziel 628.659); danach ELMI-Zusammenführung in Staging ausführen (von Leon freigegeben) und Dauer des Abschlussschritts mit rund 55.000 Zählerständen messen
+- [ ] Stand 11.12. 13:00 UTC: Umzug auf Wunsch von Leon angehalten (12:56 UTC, `paused`/`manual`) bei 415.125 von 628.659; 213.534 Messwerte liegen noch am alten Eintrag. Staging-Datenbank seit 12:38 UTC überlastet (Anwendung 504/522), 6 Minuten nach dem Anhalten nicht erholt; Ursache nicht bestätigt
+- [ ] Wartet auf Nutzer: Neustart des Staging-Backends freigeben; danach ELMI-Regelläufe und Heartbeat nachlesen, Datenbank neu messen
+- [ ] Wartet auf Nutzer: Entscheidung zum Umzug – Empfehlung: nicht fortsetzen, Rest am archivierten Eintrag lassen und das Zusammenführen ohne Messwerte ausführen (alte Messwerte werden nirgends in der Anwendung angezeigt)
+- [ ] (überholt, falls Umzug nicht fortgesetzt wird) Messwert-Umzug der ELMI bis zum Abschluss beobachten (Status `completed`, Quelle 0, Ziel 628.659); danach ELMI-Zusammenführung in Staging ausführen (von Leon freigegeben) und Dauer des Abschlussschritts mit rund 55.000 Zählerständen messen
 - [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download), sobald die Zusammenführung durch ist
 - [x] Teil B Schritt 3b (v1.69.0, Staging): „Nur OCPP“ mit einem gemeinsamen Profil (`singleProfileLimit.ts`, Migration 0128), Wechsel der Anbindung in fester Reihenfolge (`station-ocpp-control`), OCPP-/Modbus-Werte nebeneinander, `configurationProbe.ts` nur Abfragen (Code)
 - [ ] Extern (wartet auf Leon): Test-Container des OCPP-Servers auf Hetzner neu ausrollen, damit die Konfigurationsabfrage an ELMI-Stationen nur noch abfragt; Live-Container unverändert lassen
