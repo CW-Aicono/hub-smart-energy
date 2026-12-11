@@ -1,6 +1,6 @@
-# Plan v1.65.0 und v1.66.0 – Lademodi je Anschluss, ELMI mit OCPP und Modbus
+# Plan v1.65.0 bis v1.67.0 – Lademodi je Anschluss, ELMI mit OCPP und Modbus, Vorlagen
 
-Teil A (v1.65.0) wird zuerst umgesetzt und geprüft, danach Teil B (v1.66.0). Alles Folgende bis „Teil B“ gehört zu Teil A.
+Teil A (v1.65.0) wird zuerst umgesetzt und geprüft, danach Teil B (v1.66.0), danach Teil C (v1.67.0). Alles Folgende bis „Teil B“ gehört zu Teil A.
 
 ## Ziel
 
@@ -334,6 +334,63 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 - Ein Register für die Ladedauer steht nicht in unserer Registerliste; die Dauer wird aus den Statuswechseln gebildet. Das Protokoll v1.4 selbst liegt nicht im Projekt.
 - § 14a, Grenze der Lösung: Über 1200 steuert AICONO nur den Akku. Die Ladeleistung der Fahrzeuge lässt sich über die bekannten Register nicht begrenzen. Ist der Akku leer, kann die Station die Vorgabe so nicht einhalten. Ob die ELMI dafür ein Register oder ein OCPP-Profil (Stufe 0, Einheit Leistung) annimmt, muss mit dem Hersteller geklärt werden. Bis dahin zeigt AICONO in diesem Fall eine Warnung.
 - Welche OCPP-Version die ELMI außer 1.6 unterstützt, ist nicht bekannt.
+
+## Teil C (v1.67.0) – Vorlage und Verbindungsart beim Anlegen
+
+### Ausgangslage
+
+- Beim Anlegen gibt es eine Auswahl „Vorlage“, sie legt nur Stecker, Leistung und Kabel fest.
+- Die ELMI-Oberfläche (Energiemanagement, Register, PV-Konto) erscheint heute, wenn in Hersteller oder Modell „ELMI“ steht. Die bestehende Station ist mit keiner Vorlage verknüpft.
+- Modbus-Stationen werden über einen eigenen Assistenten angelegt, getrennt vom normalen Dialog.
+
+### Ladepunkt anlegen
+
+Ein gemeinsamer Ablauf in drei Schritten:
+
+1. **Vorlage wählen:** „ELMI Power AiO 360“ oder „Standard-Wallbox (OCPP)“. Weitere Vorlagen kommen später dazu.
+2. **Anbindung wählen** (nur die Arten, die die Vorlage kann):
+   - Nur Modbus
+   - Modbus + OCPP an AICONO
+   - Modbus + OCPP an fremdes Backend
+   - Nur OCPP (Standard-Wallbox)
+3. **Angaben:** Name, Standort, Nutzung privat/öffentlich und je nach Anbindung die Modbus- oder OCPP-Angaben. Stecker, Anschlüsse und Leistung kommen aus der Vorlage.
+
+- Die Vorlage bestimmt, was die Ladepunkt-Seite zeigt. Mit „ELMI Power AiO 360“ erscheint alles Bisherige: Einrichtung der Station, Energiemanagement mit Wochenplan, Nullregelung, PV-Laden, PV-Konto, Einzelphasen, Registertabelle, Regelverlauf, Heartbeat.
+- Mit einer anderen Vorlage ändert sich die Oberfläche entsprechend, z. B. die OCPP-Karten für Lademodi, Leistungsgrenze und Lastmanagement.
+- Vorlage und Anbindung stehen sichtbar auf der Ladepunkt-Seite. Die Anbindung lässt sich später ändern (wie in Teil B), die Vorlage nicht.
+
+### Vorlage „ELMI Power AiO 360“
+
+- Fasst alles zusammen, was bisher für die ELMI gebaut wurde: Registerliste, Regelung über 1200, Heartbeat über 1204, zwei Ladepunkte A und B, optionaler Akku, Sperre für OCPP-Ladeprofile.
+- Die ELMI wird künftig an der Vorlage erkannt, nicht mehr am Namen.
+- Die bestehende Station wird auf die Vorlage umgestellt. Gelöscht wird nichts; Einstellungen, Regelverlauf und PV-Konto bleiben. Die Regelung ändert sich dadurch nicht.
+
+### Weitere Vorlagen (später, nicht Teil dieser Version)
+
+- Alle Vorlagen sollen dieselben Funktionen bieten, mit anderen Modbus-Registern oder nur über OCPP.
+- Dafür beschreibt jede Vorlage an einer Stelle: mögliche Anbindungen, Registerliste, Schreibregister, was sie regeln kann (Akku, Ladepunkte) und welche Abschnitte die Oberfläche zeigt.
+- Diese Version legt nur diesen Aufbau an und füllt ihn für die ELMI und die Standard-Wallbox. Welche Vorlagen folgen, besprechen wir noch.
+
+### Technische Details Teil C
+
+- `charge_points.station_template` (Text, z. B. `elmi_aio_360`, `ocpp_generic`); Rückfüllung: Ladepunkte mit `isElmiChargePoint` oder Speicher mit `device_template = 'elmi_aio'` → `elmi_aio_360`, alle anderen `ocpp_generic`. `energy_storages.device_template` bleibt.
+- Neu `supabase/functions/_shared/stationTemplates.ts` (von `src/lib` weitergegeben): eine Liste der Vorlagen mit Anbindungen, Registern, Fähigkeiten und sichtbaren Abschnitten. `isElmiChargePoint`, `usesStationEnergyManagement`, `visibleChargePointTabs`, `stationEnergySections`, `isOcppControlled` und der Trigger auf `pending_ocpp_commands` lesen daraus bzw. aus `station_template` statt aus dem Namen.
+- Trigger: `station_template` ist nach dem Anlegen unveränderlich; die Anbindung muss zur Vorlage passen.
+- Anlegen: ein Dialog in `ChargingPoints.tsx`, der `ModbusWallboxWizard` und das bisherige Formular zusammenführt; `charger_models` (Stecker, Leistung, Kabel) bleibt als Gerätekatalog für Standard-Wallboxen.
+- Handbuch, 4 Sprachen, Version 1.67.0, CHANGELOG, RELEASE_NOTES.
+
+### Tests Teil C
+
+- Vorlage ELMI zeigt genau die bisherigen Reiter und Abschnitte, mit und ohne Akku, für alle drei Anbindungen.
+- Standard-Wallbox zeigt die bisherigen OCPP-Karten unverändert.
+- Erkennung: Station mit Vorlage ELMI und beliebigem Namen gilt als ELMI; Wallbox mit „ELMI“ im Namen, aber anderer Vorlage, nicht.
+- Rückfüllung: bestehende ELMI-Station behält Einstellungen, Zeitplan und PV-Konto; zwei Regelläufe vor und nach der Umstellung stimmen überein.
+- Datenbank: Vorlage nachträglich ändern wird abgelehnt; Anbindung, die die Vorlage nicht kann, wird abgelehnt.
+- Browser: Station neu anlegen mit jeder der drei Anbindungen, Desktop und schmal.
+
+### Offen für Teil C
+
+- Nach der Umsetzung legst du eine Station von Hand neu an und meldest, ob alles so erscheint wie gedacht.
 
 ## Optionale Ideen
 
