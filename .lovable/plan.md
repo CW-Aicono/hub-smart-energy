@@ -103,8 +103,7 @@ Heute gibt es dafür kein eigenes Feld, nur einzelne Zugangseinstellungen (Anmel
 | ELMI: Nullregelung, Batterie laden, PV-Laden des Akkus, PV-Konto, Einzelphasen | ja | ja |
 
 - Grundsatz: Ein Gast wird nie wegen Sonne oder Strompreis pausiert oder gedrosselt, nur zum Schutz des Anschlusses.
-- Gesperrte Funktionen bleiben sichtbar, sind ausgegraut und tragen den Hinweis „Nur für privat genutzte Ladepunkte“.
-- Zugang und Abrechnung werden durch den Umschalter nicht verändert.
+- Gesperrte Funktionen sind ausgegraut, mit Hinweis „Nur für privat genutzte Ladepunkte“.
 
 **Durchsetzung**
 
@@ -188,7 +187,7 @@ Von dir bestätigt:
 - Wechsel auf Sofortladen entfernt die PV-Begrenzung.
 - Datenbank: fremder Tenant, Nicht-Admin und ungültiger Modus werden abgelehnt; Tenant-Admin A kann Anschlüsse von Tenant B nicht ändern; Wallbox ohne Ladeprofile lehnt „PV-Überschuss“ ab.
 - Staging: ein Durchlauf aller drei Modi mit dem Wallbox-Simulator, Kontrolle der gesendeten Befehle.
-- Browser: Auswahl, Hinweise und Sperren auf Desktop und schmaler Ansicht.
+- Browser: Desktop und schmale Ansicht.
 
 ## Offen nach der Umsetzung
 
