@@ -360,6 +360,8 @@
 - [x] Vorschau von Leon am 11.12. um 09:35 UTC freigegeben; nach erfolgreicher Browserprüfung `merge_charge_point_into_station` in Staging ausführen und Ergebnis nachlesen
 - [x] Abschlussbericht der Zusammenführung (v1.66.3, Staging): Bestand vorher/nachher, übertragene Datensätze, 18 Prüfungen, Export PDF/CSV; fehlgeschlagene Prüfung rollt alles zurück
 - [x] Messwert-Umzug in Teilschritten gebaut (v1.66.4, Migration 0125, 10 SQL-Tests) und am 11.12. in Staging gestartet (von Leon freigegeben, 628.659 Messwerte, minütlicher Anstoß, schaltet sich selbst ab)
+- [ ] Stand 11.12. 12:20 UTC: Umzug bei 372.625 von 628.659; zwischen 12:10 und 12:16 UTC drei Anstöße am Zeitlimit abgebrochen und vollständig zurückgenommen, seitdem kleinere Teilschritte (625–1.250) und deutlich langsamer; Ursache nicht bestätigt (aktuelle Datenbank-Messwerte nicht abrufbar). Nichts geändert, Umzug läuft weiter.
+- [ ] Vorschlag: Abbruch eines Teilschritts am Zeitlimit als fehlgeschlagenen Schritt festhalten und nach wiederholtem Abbruch anhalten (heute bleibt die Anzeige auf „läuft“); erst nach dem Umzug ändern
 - [ ] Messwert-Umzug der ELMI bis zum Abschluss beobachten (Status `completed`, Quelle 0, Ziel 628.659); danach ELMI-Zusammenführung in Staging ausführen (von Leon freigegeben) und Dauer des Abschlussschritts mit rund 55.000 Zählerständen messen
 - [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download), sobald die Zusammenführung durch ist
 - [x] Teil B Schritt 3b (v1.69.0, Staging): „Nur OCPP“ mit einem gemeinsamen Profil (`singleProfileLimit.ts`, Migration 0128), Wechsel der Anbindung in fester Reihenfolge (`station-ocpp-control`), OCPP-/Modbus-Werte nebeneinander, `configurationProbe.ts` nur Abfragen (Code)
