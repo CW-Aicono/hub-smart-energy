@@ -13,7 +13,7 @@ export default function MinChargePowerInput({ value, onChange, disabled }: Props
     <div className="space-y-1">
       <Label className="text-xs">{t("chargingMode.minPower" as any)}</Label>
       <div className="flex items-center gap-2">
-        <Input type="number" value={value} onChange={(e) => onChange(Number(e.target.value))} min={MIN_CHARGE_FLOOR_W} step={100}
+        <Input type="number" value={value} onChange={(e) => onChange(Math.round(Number(e.target.value)))} min={MIN_CHARGE_FLOOR_W} step={100}
           className="h-8 text-xs" disabled={disabled} aria-invalid={tooLow} />
         <span className="text-xs text-muted-foreground whitespace-nowrap">≈ {wToAmps(Math.max(value, 0)).toLocaleString("de-DE")} A</span>
       </div>

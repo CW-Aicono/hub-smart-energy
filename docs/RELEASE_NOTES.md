@@ -1,5 +1,8 @@
 # Versionshinweise
 
+## v1.65.1 – 11.12.2026
+- PV-Überschussladen: Früher gespeicherte Mindestleistungen unter 4.140 W wurden auf 4.140 W angehoben. Der Regler hat bereits mit diesem Wert gerechnet, das Ladeverhalten ändert sich nicht. Die Einstellungen lassen sich wieder normal speichern.
+
 ## v1.65.0 – 11.12.2026
 - Laden: Je Anschluss wählst du den Lademodus: Sofortladen, PV-Überschuss (lädt nur mit Überschuss, pausiert darunter und startet von selbst wieder) oder Min + PV (lädt immer mit der Mindestleistung, bei Überschuss mit mehr).
 - Laden: Je Ladepunkt stellst du die Nutzung auf privat oder öffentlich. Öffentliche Ladepunkte laden immer sofort; PV-Modi und Günstig-Laden sind dort gesperrt. Zugang, Tarife und Abrechnung ändert die Einstellung nicht.

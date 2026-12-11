@@ -813,6 +813,13 @@
       "when": 1796968801324,
       "tag": "0115_charging_modes_usage_type",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796970526181,
+      "tag": "0116_solar_min_charge_power_floor",
+      "breakpoints": true
     }
   ]
 }

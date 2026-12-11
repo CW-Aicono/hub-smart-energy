@@ -1,5 +1,10 @@
 # Änderungsprotokoll (intern)
 
+## v1.65.1 – 11.12.2026
+- PV-Mindestleistung abgeglichen (Leon): Prüfung in Staging ergab zwei Einstellungen mit 1.400 W („Ladepunkte vorne“ ausgeschaltet, „Ladepunkte Ost“ aktiv) und den Spalten-Standard 1.400 W; der Regler rechnete laut `solar_charging_log.decision.min_charge_power_w` bereits mit 4.140 W, die Oberfläche zeigte 1.400 W und sperrte „Speichern“ für alle Felder.
+- Migration 0116 `solar_min_charge_power_floor` (wiederholbar, in `drizzle/migrations` und `supabase/migrations`): Werte unter 4.140 W auf 4.140 W, alter Wert je Zeile in `audit_logs` (`solar_charging_config.min_charge_power_raised`); Standard 4.140; CHECK `solar_charging_config_min_charge_power_check`; Trigger `enforce_solar_min_charge_power` lehnt jeden Wert unter 4.140 W ab. Regelverhalten unverändert, `effectiveMinW` bleibt als zweite Absicherung.
+- Oberfläche: Eingabe rundet auf ganze W, Hinweistext ohne „bis dahin“. Test `solarMinPowerSql.test.ts` (9), prüft auch die Gleichheit von DB-Grenze und `MIN_CHARGE_FLOOR_W`. Für Live: Migration 0116 nach 0115; hebt dort alle Werte unter 4.140 W an (Liste über den Audit-Eintrag).
+
 ## v1.65.0 – 11.12.2026
 - Laden (Leon, freigegebener Plan Teil A): Lademodus je Anschluss (`charge_point_connectors.charging_mode`: `immediate`, `pv_surplus_only`, `pv_priority`) wählbar im Reiter „Energie“ und in der Gruppe (`ChargingModePanel`, `GroupChargingModes`); Speichern über `set_connector_charging_mode`, danach Sofort-Lauf über die neue Funktion `charging-mode-run` (Tenant aus dem Ladepunkt, Portal über `can_portal_write(…,'technical')`).
 - Nutzung privat/öffentlich (`charge_points.usage_type`, `UsageTypeSetting` im Reiter „Details“, Etikett in Kopf und Liste): öffentlich = immer Sofortladen, Günstig-Laden gesperrt; Gruppen-Einstellungen bleiben unverändert, `cheap-charging-scheduler` überspringt öffentliche Ladepunkte und entfernt deren Begrenzung.

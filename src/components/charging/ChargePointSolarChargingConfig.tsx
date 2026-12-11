@@ -35,7 +35,7 @@ export default function ChargePointSolarChargingConfig({
   const navigate = useNavigate();
 
   const [referenceMeter, setReferenceMeter] = useState("");
-  const [minPower, setMinPower] = useState(4200);
+  const [minPower, setMinPower] = useState(MIN_CHARGE_FLOOR_W);
   const [buffer, setBuffer] = useState(200);
   const [isActive, setIsActive] = useState(true);
 

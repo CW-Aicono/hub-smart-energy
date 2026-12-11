@@ -39,7 +39,7 @@ export default function GroupSolarChargingConfig({ groupId, isAdmin, pvSurplusEn
   const { meters } = useMeters(locationId);
 
   const [referenceMeter, setReferenceMeter] = useState("");
-  const [minPower, setMinPower] = useState(4200);
+  const [minPower, setMinPower] = useState(MIN_CHARGE_FLOOR_W);
   const [buffer, setBuffer] = useState(200);
   const [priorityMode, setPriorityMode] = useState("equal_split");
   const [isActive, setIsActive] = useState(true);
