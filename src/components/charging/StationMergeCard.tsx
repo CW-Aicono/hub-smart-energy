@@ -19,7 +19,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface SampleMove {
-  status: "running" | "paused" | "completed" | "reverted";
+  status: "running" | "paused" | "completed" | "reverted" | "stopped";
   direction: "forward" | "back";
   pause_reason: string | null;
   expected_total: number; moved_total: number; batch_size: number; step_count: number;
@@ -194,7 +194,8 @@ export default function StationMergeCard({ targetId, isAdmin }: { targetId: stri
                 {Number(move.aborts.count) > 0 && ` · ${tr("stationMove.lastAbort")}: ${when(move.aborts.last_at)} (${tr(`stationMove.abortReason.${move.aborts.last_reason ?? "error"}`)}) · ${tr("stationMove.abortsHint")}`}
               </p>
             )}
-            {move.status === "paused" && <p className="text-xs text-destructive break-words">{tr("stationMove.pausedHint")} ({move.pause_reason ?? "—"})</p>}
+            {move.status === "paused" && <p className="text-xs text-destructive break-words">{tr(move.pause_reason === "manual" ? "stationMove.pausedManualHint" : "stationMove.pausedHint")} ({move.pause_reason ?? "—"})</p>}
+            {move.status === "stopped" && <p className="text-xs text-muted-foreground">{tr("stationMove.stoppedHint")}</p>}
             {moveOpen && <p className="text-xs text-muted-foreground">{tr("stationMove.openHint")}</p>}
           </div>
         )}

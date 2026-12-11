@@ -365,9 +365,13 @@
 - [ ] Nach dem Umzug: Anhalten nach wiederholtem Abbruch am Zeitlimit prüfen (heute nur Anzeige)
 - [ ] Datenbankgröße bis zum Abschluss des Umzugs nicht ändern (Leon, 11.12.); danach neu messen und berichten
 - [ ] Stand 11.12. 13:00 UTC: Umzug auf Wunsch von Leon angehalten (12:56 UTC, `paused`/`manual`) bei 415.125 von 628.659; 213.534 Messwerte liegen noch am alten Eintrag. Staging-Datenbank seit 12:38 UTC überlastet (Anwendung 504/522), 6 Minuten nach dem Anhalten nicht erholt; Ursache nicht bestätigt
-- [ ] Wartet auf Nutzer: Neustart des Staging-Backends freigeben; danach ELMI-Regelläufe und Heartbeat nachlesen, Datenbank neu messen
-- [ ] Wartet auf Nutzer: Entscheidung zum Umzug – Empfehlung: nicht fortsetzen, Rest am archivierten Eintrag lassen und das Zusammenführen ohne Messwerte ausführen (alte Messwerte werden nirgends in der Anwendung angezeigt)
-- [ ] (überholt, falls Umzug nicht fortgesetzt wird) Messwert-Umzug der ELMI bis zum Abschluss beobachten (Status `completed`, Quelle 0, Ziel 628.659); danach ELMI-Zusammenführung in Staging ausführen (von Leon freigegeben) und Dauer des Abschlussschritts mit rund 55.000 Zählerständen messen
+- [x] Neustart des Staging-Backends 11.12. 13:08 UTC (von Leon freigegeben): ab 13:22 UTC fehlerfrei, ELMI-Regellauf 13:24 UTC ohne Sendefehler; Ursache der Störung (12:33–13:21 UTC) nicht bestätigt
+- [ ] Staging-Datenbank im Normalbetrieb neu messen und berichten (Speicher, Verbindungen, langsame Abfragen), bevor über die Größe entschieden wird
+- [x] Entscheidung Leon 11.12.: Umzug nicht fortsetzen. Zusammenführen zieht keine Rohmesswerte mehr um (v1.69.2, Migration 0130, 12 SQL-Tests), Karte/Bericht/Handbuch angepasst
+- [ ] Wartet auf Nutzer: ELMI-Zusammenführung in Staging ausführen (ohne Messwerte: 11 Ladevorgänge, Zählerstände, Protokolle) – erst nach Leons Rückmeldung zur Erklärung
+- [ ] Vorschlag (Entscheidung Leon): Aufbewahrungsfrist für OCPP-Rohmesswerte, z. B. 90 Tage, entlastet die Datenbank dauerhaft, löscht aber Daten
+- [x] Erklärt, warum Daten umziehen und welche anderen Wege es gibt (11.12.)
+- [x] (überholt) Messwert-Umzug bis zum Abschluss beobachten – Umzug wird nicht fortgesetzt
 - [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download), sobald die Zusammenführung durch ist
 - [x] Teil B Schritt 3b (v1.69.0, Staging): „Nur OCPP“ mit einem gemeinsamen Profil (`singleProfileLimit.ts`, Migration 0128), Wechsel der Anbindung in fester Reihenfolge (`station-ocpp-control`), OCPP-/Modbus-Werte nebeneinander, `configurationProbe.ts` nur Abfragen (Code)
 - [ ] Extern (wartet auf Leon): Test-Container des OCPP-Servers auf Hetzner neu ausrollen, damit die Konfigurationsabfrage an ELMI-Stationen nur noch abfragt; Live-Container unverändert lassen

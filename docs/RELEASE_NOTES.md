@@ -1,5 +1,9 @@
 # Versionshinweise
 
+## v1.69.2 – 11.12.2026
+- Zusammenführen eines OCPP-Doppeleintrags mit einer Station: Die alten Rohmesswerte (Leistung, Strom, Spannung im Minutentakt) ziehen nicht mehr um und bleiben am archivierten alten Eintrag erhalten. Ladevorgänge, Zählerstände und Zuordnungen ziehen wie bisher um.
+- Ein begonnener Umzug der Messwerte lässt sich beenden; der Abschlussbericht weist ihn aus.
+
 ## v1.69.1 – 11.12.2026
 - Ladevorgänge aus Modbus: Eine falsch skalierte Ladeleistung aus dem Miniserver wird nicht mehr übernommen. Liegt sie über der Nennleistung der Station, wird sie verworfen und der Ladevorgang entsprechend gekennzeichnet.
 - Fehlt der Energiezähler des Ladepunkts und ist die Leistung nur lückenhaft bekannt, ist die Energie als „unvollständig (Mindestwert)“ markiert.

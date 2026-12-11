@@ -1,5 +1,14 @@
 # Änderungsprotokoll (intern)
 
+## v1.69.2 – 11.12.2026 (Zusammenführen ohne Umzug der Rohmesswerte; Störung der Staging-Datenbank)
+- Entscheidung Leon: Messwert-Umzug nicht fortsetzen. Umzug am 11.12. 12:56 UTC angehalten bei 415.125 von 628.659; 213.534 Rohmesswerte bleiben am alten OCPP-Eintrag.
+- Migration 0130 `merge_without_samples` (wiederholbar): `merge_charge_point_into_station` verschiebt `ocpp_meter_samples` nicht mehr. Prüfung `meter_samples_moved` ersetzt durch `meter_samples_kept` (Anzahl an der Quelle vorher = nachher), `source_empty` ohne Messwerte, weiterhin 18 Prüfungen; Bericht `version: 2`, `samples_kept_at_source`. Neuer Umzugsstatus `stopped` (`charge_point_sample_move_stop`, nur aus `paused`, Audit `charge_point.sample_move_stopped`), sperrt das Archivieren nicht; `charge_point_merge_reports` weist auch einen beendeten Umzug aus.
+- Begründung: Alle Leser von `ocpp_meter_samples` (`useChargePointLivePower`, `LiveValues`, Dashboard-Kacheln, `useEnergyData`, `OcppTab` „letzte 400“) lesen nur aktuelle Werte ab einem Zeitpunkt; wochenalte Rohwerte erscheinen in keiner Auswertung. Ladevorgänge, Energie und Zählerstände sind davon unabhängig.
+- Oberfläche: Karte zeigt Status „beendet“ und Hinweis; Abschlussbericht mit Prüfzeile „OCPP-Messwerte bleiben unverändert am alten Eintrag“; Handbuch `manual.ev.sampleMove` neu gefasst.
+- Störung Staging 11.12.: letzter ELMI-Regellauf 12:30:05 UTC, Lauf 12:33 fehlt bereits (Migration 0129 trägt 12:33:56 UTC); ab 12:38 UTC Anwendung 504/522, Datenbank nahm zeitweise keine Verbindungen an. Anhalten des Umzugs (12:56) brachte keine Erholung. Neustart 13:08 UTC (von Leon freigegeben), ab 13:22 UTC fehlerfrei, ELMI-Regellauf 13:24:03 UTC ohne Sendefehler. Ursache nicht bestätigt. Regelung und Heartbeat der ELMI rund 54 Minuten ohne Protokolleintrag.
+- Tests: `chargePointMergeSql.test.ts` 12 (Messwerte bleiben, beendeter Teil-Umzug, Beenden nur aus „angehalten“), `stationMergeReport.test.ts`, `chargePointSampleMoveSql.test.ts` grün.
+- Nicht ausgeführt: die Zusammenführung selbst (wartet auf Leon).
+
 ## v1.69.1 – 11.12.2026 (Korrektur: Leistung der Modbus-Ladevorgänge, abgebrochene Anstöße des Umzugs)
 - Fehler aus v1.66.0: `_shared/modbusSessionRunner.ts` übernahm die Leistung der Ladepunkte (1306/1356) ohne Prüfung. Befund Staging (Ladevorgang `f6885ce9`, 11.12. 08:14–08:26 UTC, Anschluss 2): Der Miniserver lieferte 942.000 mit Einheit „kW“; nach Akku (90 → 82 % von 189 kWh) und Netzbezug (≈ 21 kW) waren es ≈ 94 kW, also Rohwert in 0,1 W (Faktor 10.000, nicht 1.000). Der Rückfall „ohne Einheit = kW“ griff hier nicht, war aber derselbe Fehler und ist entfernt.
 - Neu `connectorPowerKw`: Einheit des Miniservers (W/kW/MW), ohne Einheit W; nie Rohwert als kW. `connectorSampleFromSensors(…, maxPowerKw)`: Leistung über Nennleistung × 1,2 (ohne Nennleistung 1.000 kW × 1,2) wird verworfen (`powerImplausible`), der Ladevorgang entsteht weiter aus dem Status.

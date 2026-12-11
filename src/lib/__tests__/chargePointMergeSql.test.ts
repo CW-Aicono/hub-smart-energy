@@ -1,5 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const sql = readFileSync(process.env.M0119 ?? "drizzle/migrations/0119_charge_point_merge_preview.sql", "utf8");
@@ -8,6 +8,7 @@ const sql0121 = readFileSync(process.env.M0121 ?? "drizzle/migrations/0121_charg
 const sql0122 = readFileSync(process.env.M0122 ?? "drizzle/migrations/0122_charge_point_merge_timeouts.sql", "utf8");
 const sql0123 = readFileSync(process.env.M0123 ?? "drizzle/migrations/0123_charge_point_merge_execution_timeout.sql", "utf8");
 const sql0124 = readFileSync(process.env.M0124 ?? "drizzle/migrations/0124_charge_point_merge_report.sql", "utf8");
+const sql0130 = readFileSync(process.env.M0130 ?? `drizzle/migrations/${readdirSync("drizzle/migrations").find((f) => f.startsWith("0130_"))}`, "utf8");
 const db = new PGlite();
 const T = "00000000-0000-0000-0000-0000000000a1";
 const S = "00000000-0000-0000-0000-0000000000c1";
@@ -74,6 +75,15 @@ beforeAll(async () => {
   await db.exec(sql0122);
   await db.exec(sql0123);
   await db.exec(sql0124);
+  await db.exec(`
+    CREATE TABLE charge_point_sample_moves(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid, source_charge_point_id uuid,
+      target_charge_point_id uuid, status text NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'paused', 'completed', 'reverted')),
+      expected_total bigint, moved_total bigint DEFAULT 0, step_count int DEFAULT 0, sample_first_at timestamptz, sample_last_at timestamptz,
+      created_at timestamptz DEFAULT now(), updated_at timestamptz, finished_at timestamptz);
+    CREATE TABLE charge_point_sample_move_steps(move_id uuid, step_no int, ok boolean, duration_ms int);
+  `);
+  await db.exec(sql0130);
+  await db.exec(sql0130);
 }, 30000);
 afterAll(() => db.close());
 
@@ -148,7 +158,9 @@ describe("Migration 0119: Zusammenführen", () => {
     const p = await approvedPreview();
     await db.query(`SELECT merge_charge_point_into_station('${S}', '${D}', $1)`, [JSON.stringify(p)]);
     expect((await one<{ n: number }>(`SELECT count(*)::int n FROM charging_sessions WHERE charge_point_id='${D}'`)).n).toBe(1);
-    expect((await one<{ n: number }>(`SELECT count(*)::int n FROM ocpp_meter_samples WHERE charge_point_id='${D}'`)).n).toBe(1);
+    // Rohmesswerte ziehen nicht um: sie bleiben am archivierten Eintrag
+    expect((await one<{ n: number }>(`SELECT count(*)::int n FROM ocpp_meter_samples WHERE charge_point_id='${D}'`)).n).toBe(0);
+    expect((await one<{ n: number }>(`SELECT count(*)::int n FROM ocpp_meter_samples WHERE charge_point_id='${S}'`)).n).toBe(1);
     expect((await one<{ n: number }>(`SELECT count(*)::int n FROM ocpp_message_log WHERE charge_point_id='${D}'`)).n).toBe(1);
     expect((await one<{ n: number }>(`SELECT count(*)::int n FROM meter_cumulative_readings WHERE meter_id='${DM}'`)).n).toBe(1);
     expect((await one<{ n: number }>(`SELECT count(*)::int n FROM meter_power_readings_5min WHERE meter_id='${DM}'`)).n).toBe(1);
@@ -223,8 +235,11 @@ describe("Migration 0124: Abschlussbericht", () => {
     expect(r.source_before.ocpp_id).toBe("ELMI-OCPP");
     expect(r.source_before.status).toBe("available");
     expect(r.target_before.sessions).toBe(1);
-    expect(r.moved).toMatchObject({ sessions: 1, meter_samples: 1, message_logs: 1, cumulative_readings: 1, power_readings: 1, credentials: 1, capabilities: 1 });
-    expect(r.after.source).toMatchObject({ status: "archived", sessions: 0, meter_samples: 0, meter_archived: true });
+    expect(r.moved).toMatchObject({ sessions: 1, meter_samples: 0, message_logs: 1, cumulative_readings: 1, power_readings: 1, credentials: 1, capabilities: 1 });
+    expect(r.after.source).toMatchObject({ status: "archived", sessions: 0, meter_samples: 1, meter_archived: true });
+    expect(r.samples_kept_at_source).toBe(true);
+    expect(r.checks.find((c: any) => c.key === "meter_samples_kept")).toMatchObject({ expected: 1, actual: 1, ok: true });
+    expect(r.checks.some((c: any) => c.key === "meter_samples_moved")).toBe(false);
     expect(r.after.target).toMatchObject({ sessions: 2, modbus_sessions: 1, ocpp_id: "ELMI-OCPP", ocpp_link: "external" });
     expect(Number(r.after.target.moved_energy_kwh)).toBe(12.5);
     expect(r.checks).toHaveLength(18);
@@ -234,13 +249,37 @@ describe("Migration 0124: Abschlussbericht", () => {
     expect(JSON.stringify(r.sessions)).not.toContain("RFID1");
   });
 
-  it("eine abweichende Messwert-Anzahl bricht ohne jede Änderung und ohne Bericht ab", async () => {
+  it("ein beendeter Teil-Umzug: Werte am Ziel und an der Quelle bleiben, wo sie sind, und der Bericht weist ihn aus", async () => {
+    await db.exec(`
+      INSERT INTO ocpp_meter_samples(charge_point_id, sampled_at) VALUES('${D}', '2026-11-01 10:00+00'), ('${D}', '2026-11-02 10:00+00');
+      INSERT INTO charge_point_sample_moves(tenant_id, source_charge_point_id, target_charge_point_id, status, expected_total, moved_total, step_count)
+        VALUES('${T}', '${S}', '${D}', 'paused', 3, 2, 2);
+    `);
+    const id = (await one<{ id: string }>(`SELECT id FROM charge_point_sample_moves`)).id;
+    const stopped = (await one<{ r: any }>(`SELECT charge_point_sample_move_stop('${id}') AS r`)).r;
+    expect(stopped.status).toBe("stopped");
+    expect(stopped.finished_at).not.toBeNull();
+    // Wiederholung ändert nichts und schreibt keinen zweiten Audit-Eintrag
+    await db.query(`SELECT charge_point_sample_move_stop('${id}')`);
+    expect((await one<{ n: number }>(`SELECT count(*)::int n FROM audit_logs WHERE action='charge_point.sample_move_stopped'`)).n).toBe(1);
     const p = await approvedPreview();
-    p.counts.meter_samples = 5;
-    await expect(db.query(`SELECT merge_charge_point_into_station('${S}', '${D}', $1)`, [JSON.stringify(p)])).rejects.toThrow(/merge_verification_failed: meter_samples_moved/);
+    await db.query(`SELECT merge_charge_point_into_station('${S}', '${D}', $1)`, [JSON.stringify(p)]);
+    expect((await one<{ n: number }>(`SELECT count(*)::int n FROM ocpp_meter_samples WHERE charge_point_id='${D}'`)).n).toBe(2);
     expect((await one<{ n: number }>(`SELECT count(*)::int n FROM ocpp_meter_samples WHERE charge_point_id='${S}'`)).n).toBe(1);
-    expect((await one<{ s: string }>(`SELECT status s FROM charge_points WHERE id='${S}'`)).s).toBe("available");
-    expect(await reports()).toEqual([]);
+    const list = await reports();
+    expect(list[0].report.all_passed).toBe(true);
+    expect(list[0].sample_move).toMatchObject({ status: "stopped", expected_total: 3, moved_total: 2 });
+    await db.exec(`DELETE FROM charge_point_sample_moves`);
+  });
+
+  it("ein laufender Umzug lässt sich nicht endgültig beenden, nur ein angehaltener", async () => {
+    await db.exec(`INSERT INTO charge_point_sample_moves(tenant_id, source_charge_point_id, target_charge_point_id, status, expected_total)
+      VALUES('${T}', '${S}', '${D}', 'running', 3)`);
+    const id = (await one<{ id: string }>(`SELECT id FROM charge_point_sample_moves`)).id;
+    await expect(db.query(`SELECT charge_point_sample_move_stop('${id}')`)).rejects.toThrow(/sample_move_action_not_allowed/);
+    const acl = await one<{ a: boolean }>(`SELECT has_function_privilege('authenticated', 'charge_point_sample_move_stop(uuid)', 'EXECUTE') AS a`);
+    expect(acl.a).toBe(false);
+    await db.exec(`DELETE FROM charge_point_sample_moves`);
   });
 
   it("Berichte sind nur für berechtigte Admins lesbar und die Zeitlimits bleiben erhalten", async () => {

@@ -2757,6 +2757,8 @@ export type Database = {
           ev_soc_start_pct: number | null
           id: string
           id_tag: string | null
+          invalid_reason: string | null
+          invalidated_at: string | null
           meter_start: number | null
           meter_stop: number | null
           modbus_state: Json | null
@@ -2784,6 +2786,8 @@ export type Database = {
           ev_soc_start_pct?: number | null
           id?: string
           id_tag?: string | null
+          invalid_reason?: string | null
+          invalidated_at?: string | null
           meter_start?: number | null
           meter_stop?: number | null
           modbus_state?: Json | null
@@ -2810,6 +2814,8 @@ export type Database = {
           ev_soc_start_pct?: number | null
           id?: string
           id_tag?: string | null
+          invalid_reason?: string | null
+          invalidated_at?: string | null
           meter_start?: number | null
           meter_stop?: number | null
           modbus_state?: Json | null
@@ -17631,6 +17637,10 @@ export type Database = {
         Args: { p_controlled_by: string; p_data_source: string }
         Returns: boolean
       }
+      charge_point_sample_move_aborts: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       charge_point_sample_move_control: {
         Args: { p_action: string; p_move_id: string }
         Returns: Json
@@ -17648,6 +17658,10 @@ export type Database = {
         Returns: Json
       }
       charge_point_sample_move_step: {
+        Args: { p_move_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_stop: {
         Args: { p_move_id: string }
         Returns: Json
       }

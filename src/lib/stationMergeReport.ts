@@ -28,6 +28,8 @@ export interface MergeReportEntry {
   sample_move?: SampleMoveSummary | null;
 }
 export interface SampleMoveSummary {
+  /** "stopped" = der Umzug wurde beendet, der Rest der Messwerte bleibt am alten Eintrag. */
+  status?: "completed" | "stopped" | null;
   expected_total: number; moved_total: number; steps: number; failed_steps: number;
   started_at: string | null; finished_at: string | null; sample_first_at: string | null; sample_last_at: string | null;
 }
@@ -86,6 +88,7 @@ const MOVED_ROWS: Array<{ key: string; label: string; remaining: boolean }> = [
 
 function checkLabel(key: string, tr: Tr): string {
   if (key === "energy_moved") return `${tr("stationMerge.energy")}: ${tr("stationMergeReport.complete")}`;
+  if (key === "meter_samples_kept") return tr("stationMergeReport.check.meter_samples_kept");
   if (key.endsWith("_moved")) {
     const row = MOVED_ROWS.find((m) => `${m.key}_moved` === key);
     if (row) return `${tr(row.label)}: ${tr("stationMergeReport.complete")}`;
@@ -179,8 +182,8 @@ export function buildMergeReportDocument(entry: MergeReportEntry, tr: Tr): Repor
         [tr("stationMove.period"), `${reportDateTime(sm.sample_first_at)} – ${reportDateTime(sm.sample_last_at)}`],
         [tr("stationMove.startedAt"), reportDateTime(sm.started_at)],
         [tr("stationMove.finishedAt"), reportDateTime(sm.finished_at)],
-        [tr("stationMergeReport.result"), Number(sm.moved_total) === Number(sm.expected_total)
-          ? tr("stationMergeReport.passed") : tr("stationMergeReport.failed")],
+        [tr("stationMergeReport.result"), sm.status === "stopped" ? tr("stationMove.stoppedResult")
+          : Number(sm.moved_total) === Number(sm.expected_total) ? tr("stationMergeReport.passed") : tr("stationMergeReport.failed")],
       ],
     });
   }
