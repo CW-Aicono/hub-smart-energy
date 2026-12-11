@@ -1,0 +1,1 @@
+- Modbus session power comes from `connectorPowerKw` (Miniserver unit, no unit = W) and is discarded above station rated power × 1.2; raw values are never taken as kW, and wrong stored sessions are marked via `charging_sessions.invalid_reason`, never deleted — a mis-scaled Miniserver value must not become energy history.
