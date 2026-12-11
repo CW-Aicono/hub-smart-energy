@@ -238,7 +238,10 @@ Von dir bestätigt:
 
 - Neue Auswahl in der Einrichtung der Station: „OCPP-Anbindung: keine / AICONO / fremdes Backend“.
 - An eine ELMI gehen nie OCPP-Ladeprofile, unabhängig von der Anbindung. Das gilt für Lademodi aus Teil A, Leistungsgrenze, beide Lastmanagements, Günstig-Laden und die Netzbetreiber-Abregelung.
-- Abregelung nach § 14a bei der ELMI über das Energiemanagement (Register 1200): Während einer Abregelung lädt der Akku nicht aus dem Netz, und die Station darf höchstens die vorgegebene Leistung aus dem Netz beziehen.
+- Zentrale Sperre: Die Datenbank lehnt für Stationen mit Modbus-Regelung (Modbus-Ladepunkt oder ELMI) jeden Befehl ab, der die Leistung verändert: Ladeprofil setzen, Ladeprofil löschen und leistungsbezogene Konfigurationsänderungen. Erlaubt bleiben Laden starten und stoppen, Stecker entriegeln, Konfiguration abfragen und Statusabfrage. Grund: Der OCPP-Server sendet jeden Befehl aus der Warteschlange, ohne die Anbindung zu kennen.
+- Die automatische Konfigurationsabfrage des OCPP-Servers fragt bei solchen Stationen nur ab und ändert nichts.
+- Abregelung nach § 14a: wirkt heute an der ELMI nicht (nur OCPP-Ladeprofile, Batterien sind nicht umgesetzt). Neu: Eine aktive Abregelung begrenzt den Netzbezug der Station im Energiemanagement über Register 1200. Der Regelverlauf zeigt „Abregelung Netzbetreiber“ als begrenzende Größe.
+- Ein Schreiber je Wert: Bei OCPP an AICONO schreibt nur OCPP den Zustand der Anschlüsse. Modbus dient dann nur als Ersatzanzeige, wenn OCPP getrennt ist, ohne den gespeicherten Zustand zu überschreiben. Der Zähler der Station bekommt seine Stände nur aus einer Quelle: OCPP bei „AICONO“, sonst Modbus.
 - Die bestehenden Funktionen der ELMI ändern sich in keinem der drei Fälle.
 
 **Modbus + OCPP an AICONO**
@@ -247,21 +250,24 @@ Von dir bestätigt:
 - Ladenutzer, Freigabe, Ladevorgänge, Tarife und Abrechnung laufen über OCPP wie bei jeder Wallbox.
 - Zustand der Anschlüsse: OCPP, solange verbunden; sonst die Werte aus Modbus. Die Anzeige nennt die Quelle.
 - Geeichte Zählerstände und Abrechnung kommen aus OCPP, Live-Werte und Energiemanagement aus Modbus.
-- Neue OCPP-Verbindung einer bestehenden ELMI zuordnen: Dialog „Mit bestehender Station verbinden“. Ladevorgänge, Rechnungen, Ladenutzer-Zuordnungen und Zählerwerte des OCPP-Eintrags wandern auf die Station, es bleibt ein Zähler, nichts wird gelöscht. Der leere OCPP-Eintrag wird archiviert. Nur von Hand, nichts automatisch, mit Vorschau der betroffenen Daten.
+- Neue OCPP-Verbindung einer bestehenden ELMI zuordnen: Dialog „Mit bestehender Station verbinden“. Ladevorgänge, Zählerstände und Zuordnungen des OCPP-Eintrags wandern in einer Transaktion auf die Station, es bleibt ein Zähler, nichts wird gelöscht, alles wird protokolliert. Ausgestellte Rechnungen bleiben unverändert und verweisen weiter auf den archivierten Eintrag. Der leere OCPP-Eintrag wird archiviert. Nur von Hand, nichts automatisch, mit Vorschau der betroffenen Daten.
 
 **Fremdes Backend (oder kein OCPP)**
 
-- AICONO bildet Ladevorgänge selbst aus Modbus: Beginn und Ende aus den Statuswechseln, Energie aus der gemessenen Leistung über die Zeit, dazu Spitzenleistung, Dauer und Ladestand des Autos bei Beginn und Ende. Der Energiezähler des Ladepunkts (1310/1360) dient als Gegenprobe.
+- AICONO bildet Ladevorgänge selbst aus Modbus: Beginn und Ende aus den Statuswechseln, dazu Spitzenleistung, Dauer und Ladestand des Autos bei Beginn und Ende.
+- Energie = Stand von Register 1310 (A) bzw. 1360 (B) am Ende des Ladevorgangs. Von dir bestätigt: Diese Register zählen die Wh des Ladevorgangs am Ladepunkt, nicht des Akkus. Die Leistung über die Zeit dient nur als Gegenprobe und als Ersatz, wenn der Zählerwert fehlt; der Ersatz ist gekennzeichnet.
+- Ladevorgänge entstehen auch bei ausgeschaltetem oder pausiertem Energiemanagement. Sie werden erst nach dem Senden des Sollwerts gebildet; ein Fehler dabei bricht den Regellauf nicht ab.
+- An der Liste steht ein Hinweis zur Genauigkeit: Zeiten auf etwa 3 Minuten genau, sehr kurze Ladevorgänge können fehlen.
 - Sichtbar wie bei OCPP: Zustand je Ladepunkt, aktuelle Ladeleistung, Ladestand, geladene Energie, Liste der Ladevorgänge, Auslastung.
 - Diese Werte tragen überall den Hinweis „Information, nicht eichrechtskonform“, haben keinen Ladenutzer und werden nie abgerechnet.
-- Genauigkeit: so fein wie der Abruf der Register. Fällt die Verbindung während eines Ladevorgangs aus, wird er mit dem letzten bekannten Zählerstand geschlossen und markiert.
+- Fällt die Verbindung während eines Ladevorgangs aus, wird er mit dem letzten bekannten Zählerstand geschlossen und markiert.
 
 ### Reiter „OCPP“ (bisher „OCPP-Log“)
 
 Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nach unten, wie beim Energiemanagement:
 
 1. **Verbindung:** Adresse zum Eintragen in der Wallbox (mit Kopieren), Ladepunkt-ID, Sicherheitsprofil (ws/wss, Anmeldung, Zertifikat), Verbindungsstatus, letzter Heartbeat. Bearbeiten direkt hier.
-2. **Passwort:** wird nie im Klartext angezeigt. Es gibt nur „Neu erzeugen“ mit Rückfrage. Das neue Passwort ist genau einmal direkt nach dem Erzeugen sichtbar, damit es in die Wallbox eingetragen werden kann. Jede Erzeugung wird protokolliert. Erlaubt für Tenant-Admins und Portal-Admins mit Schreibrecht.
+2. **Passwort:** wird nie im Klartext angezeigt. Es gibt nur „Neu erzeugen“ mit Rückfrage und der Warnung, dass die Station getrennt bleibt, bis das neue Passwort in ihr eingetragen ist. Das neue Passwort ist genau einmal direkt nach dem Erzeugen sichtbar, damit es in die Wallbox eingetragen werden kann. Jede Erzeugung wird protokolliert. Erlaubt für Tenant-Admins und Portal-Admins mit Schreibrecht.
 3. **OCPP-Daten:** Tabelle wie die Modbus-Register im Energiemanagement, mit letztem Wert, Einheit, Zeitpunkt und Hinweis „veraltet“:
    - Herstellerdaten aus der Anmeldung der Wallbox (Hersteller, Modell, Firmware)
    - Status je Anschluss
@@ -275,7 +281,7 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 - Unter Details → Bearbeiten entfallen Ladepunkt-ID und Passwort; dort steht ein Verweis auf den Reiter „OCPP“. Die Adresse des Reiters bleibt gleich, bestehende Links funktionieren weiter.
 - Bei „fremdes Backend“ zeigt der Reiter nur den Hinweis, dass AICONO keine OCPP-Daten erhält.
 
-### Festlegungen von mir für Teil B, bitte prüfen
+### Festlegungen für Teil B (von dir bestätigt)
 
 1. An einer Station mit Modbus regelt immer das Energiemanagement, nie OCPP.
 2. Ladevorgänge aus Modbus werden nicht abgerechnet.
@@ -287,21 +293,29 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 
 - `charge_points.ocpp_link` (`none`, `aicono`, `external`); `data_source` bleibt die Quelle der Regelung. Bestehende Zeilen: `loxone` → `none`, sonst `aicono`. Trigger `charge_points_clear_password_when_no_auth` und die Eindeutigkeit der OCPP-ID werden gegen den neuen Fall geprüft.
 - `src/lib/chargePointConnection.ts`: Reiter-Sichtbarkeit aus `data_source` und `ocpp_link`; `isOcppControlled` in `_shared/chargePointControl.ts` schließt zusätzlich jede ELMI aus (Vorlage `elmi_aio` am zugehörigen Speicher bzw. `isElmiChargePoint`), unabhängig von `data_source`; `grid-curtailment-apply` nutzt denselben Filter und gibt die Abregelung für ELMI-Stationen als Grenze an den Regler in `_shared/zeroGrid.ts`. Tests für alle drei Anbindungen.
-- `charging_sessions.source` (`ocpp`, `modbus`); Energie als Integral der Leistung, Lücken über 3 Minuten zählen nicht. Ladevorgänge aus Modbus bildet eine reine Funktion in `_shared` aus den Schnappschüssen in `gateway_sensor_snapshots`, aufgerufen im bestehenden Regellauf der Station (kein neuer Zeitplan). Rechnungsläufe und Eichrecht schließen `source = 'modbus'` aus.
+- `charging_sessions.source` (`ocpp`, `modbus`); Energie aus `cp_a_energy_wh`/`cp_b_energy_wh` am Ende, Integral der Leistung als Gegenprobe und Ersatz (Lücken über 3 Minuten zählen nicht). Ladevorgänge aus Modbus bildet eine reine Funktion in `_shared` aus den Schnappschüssen in `gateway_sensor_snapshots`, aufgerufen im bestehenden Regellauf nach dem Senden des Sollwerts in eigenem try/catch und unabhängig von Betriebsart und Pause (kein neuer Zeitplan).
+- Trigger auf `pending_ocpp_commands` (BEFORE INSERT): lehnt für `data_source = 'loxone'` oder Speicher mit `device_template = 'elmi_aio'` die Befehle `SetChargingProfile`, `ClearChargingProfile` und `ChangeConfiguration` mit leistungsbezogenem Schlüssel (z. B. `MaxChargingCurrent`) ab; Zuordnung über `charge_point_ocpp_id`.
+- `docs/ocpp-persistent-server/src/configurationProbe.ts`: bei solchen Stationen nur `GetConfiguration`. Der OCPP-Server läuft auf Hetzner und muss dafür neu ausgerollt werden.
+- § 14a: aktive `grid_curtailment_events` gehen als zusätzliche Grenze in `availableGridKw` (`_shared/storageEms.ts`), neue Quelle `curtailment` in `EmsCapSource`; `grid-curtailment-apply` sendet an ELMI-Stationen kein Profil.
+- Zustand: Bei `ocpp_link = 'aicono'` schreibt der Modbus-Pfad `charge_point_connectors.status` nicht; die Ersatzanzeige wird nur beim Lesen gebildet. `sync_charge_point_meter` bleibt bei einem Zähler; Zählerstände nach `linked_meter_id` nur aus der gewählten Quelle. Rechnungsläufe und Eichrecht schließen `source = 'modbus'` aus.
 - Zustand bei beiden Verbindungen: eine Funktion wählt OCPP oder `resolveLoxoneChargePointLive`; die Uptime-Regel bleibt.
 - Neu `OcppSettingsCard.tsx`, `OcppValuesTable.tsx` (aus `ocpp_meter_samples`, `charge_point_capabilities.raw_config`, `charge_point_connectors`, `charge_point_active_profile`, offenem Eintrag in `charging_sessions`), `OcppLogViewer` darunter.
 - Passwort: Erzeugen in einer Edge Function mit `resolveCaller`/`canAdminTenant`, Audit-Eintrag; die Spalte `ocpp_password` wird im Browser nicht mehr gelesen. Zu Beginn prüfe ich, wie der OCPP-Server das Passwort vergleicht, und ob sich statt des Klartexts nur ein Prüfwert speichern lässt.
-- Zusammenführen: Funktion `merge_charge_point_into_station` in einer Transaktion (Ladevorgänge, Rechnungsbezüge, Zählerwerte, `linked_meter_id`), mit Audit; der Hetzner-OCPP-Server ordnet die OCPP-ID danach der Station zu.
+- Zusammenführen: Funktion `merge_charge_point_into_station` in einer Transaktion (Ladevorgänge, Zählerwerte, Zuordnungen, `linked_meter_id`), mit Audit; `charging_invoices` und ihre Snapshots werden nicht angefasst; der Hetzner-OCPP-Server ordnet die OCPP-ID danach der Station zu.
 - Handbuch, 4 Sprachen, Version 1.66.0, CHANGELOG, RELEASE_NOTES.
 
 ### Tests Teil B
 
 - Drei Anbindungen: sichtbare Reiter, Regelung bleibt bei Modbus, OCPP-Regler senden nichts an die Station.
-- Ladevorgang aus Modbus: Beginn, Ende, Energie aus Zählerdifferenz, Zählersprung auf 0, Verbindungsausfall mitten im Laden, zwei Ladepunkte gleichzeitig.
+- Ladevorgang aus Modbus: Beginn, Ende, Energie = Stand von 1310/1360 am Ende, fehlender Zählerwert → Ersatz aus der Leistung mit Kennzeichnung, Verbindungsausfall mitten im Laden, zwei Ladepunkte gleichzeitig, Energiemanagement aus oder pausiert, Fehler beim Bilden bricht den Regellauf nicht ab und der Sollwert ist vorher gesendet.
+- Zentrale Sperre: Ladeprofil, Löschen eines Profils und `MaxChargingCurrent` für die ELMI werden abgelehnt; Starten, Stoppen, Entriegeln, Abfragen bleiben erlaubt; eine normale Wallbox ist nicht betroffen.
+- Konfigurationsabfrage: ELMI erhält nur `GetConfiguration`.
+- § 14a: Abregelung aktiv → Sollwert der ELMI begrenzt; Abregelung beendet → alte Grenze gilt wieder.
+- Ein Schreiber: kein doppelter Zählerstand; Zustand springt bei OCPP und Modbus mit unterschiedlichen Werten nicht hin und her; Ersatzanzeige bei getrenntem OCPP schreibt nichts.
 - Abrechnung überspringt Ladevorgänge aus Modbus.
 - Kein doppelter Ladevorgang bei Modbus + OCPP an AICONO.
 - Kein Regler sendet ein Ladeprofil an eine ELMI, auch nicht mit OCPP an AICONO: je ein Test für Leistungsgrenze, beide Lastmanagements, PV, Günstig-Laden und Netzbetreiber-Abregelung.
-- Zusammenführen: Ladevorgänge und Rechnungen bleiben vollständig, danach ein Zähler und zwei Anschlüsse; Abbruch mitten im Vorgang ändert nichts.
+- Zusammenführen: Ladevorgänge vollständig übernommen, danach ein Zähler und zwei Anschlüsse; Rechnungsinhalt und Snapshot vor und nach dem Zusammenführen identisch; Abbruch mitten im Vorgang ändert nichts; Audit-Eintrag vorhanden.
 - Passwort: nach dem Erzeugen einmal sichtbar, danach von keiner Rolle lesbar; Nicht-Admin und fremder Tenant werden abgelehnt; Audit-Eintrag vorhanden.
 - OCPP-Daten: veralteter Wert wird markiert; Abweichung zwischen OCPP und Modbus wird markiert.
 - ELMI-Tests unverändert grün; Vergleich zweier Regelläufe vor und nach dem Ausrollen.
@@ -310,8 +324,8 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 ### Offen für Teil B
 
 - Ob die ELMI über OCPP eine Strombegrenzung je Anschluss oder eigene Zusatznachrichten annimmt, zeigt nur die Herstellerdoku oder eine Abfrage an der echten Station. Bis dahin plant Teil B ohne Regelung über OCPP.
-- Das Protokoll „Modbus TCP Protocol All in One v1.4“ liegt nicht im Projekt, nur die daraus übernommene Registerliste. Ob 1310/1360 je Ladevorgang zählt und ob es ein Register für die Ladedauer gibt, prüfe ich am PDF, sobald du es hochlädst, sonst an den gespeicherten Werten.
-- § 14a: Über 1200 steuert AICONO nur den Akku. Die Ladeleistung der Fahrzeuge lässt sich über die bekannten Register nicht begrenzen. Ist der Akku leer, kann die Station die Vorgabe so nicht einhalten. Ob die ELMI dafür ein Register oder ein OCPP-Profil (Stufe 0, Einheit Leistung) annimmt, muss mit dem Hersteller geklärt werden. Bis dahin zeigt AICONO in diesem Fall eine Warnung.
+- Ein Register für die Ladedauer steht nicht in unserer Registerliste; die Dauer wird aus den Statuswechseln gebildet. Das Protokoll v1.4 selbst liegt nicht im Projekt.
+- § 14a, Grenze der Lösung: Über 1200 steuert AICONO nur den Akku. Die Ladeleistung der Fahrzeuge lässt sich über die bekannten Register nicht begrenzen. Ist der Akku leer, kann die Station die Vorgabe so nicht einhalten. Ob die ELMI dafür ein Register oder ein OCPP-Profil (Stufe 0, Einheit Leistung) annimmt, muss mit dem Hersteller geklärt werden. Bis dahin zeigt AICONO in diesem Fall eine Warnung.
 - Welche OCPP-Version die ELMI außer 1.6 unterstützt, ist nicht bekannt.
 
 ## Optionale Ideen
