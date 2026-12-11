@@ -806,6 +806,13 @@
       "when": 1796909110004,
       "tag": "0114_elmi_pv_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1796968801324,
+      "tag": "0115_charging_modes_usage_type",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { isOcppControlled } from "../_shared/chargePointControl.ts";
 import { resolveCaller, canAdminTenant } from "../_shared/authz.ts";
 // K2 §14a EnWG — Wendet ein Curtailment-Event auf alle SteuVE-Geräte einer Connection an.
 //
@@ -70,10 +71,11 @@ async function applyEvent(eventId: string) {
   if (cpIds.length > 0) {
     const { data: cps } = await admin
       .from("charge_points")
-      .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw")
+      .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id")
       .eq("tenant_id", ev.tenant_id)
       .in("id", cpIds);
-    for (const cp of cps ?? []) cpMap.set(cp.id, cp);
+    // Modbus-Stationen und markierte Einträge derselben Station bekommen nie ein OCPP-Ladeprofil.
+    for (const cp of (cps ?? []).filter(isOcppControlled)) cpMap.set(cp.id, cp);
   }
 
   const applied: any[] = [];
@@ -148,7 +150,7 @@ async function applyEvent(eventId: string) {
         applied_at: new Date().toISOString(),
         metadata: { command, event_id: ev.id, curtailment_percent: percent, valid_until: ev.valid_until },
       },
-      { onConflict: "charge_point_id,connector_id,profile_purpose" },
+      { onConflict: "charge_point_id,connector_id,profile_purpose,source" },
     );
 
     applied.push({ cp: cp.ocpp_id, target_kw: Number(targetKw.toFixed(2)), amps: targetAmps });

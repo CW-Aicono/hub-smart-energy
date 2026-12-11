@@ -9,6 +9,8 @@ import { AlertTriangle, Info, ExternalLink, Save, Sun } from "lucide-react";
 import { useChargePointSolarChargingConfig } from "@/hooks/useSolarChargingConfig";
 import { useMeters } from "@/hooks/useMeters";
 import { useNavigate } from "react-router-dom";
+import MinChargePowerInput from "@/components/charging/MinChargePowerInput";
+import { MIN_CHARGE_FLOOR_W } from "@/lib/chargingMode";
 
 interface Props {
   chargePointId: string;
@@ -33,7 +35,7 @@ export default function ChargePointSolarChargingConfig({
   const navigate = useNavigate();
 
   const [referenceMeter, setReferenceMeter] = useState("");
-  const [minPower, setMinPower] = useState(1400);
+  const [minPower, setMinPower] = useState(4200);
   const [buffer, setBuffer] = useState(200);
   const [isActive, setIsActive] = useState(true);
 
@@ -108,19 +110,7 @@ export default function ChargePointSolarChargingConfig({
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <Label className="text-xs">Min. Leistung (W)</Label>
-          <Input
-            type="number"
-            value={minPower}
-            onChange={(e) => setMinPower(Number(e.target.value))}
-            min={0}
-            step={100}
-            className="h-8 text-xs"
-            disabled={!isAdmin}
-          />
-          <p className="text-[10px] text-muted-foreground">6A ≈ 1.400 W</p>
-        </div>
+        <MinChargePowerInput value={minPower} onChange={setMinPower} disabled={!isAdmin} />
         <div className="space-y-1">
           <Label className="text-xs">Puffer (W)</Label>
           <Input
@@ -137,7 +127,7 @@ export default function ChargePointSolarChargingConfig({
       </div>
 
       {isAdmin && (
-        <Button size="sm" onClick={handleSave} disabled={upsert.isPending} className="gap-1.5">
+        <Button size="sm" onClick={handleSave} disabled={upsert.isPending || minPower < MIN_CHARGE_FLOOR_W} className="gap-1.5">
           <Save className="h-3.5 w-3.5" />
           {upsert.isPending ? "Speichern…" : "Speichern"}
         </Button>

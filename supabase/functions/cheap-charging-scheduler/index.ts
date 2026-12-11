@@ -1,4 +1,5 @@
 import { isOcppControlled } from "../_shared/chargePointControl.ts";
+import { cheapChargingApplies } from "../_shared/chargingMode.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 // Cheap-Charging Scheduler — runs every 5 minutes via pg_cron.
 //
@@ -121,14 +122,19 @@ async function processChargePoint(
   const cpCfg = asConfig(cp.cheap_charging_schedule);
   const cfg = cpCfg.enabled ? cpCfg : groupCfg;
 
-  if (!cfg.enabled) {
+  // Öffentliche Ladepunkte nimmt das Günstig-Laden nie mit, auch wenn die Gruppe es eingeschaltet hat;
+  // eine noch aktive Begrenzung wird unten entfernt.
+  const excluded = !cheapChargingApplies(cp);
+  if (!cfg.enabled && !excluded) {
     return { charge_point_id: cp.id, ocpp_id: cp.ocpp_id, action: "no_config", current_price: spotPrice };
   }
 
   // Decide whether cheap-window applies
   let shouldCharge = false;
   let reason = "";
-  if (spotPrice !== null) {
+  if (excluded) {
+    reason = "public charge point – excluded from cheap charging";
+  } else if (spotPrice !== null) {
     if (spotPrice <= cfg.max_price_eur_mwh) {
       shouldCharge = true;
       reason = `spot ${spotPrice}€/MWh ≤ ${cfg.max_price_eur_mwh}`;
@@ -249,7 +255,7 @@ async function processChargePoint(
         current_limit_a: targetAmps,
         applied_at: new Date().toISOString(),
         metadata: { command, reason, spot_price_eur_mwh: spotPrice, limit_kw: cfg.limit_kw },
-      }, { onConflict: "charge_point_id,connector_id,profile_purpose" });
+      }, { onConflict: "charge_point_id,connector_id,profile_purpose,source" });
   }
 
   return {
@@ -267,7 +273,7 @@ async function run() {
 
   const { data: cpRows, error } = await admin
     .from("charge_points")
-    .select("id, tenant_id, ocpp_id, group_id, cheap_charging_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source");
+    .select("id, tenant_id, ocpp_id, group_id, cheap_charging_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source, controlled_by_charge_point_id, usage_type");
   if (error) throw new Error(`fetch charge_points: ${error.message}`);
   // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
   const cps = (cpRows ?? []).filter(isOcppControlled);

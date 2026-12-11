@@ -192,6 +192,9 @@ export function ConnectorStatusGrid({ connectors, selectedConnectorId, onSelectC
               ) : (
                 <div className="flex items-center justify-center gap-1">
                   <p className="text-xs font-medium">{connectorDisplayName(c)}</p>
+                  {c.charging_mode && c.charging_mode !== "immediate" && (
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">{t(`chargingMode.${c.charging_mode}` as any)}</Badge>
+                  )}
                   {editable && (
                     <button type="button" onClick={(e) => startEdit(c, e)} className="text-muted-foreground hover:text-foreground">
                       <Pencil className="h-3 w-3" />

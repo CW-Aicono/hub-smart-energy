@@ -13,6 +13,9 @@ import { useLocations } from "@/hooks/useLocations";
 import { useNavigate } from "react-router-dom";
 import { useEnergyStorages } from "@/hooks/useEnergyStorages";
 import PvSurplusMonitor from "@/components/charging/pv/PvSurplusMonitor";
+import MinChargePowerInput from "@/components/charging/MinChargePowerInput";
+import GroupChargingModes from "@/components/charging/GroupChargingModes";
+import { MIN_CHARGE_FLOOR_W } from "@/lib/chargingMode";
 
 interface Props {
   groupId: string;
@@ -36,7 +39,7 @@ export default function GroupSolarChargingConfig({ groupId, isAdmin, pvSurplusEn
   const { meters } = useMeters(locationId);
 
   const [referenceMeter, setReferenceMeter] = useState("");
-  const [minPower, setMinPower] = useState(1400);
+  const [minPower, setMinPower] = useState(4200);
   const [buffer, setBuffer] = useState(200);
   const [priorityMode, setPriorityMode] = useState("equal_split");
   const [isActive, setIsActive] = useState(true);
@@ -129,11 +132,7 @@ export default function GroupSolarChargingConfig({ groupId, isAdmin, pvSurplusEn
 
       {/* Parameters */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="space-y-1">
-          <Label className="text-xs">Min. Leistung (W)</Label>
-          <Input type="number" value={minPower} onChange={(e) => setMinPower(Number(e.target.value))} min={0} step={100} className="h-8 text-xs" disabled={!isAdmin} />
-          <p className="text-[10px] text-muted-foreground">6A ≈ 1.400 W</p>
-        </div>
+        <MinChargePowerInput value={minPower} onChange={setMinPower} disabled={!isAdmin} />
         <div className="space-y-1">
           <Label className="text-xs">Puffer (W)</Label>
           <Input type="number" value={buffer} onChange={(e) => setBuffer(Number(e.target.value))} min={0} step={50} className="h-8 text-xs" disabled={!isAdmin} />
@@ -205,11 +204,12 @@ export default function GroupSolarChargingConfig({ groupId, isAdmin, pvSurplusEn
       })()}
 
       {isAdmin && (
-        <Button size="sm" onClick={handleSave} disabled={upsert.isPending} className="gap-1.5">
+        <Button size="sm" onClick={handleSave} disabled={upsert.isPending || minPower < MIN_CHARGE_FLOOR_W} className="gap-1.5">
           <Save className="h-3.5 w-3.5" />
           {upsert.isPending ? "Speichern…" : "Speichern"}
         </Button>
       )}
+      <GroupChargingModes chargePoints={groupChargePoints as any} isAdmin={isAdmin} />
       {config && locationId && (
         <div className="pt-2 border-t">
           <PvSurplusMonitor config={config as any} locationId={locationId} />

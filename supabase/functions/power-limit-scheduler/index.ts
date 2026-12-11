@@ -208,7 +208,7 @@ async function processChargePoint(cp: any, groupSettings: Record<string, unknown
         current_limit_a: targetAmps,
         applied_at: new Date().toISOString(),
         metadata: { command, schedule_mode: schedule.mode },
-      }, { onConflict: "charge_point_id,connector_id,profile_purpose" });
+      }, { onConflict: "charge_point_id,connector_id,profile_purpose,source" });
   }
 
   return {
@@ -224,7 +224,7 @@ async function run(): Promise<{ processed: number; results: DispatchResult[] }> 
   // Fetch all charge points (we filter ws_connected per CP)
   const { data: cpRows, error } = await admin
     .from("charge_points")
-    .select("id, tenant_id, ocpp_id, group_id, power_limit_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source");
+    .select("id, tenant_id, ocpp_id, group_id, power_limit_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source, controlled_by_charge_point_id");
 
   if (error) throw new Error(`fetch charge_points: ${error.message}`);
   // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.

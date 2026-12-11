@@ -135,7 +135,7 @@ async function applyOrClearDlm(
         current_limit_a: targetAmps,
         applied_at: new Date().toISOString(),
         metadata: { command },
-      }, { onConflict: "charge_point_id,connector_id,profile_purpose" });
+      }, { onConflict: "charge_point_id,connector_id,profile_purpose,source" });
       throttled++;
     }
   }
@@ -162,7 +162,7 @@ async function processGroup(group: any): Promise<DispatchResult> {
 
   const { data: cpRows } = await admin
     .from("charge_points")
-    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source")
+    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, usage_type")
     .eq("group_id", group.id);
   // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
   const cps = (cpRows ?? []).filter(isOcppControlled);

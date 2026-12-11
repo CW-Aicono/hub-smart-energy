@@ -118,3 +118,4 @@ Bei Hetzner/Live/Server/DB/Worker-Themen immer laiengerecht: Alltagssprache, kla
 - [Gateway-Worker Installation Guide](mem://features/docs/gateway-worker-installation-guide) — Word doc must stay strictly laymen-friendly (no scp/git/jargon)
 - [Super-Admin/Tenant Separation](mem://architecture/super-admin-tenant-separation) — Super-Admin zeigt nur Plattform-User (tenant_id IS NULL), super_admin niemals an Tenant-User
 - [CP Stability Score](mem://features/ev-charging/stability-score) — Rollende 30-Tage-Stabilität via 5-Min Snapshots (charge_point_uptime_snapshots)
+- [Lademodi und Nutzung privat/öffentlich](features/ev-charging/charging-modes-usage-type.md) — Lademodus je Anschluss, öffentlich = Sofortladen, Mindestleistung 6 A, Markierung „geregelt durch Station“, Reihenfolge Teil A–D

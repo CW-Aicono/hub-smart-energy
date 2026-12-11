@@ -3,7 +3,7 @@ import { totalConnectorPower } from "@/lib/chargePointLivePower";
 import { CHARGE_POINT_STATUS_META } from "@/lib/chargePointStatusPresentation";
 import { canUnlockConnector } from "@/lib/chargerTemplates";
 import { useState, useMemo, useRef, useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useNavigate, Navigate } from "react-router-dom";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAuth } from "@/hooks/useAuth";
@@ -66,6 +66,9 @@ import { PowerLimitScheduler, PowerLimitSchedule, defaultPowerLimitSchedule } fr
 import SingleChargePointMap from "@/components/charging/SingleChargePointMap";
 import { AccessControlSettings, AccessSettings } from "@/components/charging/AccessControlSettings";
 import ChargePointSolarChargingConfig from "@/components/charging/ChargePointSolarChargingConfig";
+import ChargingModePanel from "@/components/charging/ChargingModePanel";
+import UsageTypeSetting, { UsageTypeBadge, usageTypeOf } from "@/components/charging/UsageTypeSetting";
+import { availableChargingModes, sampleIntervalTooSlow } from "@/lib/chargingMode";
 import ModbusInstancePanel from "@/components/charging/ModbusInstancePanel";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EichrechtTab } from "@/components/charging/EichrechtTab";
@@ -172,6 +175,15 @@ const ChargePointDetail = () => {
   const ocppMeter = useOcppMeterValue(cp?.ocpp_id);
   const { connectors, reorderConnectors } = useChargePointConnectors(cp?.id);
   const queryClient = useQueryClient();
+  // Sendet die Wallbox ihre Messwerte seltener als alle 60 s, erhöht der PV-Regler die Leistung nie.
+  const { data: slowSamples = false } = useQuery({
+    queryKey: ["charge-point-sample-interval", id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data } = await supabase.from("charge_point_capabilities").select("raw_config").eq("charge_point_id", id!).maybeSingle();
+      return sampleIntervalTooSlow(data?.raw_config);
+    },
+  });
   type CpEnergyShape = {
     dynamic_load_management?: boolean;
     pv_surplus_charging?: boolean;
@@ -379,6 +391,7 @@ const ChargePointDetail = () => {
 
   // Verbindungsart: Modbus-/Loxone-Ladepunkte arbeiten ohne OCPP.
   const isLoxone = (cp as any).data_source === "loxone";
+  const isPublicUsage = usageTypeOf(cp as any) === "public";
   const tabs = visibleChargePointTabs((cp as any).data_source);
   const showTab = (tab: string) => tabs.includes(tab as any);
 
@@ -685,6 +698,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   <StatusIcon className="h-3 w-3" />
                   {t(cfg.labelKey as any)}
                 </Badge>
+                <UsageTypeBadge usageType={usageTypeOf(cp as any)} />
                 {cpGroup && (
                   <Badge variant="outline" className="gap-1 text-xs cursor-pointer hover:bg-muted/50"
                     onClick={() => navigate("/charging/points")}>
@@ -1185,6 +1199,11 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   )}
                 </CardHeader>
                 <CardContent>
+                  {!editing && (
+                    <div className="mb-6 max-w-xl border rounded-lg p-4">
+                      <UsageTypeSetting chargePointId={cp.id} usageType={usageTypeOf(cp as any)} isAdmin={isAdmin} />
+                    </div>
+                  )}
                   {editing ? (
                     <div className="space-y-4 max-w-xl">
                       <div className="grid grid-cols-2 gap-4">
@@ -1573,17 +1592,29 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                         )}
                       </div>
 
+                      {/* Lademodus je Anschluss */}
+                      {availableChargingModes(cp as any).length > 0 && connectors.length > 0 && (
+                        <div className="border rounded-lg p-4 space-y-3">
+                          <div>
+                            <p className="font-medium">{t("chargingMode.title" as any)}</p>
+                            <p className="text-sm text-muted-foreground">{t("chargingMode.subtitle" as any)}</p>
+                          </div>
+                          <ChargingModePanel chargePoint={cp as any} connectors={connectors} isAdmin={isAdmin} slowSamples={slowSamples} />
+                        </div>
+                      )}
+
                       {/* Günstig-Laden */}
                       <div className="border rounded-lg p-4 space-y-3">
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="font-medium">Günstig-Laden-Modus</p>
                             <p className="text-sm text-muted-foreground">
-                              Laden automatisch in Niedrigtarifzeiten verschieben
+                              {isPublicUsage ? t("chargingMode.cheapLockedPublic" as any) : "Laden automatisch in Niedrigtarifzeiten verschieben"}
                             </p>
                           </div>
                           <Switch
-                            checked={cpEnergy?.cheap_charging?.enabled ?? cpEnergy?.cheap_charging_mode ?? false}
+                            disabled={!isAdmin || isPublicUsage}
+                            checked={!isPublicUsage && (cpEnergy?.cheap_charging?.enabled ?? cpEnergy?.cheap_charging_mode ?? false)}
                             onCheckedChange={(v) => {
                               const prev = cpEnergy?.cheap_charging ?? {
                                 max_price_eur_mwh: 60,
@@ -1598,11 +1629,10 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                                 cheap_charging: { ...prev, enabled: v },
                               });
                             }}
-                            disabled={!isAdmin}
                           />
                         </div>
 
-                        {(cpEnergy?.cheap_charging?.enabled ?? cpEnergy?.cheap_charging_mode) && (
+                        {!isPublicUsage && (cpEnergy?.cheap_charging?.enabled ?? cpEnergy?.cheap_charging_mode) && (
                           <div className="grid grid-cols-2 gap-3 pt-2 border-t">
                             <div className="space-y-1">
                               <Label className="text-xs">Max. Preis (€/MWh)</Label>

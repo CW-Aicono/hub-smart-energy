@@ -129,7 +129,7 @@ async function processLocation(cfg: any): Promise<any> {
   // CPs am Standort — bevorzugt gefiltert auf DLM-Device-IDs, sonst alle CPs.
   let cpsQuery = admin
     .from("charge_points")
-    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source")
+    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, usage_type")
     .eq("location_id", cfg.location_id);
   if (chargePointIds.length > 0) cpsQuery = cpsQuery.in("id", chargePointIds);
   const { data: cpRows } = await cpsQuery;
@@ -275,7 +275,7 @@ async function processLocation(cfg: any): Promise<any> {
           applied_at: new Date().toISOString(),
           metadata: { command, reason: alloc.reason },
         },
-        { onConflict: "charge_point_id,connector_id,profile_purpose" },
+        { onConflict: "charge_point_id,connector_id,profile_purpose,source" },
       );
     }
 

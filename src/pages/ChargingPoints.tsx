@@ -1,3 +1,4 @@
+import { UsageTypeBadge } from "@/components/charging/UsageTypeSetting";
 import { useChargePointLivePower } from "@/hooks/useChargePointLivePower";
 import { CHARGE_POINT_STATUS_META } from "@/lib/chargePointStatusPresentation";
 import { useEffect, useMemo, useState, lazy, Suspense } from "react";
@@ -800,7 +801,9 @@ const ChargingPoints = () => {
                           const lx = loxoneLive.get(cp.id);
                           return (
                             <TableRow key={cp.id}>
-                              <TableCell className="font-medium cursor-pointer hover:text-primary transition-colors" onClick={() => navigate(demoPath(`/charging/points/${cp.id}`))}>{cp.name}</TableCell>
+                              <TableCell className="font-medium cursor-pointer hover:text-primary transition-colors" onClick={() => navigate(demoPath(`/charging/points/${cp.id}`))}>
+                                <span className="inline-flex items-center gap-2 flex-wrap">{cp.name}{(cp as any).usage_type === "public" && <UsageTypeBadge usageType="public" />}</span>
+                              </TableCell>
                               <TableCell>
                                 <ConnectorTypeIcons
                                   connectorType={cp.connector_type}

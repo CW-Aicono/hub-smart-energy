@@ -1,3 +1,4 @@
+import { useTranslation } from "@/hooks/useTranslation";
 import { useState } from "react";
 import { useChargePointGroups, ChargePointGroup, ChargePointGroupEnergySettings, ChargePointGroupAccessSettings } from "@/hooks/useChargePointGroups";
 import { useChargePoints } from "@/hooks/useChargePoints";
@@ -197,6 +198,7 @@ interface GroupDetailProps {
 }
 
 function ChargePointGroupDetail({ group, open, onOpenChange, chargePoints, locations, isAdmin, onUpdate, onAssign }: GroupDetailProps) {
+  const { t } = useTranslation();
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(group.name);
   const [energy, setEnergy] = useState<ChargePointGroupEnergySettings>({ ...group.energy_settings });
@@ -413,6 +415,9 @@ function ChargePointGroupDetail({ group, open, onOpenChange, chargePoints, locat
                 <div>
                   <p className="font-medium">Günstig-Laden (EPEX Spot)</p>
                   <p className="text-sm text-muted-foreground">Laden automatisch in Niedrigpreis-Stunden verschieben</p>
+                  {chargePoints.filter((cp) => cp.group_id === group.id && cp.usage_type === "public").map((cp) => (
+                    <p key={cp.id} className="text-xs text-muted-foreground">{cp.name}: {t("chargingMode.excludedPublic" as any)}</p>
+                  ))}
                 </div>
                 <Switch
                   checked={energy.cheap_charging?.enabled ?? energy.cheap_charging_mode ?? false}

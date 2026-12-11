@@ -1769,6 +1769,7 @@ export type Database = {
           connection_protocol: string
           connector_count: number
           connector_type: string
+          controlled_by_charge_point_id: string | null
           created_at: string
           data_source: string
           eichrecht_enabled: boolean
@@ -1802,6 +1803,7 @@ export type Database = {
           supports_connector_lock: boolean | null
           tenant_id: string
           updated_at: string
+          usage_type: string
           vendor: string | null
           ws_connected: boolean
           ws_connected_since: string | null
@@ -1826,6 +1828,7 @@ export type Database = {
           connection_protocol?: string
           connector_count?: number
           connector_type?: string
+          controlled_by_charge_point_id?: string | null
           created_at?: string
           data_source?: string
           eichrecht_enabled?: boolean
@@ -1859,6 +1862,7 @@ export type Database = {
           supports_connector_lock?: boolean | null
           tenant_id: string
           updated_at?: string
+          usage_type?: string
           vendor?: string | null
           ws_connected?: boolean
           ws_connected_since?: string | null
@@ -1882,6 +1886,7 @@ export type Database = {
           connection_protocol?: string
           connector_count?: number
           connector_type?: string
+          controlled_by_charge_point_id?: string | null
           created_at?: string
           data_source?: string
           eichrecht_enabled?: boolean
@@ -1915,6 +1920,7 @@ export type Database = {
           supports_connector_lock?: boolean | null
           tenant_id?: string
           updated_at?: string
+          usage_type?: string
           vendor?: string | null
           ws_connected?: boolean
           ws_connected_since?: string | null
@@ -1925,6 +1931,13 @@ export type Database = {
             columns: ["charger_model_id"]
             isOneToOne: false
             referencedRelation: "charger_models"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charge_points_controlled_by_charge_point_id_fkey"
+            columns: ["controlled_by_charge_point_id"]
+            isOneToOne: false
+            referencedRelation: "charge_points"
             referencedColumns: ["id"]
           },
           {
@@ -17228,6 +17241,10 @@ export type Database = {
         Args: { _project_id: string }
         Returns: boolean
       }
+      can_admin_charge_point: {
+        Args: { p_tenant_id: string }
+        Returns: boolean
+      }
       can_manage_partner_billing: {
         Args: { p_partner: string }
         Returns: boolean
@@ -17316,6 +17333,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      charge_point_modbus_controlled: {
+        Args: { p_controlled_by: string; p_data_source: string }
+        Returns: boolean
       }
       cleanup_bridge_raw_samples: {
         Args: Record<PropertyKey, never>
@@ -18321,6 +18342,14 @@ export type Database = {
           p_storage: Json
           p_tenant_id: string
         }
+        Returns: Json
+      }
+      set_charge_point_usage_type: {
+        Args: { p_charge_point_id: string; p_usage_type: string }
+        Returns: Json
+      }
+      set_connector_charging_mode: {
+        Args: { p_connector_id: string; p_mode: string }
         Returns: Json
       }
       set_license_sale_term: {

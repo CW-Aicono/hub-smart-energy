@@ -1,5 +1,12 @@
 # Versionshinweise
 
+## v1.65.0 – 11.12.2026
+- Laden: Je Anschluss wählst du den Lademodus: Sofortladen, PV-Überschuss (lädt nur mit Überschuss, pausiert darunter und startet von selbst wieder) oder Min + PV (lädt immer mit der Mindestleistung, bei Überschuss mit mehr).
+- Laden: Je Ladepunkt stellst du die Nutzung auf privat oder öffentlich. Öffentliche Ladepunkte laden immer sofort; PV-Modi und Günstig-Laden sind dort gesperrt. Zugang, Tarife und Abrechnung ändert die Einstellung nicht.
+- PV-Überschussladen: Die Leistung, mit der ein Auto gerade den Überschuss lädt, zählt zum Überschuss. Das Laden wird dadurch nicht mehr abwechselnd pausiert und gestartet. Begrenzt wird je Anschluss statt für die ganze Wallbox.
+- PV-Überschussladen: Die Mindestleistung beträgt mindestens 4.140 W (6 A dreiphasig); der Wert in A steht daneben.
+- Stationen mit eigener Regelung (ELMI) sind von den Lademodi ausgenommen und werden weiter nur vom Energiemanagement der Station geregelt.
+
 ## v1.64.0 – 10.12.2026
 - ELMI: Neues PV-Konto je Station. AICONO zählt den PV-Strom mit, der in den Akku geladen wurde. Die neue Betriebsart „Nullregelung nur mit PV-Strom“ entlädt nur dieses Guthaben. Die bisherigen Betriebsarten arbeiten unverändert.
 - ELMI: Du wählst, ob das Guthaben bis zum Verbrauch gilt oder nach einer einstellbaren Zeit abläuft, und ob Fahrzeugladung aus dem Akku abgezogen wird.
