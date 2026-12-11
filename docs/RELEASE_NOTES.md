@@ -1,5 +1,11 @@
 # Versionshinweise
 
+## v1.66.1 – 11.12.2026
+- Ladepunkt: Der Reiter „OCPP-Log“ heißt jetzt „OCPP“. Oben stehen die Verbindung (Adresse für die Wallbox, Ladepunkt-ID, Verschlüsselung, Anmeldung) und das Passwort, darunter alle OCPP-Daten der Wallbox mit Zeitpunkt und „veraltet“-Hinweis, zuletzt der Verlauf.
+- OCPP-Passwort: wird nicht mehr angezeigt und nicht mehr lesbar gespeichert. „Neu erzeugen“ zeigt das neue Passwort genau einmal. Bestehende Wallboxen verbinden sich weiter mit ihrem bisherigen Passwort.
+- Details → Bearbeiten: Ladepunkt-ID und Passwort stehen jetzt im Reiter „OCPP“.
+- Ladevorgänge: Die Liste zeigt den Anschluss, bei Ladevorgängen aus Modbus auch die Spitzenleistung. Ladevorgänge aus Modbus sind eine Historie ohne Ladenutzer und erscheinen in keiner Rechnung.
+
 ## v1.66.0 – 11.12.2026
 - Stationen mit Modbus-Regelung: Im Reiter „Details“ wählst du die Anbindung per OCPP: kein OCPP oder OCPP an ein fremdes Backend.
 - Ladevorgänge aus Modbus: Ohne OCPP an AICONO bildet AICONO die Ladevorgänge selbst aus den Werten der Station (Beginn, Ende, Energie, Spitzenleistung, Ladestand des Autos). Sie dienen der Information, sind nicht eichrechtskonform und werden nie abgerechnet.

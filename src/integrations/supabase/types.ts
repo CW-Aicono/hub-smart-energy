@@ -1663,6 +1663,36 @@ export type Database = {
           },
         ]
       }
+      charge_point_ocpp_credentials: {
+        Row: {
+          charge_point_id: string
+          password_hash: string
+          rotated_at: string
+          rotated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          charge_point_id: string
+          password_hash: string
+          rotated_at?: string
+          rotated_by?: string | null
+        }
+        Update: {
+          charge_point_id?: string
+          password_hash?: string
+          rotated_at?: string
+          rotated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "charge_point_ocpp_credentials_charge_point_id_fkey"
+            columns: ["charge_point_id"]
+            isOneToOne: true
+            referencedRelation: "charge_points"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       charge_point_terminals: {
         Row: {
           charge_point_id: string
@@ -1795,6 +1825,7 @@ export type Database = {
           ocpp_id: string | null
           ocpp_link: string | null
           ocpp_password: string | null
+          ocpp_password_set: boolean
           photo_url: string | null
           power_limit_schedule: Json | null
           rfid_read_mode: string
@@ -1855,6 +1886,7 @@ export type Database = {
           ocpp_id?: string | null
           ocpp_link?: string | null
           ocpp_password?: string | null
+          ocpp_password_set?: boolean
           photo_url?: string | null
           power_limit_schedule?: Json | null
           rfid_read_mode?: string
@@ -1914,6 +1946,7 @@ export type Database = {
           ocpp_id?: string | null
           ocpp_link?: string | null
           ocpp_password?: string | null
+          ocpp_password_set?: boolean
           photo_url?: string | null
           power_limit_schedule?: Json | null
           rfid_read_mode?: string

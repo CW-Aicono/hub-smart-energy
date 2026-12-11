@@ -10,6 +10,10 @@
 - [ ] Vorschlag, eigener Auftrag: Regellauf ohne `loxone-api`-Lieferung (WebSocket-Worker schreibt die Snapshot-Zeile oder Miniserver antwortet mit 503) sendet 0 kW – 6 von 416 Läufen in 24 h; prüfen, ob die Lieferung des WebSocket-Workers mitgenutzt werden kann (dort fehlen derzeit 1074/1076).
 - [ ] Extern: Live-Deploy v1.62.0 (Migration 0112 zuerst, dann `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log`).
 
+## Cloud database pressure re-check (11.12., Leon)
+- [x] Read-only check: Tiny, memory 58%, disk 48%, connections 31/60; new Disk IO alert 10.12. 12:59 UTC (budget 46%); report `database-check-2026-12-11.md`. Nothing changed.
+- [ ] Waiting for Leon: approve fixes (bridge log indexes 1.1 GB for 45 MB data, `tasks` table 43 MB for 2 rows with 5 s list load, daily partition check) and/or Mini (+0.0258 credits per active hour).
+
 ## Cloud database pressure review (10.12., Leon)
 - [x] Read-only diagnosis: Tiny, memory 69%, data disk 48%, connections 24/60, no exhaustion alerts in the past 48 hours; current CPU/IO unmeasured.
 - [x] Investigated cumulative query/read statistics, existing indexes, bridge error events and cleanup plan; cost trade-off and proposed follow-up documented in the database-check report. Application stays v1.61.0.
@@ -348,7 +352,9 @@
 - [x] Teil A von Leon geprüft (11.12.)
 - [ ] Simulator-Durchlauf mit angeschlossenem Fahrzeug im PV-Modus in Staging prüfen (Start, Pause, Wiederstart)
 - [x] Teil B Schritt 1 (v1.66.0, Staging): Anbindung der Station (`ocpp_link`), Ladevorgänge aus Modbus, § 14a über Register 1200, Migration 0117
-- [ ] Teil B Schritt 2: Reiter „OCPP“ mit Einstellungen, Passwort (einmal sichtbar), OCPP-Daten und Verlauf
+- [x] Teil B Schritt 2 (v1.66.1, Staging): Reiter „OCPP“ mit Verbindung, Passwort (nur „Neu erzeugen“, einmal sichtbar, gespeichert nur als Prüfwert, Migration 0118), OCPP-Daten und Verlauf; Liste der Ladevorgänge mit Anschluss und Spitzenleistung
+- [ ] Teil B: OCPP- und Modbus-Werte nebeneinander mit Abweichungsmarkierung (mit Schritt 3, sobald „OCPP an AICONO“ an einer Modbus-Station wählbar ist)
+- [ ] Extern: Live-Deploy v1.66.1 – zuerst `ocpp-persistent-api` und `ocpp-password-rotate`, dann Migration 0118, dann Oberfläche
 - [ ] Teil B Schritt 3: Zusammenführen des alten OCPP-Eintrags der ELMI, `configurationProbe.ts` (nur Abfragen), „Nur OCPP“ mit einem Profil, Wechsel der Anbindung
 - [ ] Ladevorgang aus Modbus an der echten ELMI prüfen, sobald ein Auto lädt (wartet auf Nutzer)
 - [ ] Teil C (v1.67.0): Vorlage „ELMI Power AiO 360“ beim Anlegen wählbar, Tabelle `station_templates`

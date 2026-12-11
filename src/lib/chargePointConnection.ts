@@ -51,12 +51,18 @@ export function sessionsFromModbus(cp: { data_source?: string | null; ocpp_link?
 
 /**
  * OCPP-Ladepunkte und Modbus-Stationen mit OCPP an AICONO zeigen alle Reiter;
- * Modbus-Stationen ohne OCPP an AICONO keine reinen OCPP-Reiter.
+ * Modbus-Stationen ohne OCPP an AICONO keine reinen OCPP-Reiter. Bei „fremdes Backend“ bleibt der Reiter „OCPP“
+ * sichtbar, zeigt aber nur den Hinweis, dass AICONO keine OCPP-Daten erhält.
  */
 export function visibleChargePointTabs(dataSource: string | null | undefined, ocppLink?: string | null): ChargePointTab[] {
-  return ocppLinkOf({ data_source: dataSource, ocpp_link: ocppLink }) === "aicono"
-    ? [...CHARGE_POINT_TABS]
-    : CHARGE_POINT_TABS.filter((tab) => !OCPP_ONLY_TABS.includes(tab));
+  const link = ocppLinkOf({ data_source: dataSource, ocpp_link: ocppLink });
+  if (link === "aicono") return [...CHARGE_POINT_TABS];
+  return CHARGE_POINT_TABS.filter((tab) => !OCPP_ONLY_TABS.includes(tab) || (tab === "ocpp-log" && link === "external"));
+}
+
+/** Einstellungen, OCPP-Daten und Verlauf gibt es nur, wenn die Station per OCPP an AICONO meldet. */
+export function showsOcppTabContent(cp: { data_source?: string | null; ocpp_link?: string | null } | null | undefined): boolean {
+  return ocppLinkOf(cp) === "aicono";
 }
 
 /** Abschnitte der Energiemanagement-Seite einer ELMI-Station, in der Reihenfolge der Einrichtung. */

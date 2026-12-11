@@ -56,7 +56,7 @@ import OcppLinkSetting from "@/components/charging/OcppLinkSetting";
 import StationEnergySetup from "@/components/charging/StationEnergySetup";
 import { useChargePointStability } from "@/hooks/useChargePointStability";
 import { useChargePointDailyUptime } from "@/hooks/useChargePointDailyUptime";
-import OcppLogViewer from "@/components/charging/OcppLogViewer";
+import OcppTab from "@/components/charging/OcppTab";
 import ChargePointQrCode from "@/components/charging/ChargePointQrCode";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
@@ -103,15 +103,7 @@ const ChargePointDetail = () => {
   const { vendors: knownVendors, getModelsForVendor } = useChargerModels();
 
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ name: "", ocpp_id: "", ocpp_password: "", address: "", connector_count: "1", max_power_kw: "22", vendor: "", model: "", connector_type: "Type2", rfid_read_mode: "raw", location_id: "__none__" });
-  const [showPassword, setShowPassword] = useState(false);
-  const generatePassword = () => {
-    const bytes = new Uint8Array(18);
-    crypto.getRandomValues(bytes);
-    const pw = btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, "").slice(0, 24);
-    setForm((f) => ({ ...f, ocpp_password: pw }));
-    setShowPassword(true);
-  };
+  const [form, setForm] = useState({ name: "", address: "", connector_count: "1", max_power_kw: "22", vendor: "", model: "", connector_type: "Type2", rfid_read_mode: "raw", location_id: "__none__" });
   const CONNECTOR_OPTIONS = [
     { value: "Type2", label: "Typ 2" },
     { value: "CCS", label: "CCS" },
@@ -425,8 +417,6 @@ const ChargePointDetail = () => {
   const startEdit = () => {
     setForm({
       name: cp.name,
-      ocpp_id: cp.ocpp_id,
-      ocpp_password: cp.ocpp_password || "",
       address: cp.address || "",
       connector_count: String(cp.connector_count),
       max_power_kw: String(cp.max_power_kw),
@@ -445,8 +435,6 @@ const ChargePointDetail = () => {
     updateChargePoint.mutate({
       id: cp.id,
       name: form.name,
-      ocpp_id: form.ocpp_id,
-      ocpp_password: form.ocpp_password ? form.ocpp_password : null,
       address: form.address || null,
       latitude: coords.lat,
       longitude: coords.lng,
@@ -1124,6 +1112,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                     <Table>
                       <TableHeader>
                         <TableRow>
+                          <TableHead>{t("cpd.sessionConnector" as any)}</TableHead>
                           <TableHead>Start</TableHead>
                           <TableHead>Ende</TableHead>
                           <TableHead>Dauer</TableHead>
@@ -1161,6 +1150,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
 
                           return (
                             <TableRow key={s.id}>
+                              <TableCell className="text-sm whitespace-nowrap">{connectors.find((c) => c.connector_id === s.connector_id)?.name || `${t("ocppTab.connector" as any)} ${s.connector_id}`}</TableCell>
                               <TableCell className="text-sm">{format(start, "dd.MM.yyyy HH:mm")}</TableCell>
                               <TableCell className="text-sm">{end ? format(end, "dd.MM.yyyy HH:mm") : "—"}</TableCell>
                               <TableCell className="text-sm">{durationStr}</TableCell>
@@ -1169,6 +1159,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                                 {s.source === "modbus" && (
                                   <span className="block text-[10px] text-muted-foreground">
                                     {t((s.energy_source === "power_integral" ? "modbusSessions.fromPower" : "modbusSessions.fromModbus") as any)}
+                                    {s.peak_power_kw != null && ` · ${t("modbusSessions.peak" as any)} ${fmtKw(s.peak_power_kw)}`}
                                   </span>
                                 )}
                               </TableCell>
@@ -1199,7 +1190,12 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
             {/* OCPP Log tab */}
             {showTab("ocpp-log") && (
             <TabsContent value="ocpp-log" className="mt-6">
-              <OcppLogViewer chargePointId={cp.id} />
+              <OcppTab
+                chargePoint={cp as any}
+                connectors={connectors}
+                isAdmin={!!isAdmin}
+                onRequestConfiguration={() => callOcppCommand("GetConfiguration", { chargePointId: cp.ocpp_id })}
+              />
             </TabsContent>
             )}
 
@@ -1225,37 +1221,10 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                     <div className="space-y-4 max-w-xl">
                       <div className="grid grid-cols-2 gap-4">
                         <div><Label>Name</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-                        {!isLoxone && <div><Label>OCPP-ID</Label><Input value={form.ocpp_id} onChange={(e) => setForm({ ...form, ocpp_id: e.target.value })} /></div>}
                       </div>
-                      <div className={isLoxone ? "hidden" : undefined}>
-                        <Label className="flex items-center gap-1">
-                          <Shield className="h-3.5 w-3.5" /> OCPP-Passwort (Basic Auth)
-                        </Label>
-                        <div className="flex gap-2">
-                          <Input
-                            type={showPassword ? "text" : "password"}
-                            value={form.ocpp_password}
-                            onChange={(e) => setForm({ ...form, ocpp_password: e.target.value })}
-                            placeholder="z.B. 24-stelliges Zufallspasswort"
-                            className="flex-1 font-mono"
-                            autoComplete="new-password"
-                          />
-                          <Button type="button" variant="outline" size="icon" onClick={() => setShowPassword((v) => !v)} title={showPassword ? "Verbergen" : "Anzeigen"}>
-                            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                          </Button>
-                          <Button type="button" variant="outline" size="icon" onClick={generatePassword} title="Sicheres Passwort generieren">
-                            <RefreshCw className="h-4 w-4" />
-                          </Button>
-                          {form.ocpp_password && (
-                            <Button type="button" variant="outline" size="icon" onClick={() => { navigator.clipboard.writeText(form.ocpp_password); toast({ title: "Passwort kopiert" }); }} title="Kopieren">
-                              <Copy className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Wird vom Ladepunkt im <code>Authorization: Basic</code>-Header beim WebSocket-Handshake gesendet. Leer lassen nur bei Test-Servern ohne Auth.
-                        </p>
-                      </div>
+                      {showTab("ocpp-log") && (
+                        <p className="text-xs text-muted-foreground" data-testid="ocpp-settings-moved">{t("ocppTab.movedNote" as any)}</p>
+                      )}
                       <div>
                         <Label>Liegenschaft <span className="text-xs text-muted-foreground font-normal">— optional, direkte Zuordnung</span></Label>
                         <Select value={form.location_id} onValueChange={(v) => setForm({ ...form, location_id: v })}>
@@ -1381,7 +1350,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                       </div>
                       <div className="flex gap-2 pt-2">
                         <Button variant="outline" onClick={() => setEditing(false)}><X className="h-4 w-4 mr-1" />Abbrechen</Button>
-                        <Button onClick={saveEdit} disabled={!form.name || !form.ocpp_id}><Save className="h-4 w-4 mr-1" />Speichern</Button>
+                        <Button onClick={saveEdit} disabled={!form.name}><Save className="h-4 w-4 mr-1" />Speichern</Button>
                       </div>
                     </div>
                   ) : (

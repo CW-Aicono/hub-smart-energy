@@ -43,7 +43,7 @@ describe("Vier Anbindungen einer Station", () => {
   });
   it("OCPP-Reiter nur mit OCPP an AICONO", () => {
     expect(visibleChargePointTabs("loxone", "aicono")).toEqual([...CHARGE_POINT_TABS]);
-    expect(visibleChargePointTabs("loxone", "external")).not.toContain("ocpp-log");
+    expect(visibleChargePointTabs("loxone", "external")).not.toContain("access");
     expect(visibleChargePointTabs("loxone", "none")).not.toContain("access");
     expect(visibleChargePointTabs("ocpp", "aicono")).toEqual([...CHARGE_POINT_TABS]);
   });

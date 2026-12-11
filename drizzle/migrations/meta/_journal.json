@@ -827,6 +827,13 @@
       "when": 1796971057408,
       "tag": "0117_station_ocpp_link_modbus_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796973425055,
+      "tag": "0118_ocpp_password_hash",
+      "breakpoints": true
     }
   ]
 }

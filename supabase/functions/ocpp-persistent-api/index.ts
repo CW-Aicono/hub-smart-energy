@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { normalizeRfidTag, type RfidReadMode } from "../_shared/rfidNormalize.ts";
 import { refreshLive5min } from "./livePower5min.ts";
 import { pickSessionForTransaction } from "./sessionLookup.ts";
+import { checkOcppPassword } from "../_shared/ocppPassword.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -80,18 +81,6 @@ function fail(status: number, error: string) {
   return json(status, { ok: false, error });
 }
 
-function checkBasicAuth(authHeader: string | null | undefined, expectedPassword: string): boolean {
-  if (!authHeader || !authHeader.startsWith("Basic ")) return false;
-  try {
-    const decoded = atob(authHeader.substring(6));
-    const idx = decoded.indexOf(":");
-    const provided = idx >= 0 ? decoded.substring(idx + 1) : "";
-    return provided === expectedPassword;
-  } catch {
-    return false;
-  }
-}
-
 function parseMessage(raw: string): { messageType: string | null; parsedJson: unknown } {
   let messageType: string | null = null;
   let parsedJson: unknown = raw;
@@ -157,9 +146,10 @@ async function handle(action: string, body: Record<string, unknown>) {
 
       console.log(`[ocpp-persistent-api] authenticate-charge-point raw="${rawOcppId}" trimmed="${ocppId}"`);
 
+      // "*" statt fester Spalten: funktioniert auch auf einer Datenbank vor der Umstellung auf den Prüfwert.
       const { data: cp, error } = await admin
         .from("charge_points")
-        .select("id, ocpp_id, tenant_id, ocpp_password, auth_required, connection_protocol")
+        .select("*")
         .ilike("ocpp_id", ocppId)
         .maybeSingle();
 
@@ -169,10 +159,24 @@ async function handle(action: string, body: Record<string, unknown>) {
         return ok({ authorized: false, statusCode: 404, message: `Unknown charge point: ${ocppId}` });
       }
 
-      const needsPassword = Boolean(cp.auth_required ?? true) && Boolean(cp.ocpp_password);
-      if (needsPassword && !checkBasicAuth(authorization, cp.ocpp_password)) {
+      const passwordSet = typeof cp.ocpp_password_set === "boolean" ? cp.ocpp_password_set : undefined;
+      let passwordHash: string | null = null;
+      if (passwordSet) {
+        const { data: cred, error: credError } = await admin
+          .from("charge_point_ocpp_credentials").select("password_hash").eq("charge_point_id", cp.id).maybeSingle();
+        if (credError) return fail(500, credError.message);
+        passwordHash = cred?.password_hash ?? null;
+      }
+      const check = await checkOcppPassword({
+        authRequired: Boolean(cp.auth_required ?? true),
+        passwordSet,
+        passwordHash,
+        legacyPassword: passwordSet === undefined ? (cp.ocpp_password ?? null) : null,
+      }, authorization);
+      if (check === "rejected") {
         return ok({ authorized: false, statusCode: 401, message: "Unauthorized" });
       }
+      const needsPassword = check === "accepted";
 
       return ok({
         authorized: true,
