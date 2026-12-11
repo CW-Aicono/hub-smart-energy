@@ -12,8 +12,6 @@ Je Anschluss einer Wallbox lässt sich in AICONO einer von drei Lademodi wählen
 
 Die Mindestleistung bleibt frei einstellbar (die 4,2 kW des Kunden sind nur ein Beispiel).
 
-Nicht Teil dieser Version: Zielladen, Start-/Stopp-Verzögerung und Mindestladezeit, Verhalten bei Ausfall des Shelly.
-
 ## Was die Prüfung ergeben hat
 
 Die Auswahl allein reicht nicht. Diese Version behebt die Lücken des PV-Reglers für Wallboxen mit (Zustandserkennung, Pause, Wiederstart, Begrenzung je Anschluss, Zugriffsregel, Mindestleistung, Merkeinträge, Überschuss-Rechnung).
@@ -104,10 +102,8 @@ Heute gibt es dafür kein eigenes Feld, nur einzelne Zugangseinstellungen (Anmel
 | Öffentlicher Status-Link | wie eingestellt | wie eingestellt |
 | ELMI: Nullregelung, Batterie laden, PV-Laden des Akkus, PV-Konto, Einzelphasen | ja | ja |
 
-- Grundsatz: An einem öffentlichen Ladepunkt wird ein Gast nie wegen Sonne oder Strompreis pausiert oder gedrosselt. Gedrosselt wird nur zum Schutz des Anschlusses.
-- Gesperrte Funktionen bleiben sichtbar, sind ausgegraut und tragen den Hinweis „Nur für privat genutzte Ladepunkte“.
-- Die Funktionen der ELMI betreffen den Akku der Station, nicht das Fahrzeug. Sie gelten deshalb in beiden Fällen unverändert.
-- Zugang und Abrechnung werden durch den Umschalter nicht verändert.
+- Grundsatz: Ein Gast wird nie wegen Sonne oder Strompreis pausiert oder gedrosselt, nur zum Schutz des Anschlusses.
+- Gesperrte Funktionen sind ausgegraut, mit Hinweis „Nur für privat genutzte Ladepunkte“.
 
 **Durchsetzung**
 
@@ -127,7 +123,7 @@ Die bestehenden Funktionen der ELMI bleiben unverändert: Die Lademodus-Auswahl 
 
 - Der alte OCPP-Eintrag der ELMI in Staging ist dieselbe physische Station wie „ELMi AiO360“. Er bekommt per Migration eine ausdrückliche Markierung, die auf die regelnde Station verweist. Keine Erkennung über den Namen.
 - Ein markierter Eintrag gilt überall als Modbus-geregelt: Die Lademodus-Auswahl erscheint nicht, kein Regler sendet ihm ein Profil, und die Datenbank lehnt Ladeprofile an seine OCPP-ID ab.
-- Geprüft vor Teil A: keine aktiven Ladeprofile, eigene Einstellungen aus. Seine Gruppe „DC Ladestation“ hat PV-Überschussladen eingeschaltet, und er steht als Gerät im (ausgeschalteten) Lastmanagement des Standorts. Beides bleibt unverändert.
+- Geprüft vor Teil A: keine aktiven Ladeprofile, eigene Einstellungen aus. Die Einstellungen seiner Gruppe und des Standorts bleiben unverändert.
 
 ## Festlegungen
 
@@ -150,7 +146,7 @@ Von dir bestätigt:
 - `charge_points.usage_type` (`private` oder `public`, Standard `private`); Wechsel in der Oberfläche über die Funktion `set_charge_point_usage_type` (Tenant- und Rollenprüfung), die bei `public` die Anschlüsse auf `immediate` setzt und Günstig-Laden in `charge_points.energy_settings` ausschaltet; `charge_point_groups.energy_settings` bleibt unverändert.
 - Trigger auf `charge_point_connectors` (`charging_mode`) und auf `charge_points` (`usage_type`): prüfen bei jeder Änderung dieselben Regeln (öffentlich → nur `immediate`; `supports_charging_profile = false` → kein `pv_surplus_only`; `data_source = 'loxone'` → keine Änderung) und schreiben den Audit-Eintrag. Grund: Die Zugriffsregel erlaubt Tenant-Admins weiterhin direkte Updates an den Funktionen vorbei. Die Funktionen prüfen nur noch die Berechtigung, die Regeln liegen einmal im Trigger.
 - `solar-charging-scheduler` behandelt öffentliche Ladepunkte immer als Sofortladen; `cheap-charging-scheduler` überspringt sie immer, auch bei Günstig-Laden aus der Gruppe, und entfernt eine bestehende Günstig-Lade-Begrenzung.
-- `charge_points.controlled_by_charge_point_id` (Verweis auf die regelnde Station, sonst leer); gesetzt per Migration für den alten OCPP-Eintrag über seine ID. `isOcppControlled` gilt nur, wenn `data_source <> 'loxone'` und die Markierung leer ist. Trigger auf `pending_ocpp_commands` (schon in Teil A): lehnt `SetChargingProfile` und leistungsbezogenes `ChangeConfiguration` für Ladepunkte mit `data_source = 'loxone'` oder gesetzter Markierung ab. `set_connector_charging_mode` und der Trigger auf den Anschlüssen lehnen markierte Ladepunkte ab.
+- `charge_points.controlled_by_charge_point_id` (Verweis auf die regelnde Station, sonst leer); gesetzt per Migration für den alten OCPP-Eintrag über seine Staging-ID; fehlt die Zeile (Live), passiert nichts und es gibt keinen Fehler. Doppel-Einträge in Live werden vor A6 nur als Liste gemeldet, nie automatisch markiert. Schutz der Spalte per Trigger: Änderung nur mit `can_portal_write(…, 'technical')` oder durch `merge_charge_point_into_station`, kein Verweis auf sich selbst, Ziel muss eine Station mit Modbus-Regelung sein. `isOcppControlled` gilt nur, wenn `data_source <> 'loxone'` und die Markierung leer ist. Trigger auf `pending_ocpp_commands` (schon in Teil A): lehnt `SetChargingProfile` und leistungsbezogenes `ChangeConfiguration` für Ladepunkte mit `data_source = 'loxone'` oder gesetzter Markierung ab. `set_connector_charging_mode` und der Trigger auf den Anschlüssen lehnen markierte Ladepunkte ab.
 - `charge_point_active_profile`: eindeutiger Schlüssel künftig `(charge_point_id, connector_id, profile_purpose, source)` statt ohne `source`.
 - `solar_charging_config.min_charge_power_w`: Prüfung auf mindestens 6 A beim Speichern über die Oberfläche; bestehende Zeilen bleiben unverändert.
 
@@ -186,12 +182,12 @@ Von dir bestätigt:
 - Gruppe mit Günstig-Laden, ein privater und ein öffentlicher Ladepunkt → nur der private wird verschoben; die Gruppen-Einstellung bleibt beim Wechsel auf öffentlich unverändert; „Für alle setzen“ überspringt den öffentlichen.
 - Privat/öffentlich: Umschalten durch fremden Tenant oder Nicht-Admin wird abgelehnt; öffentlicher Ladepunkt wird vom Günstig-Laden übersprungen; Leistungsgrenze und Lastmanagement wirken an öffentlichen Ladepunkten weiter; öffentlicher Ladepunkt lehnt PV-Modi ab; Wechsel auf öffentlich setzt Anschlüsse auf Sofortladen und entfernt die PV-Begrenzung; bestehende Ladepunkte sind privat.
 - ELMI: Überschuss-Rechnung mit gekoppeltem Speicher liefert ohne PV-Ladeleistung dieselben Werte wie vorher; Sofort-Lauf für einen Ladepunkt löst keine Nullregelung und keinen Heartbeat aus; Fehler im Wallbox-Teil stoppt die Nullregelung nicht; Umschalten an einer ELMI wird abgelehnt.
-- Markierung: Ladeprofil an die OCPP-ID eines markierten Eintrags wird abgelehnt; jeder der sechs Regler überspringt ihn, auch mit PV-Überschuss in seiner Gruppe; Lademodus-Wechsel wird abgelehnt; Wallbox ohne Markierung ist nicht betroffen.
+- Markierung: Tenant-Admin kann sie per direktem Update weder leeren noch setzen; Verweis auf sich selbst und auf eine Station ohne Modbus wird abgelehnt; Migration ohne die Staging-Zeile läuft fehlerfrei; Ladeprofil an die OCPP-ID eines markierten Eintrags wird abgelehnt; jeder der sechs Regler überspringt ihn, auch mit PV-Überschuss in seiner Gruppe; Lademodus-Wechsel wird abgelehnt; Wallbox ohne Markierung ist nicht betroffen.
 - Sofort-Lauf: fremder Tenant und Nicht-Admin werden abgelehnt, eine mitgeschickte Tenant-ID wird ignoriert.
 - Wechsel auf Sofortladen entfernt die PV-Begrenzung.
 - Datenbank: fremder Tenant, Nicht-Admin und ungültiger Modus werden abgelehnt; Tenant-Admin A kann Anschlüsse von Tenant B nicht ändern; Wallbox ohne Ladeprofile lehnt „PV-Überschuss“ ab.
 - Staging: ein Durchlauf aller drei Modi mit dem Wallbox-Simulator, Kontrolle der gesendeten Befehle.
-- Browser: Auswahl, Hinweise und Sperren auf Desktop und schmaler Ansicht.
+- Browser: Desktop und schmale Ansicht.
 
 ## Offen nach der Umsetzung
 
@@ -320,7 +316,7 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 
 - Jeder Teil pflegt Handbuch (4 Sprachen), Version, CHANGELOG und RELEASE_NOTES.
 - Reihenfolge: A umsetzen und prüfen, dann B, dann C, dann D. Alles nur in Staging, Live bleibt unverändert.
-- Nach jedem Teil melde ich das Testergebnis und den Vergleich der ELMI-Regelläufe vorher und nachher.
+- Nach jedem Teil melde ich das Testergebnis und den Vergleich der ELMI-Regelläufe vorher und nachher, nach Teil A zusätzlich den Simulator-Durchlauf.
 - OCPP-Server: Laut den Anleitungen im Projekt laufen zwei getrennte Container, Test/Staging (`ocpp.aicono.org`) und Live (`cp.aicono.org`). Die Änderung an `configurationProbe.ts` wird nur im Test-Container ausgerollt. Vorher prüfen wir gemeinsam mit einem Befehl auf dem Server, dass beide Container wirklich getrennt laufen.
 - Läuft doch nur ein Server für beide, bleibt die Änderung an `configurationProbe.ts` unter der Live-Sperre bis A6. Der Rest von Teil B wird in Staging umgesetzt, und bis dahin wird keine ELMI an AICONO-OCPP angebunden.
 
