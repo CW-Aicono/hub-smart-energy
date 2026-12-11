@@ -59,7 +59,7 @@ server.on("upgrade", async (req, socket, head) => {
     }
 
     wss.handleUpgrade(req, socket, head, (ws) => {
-      handleConnection(ws, cp.ocpp_id, cp.id, cp.tenant_id);
+      handleConnection(ws, cp.ocpp_id, cp.id, cp.tenant_id, cp.config_read_only === true);
     });
   } catch (e) {
     log.error("upgrade failed", { error: (e as Error).message });
@@ -67,11 +67,11 @@ server.on("upgrade", async (req, socket, head) => {
   }
 });
 
-function handleConnection(ws: WebSocket, chargePointId: string, chargePointPk: string, tenantId: string) {
+function handleConnection(ws: WebSocket, chargePointId: string, chargePointPk: string, tenantId: string, configReadOnly = false) {
   const sessionId = randomUUID().substring(0, 8);
   const now = Date.now();
   const session = {
-    sessionId, chargePointId, chargePointPk, tenantId,
+    sessionId, chargePointId, chargePointPk, tenantId, configReadOnly,
     socket: ws, openedAt: now, lastIncomingAt: now, lastOutgoingAt: now,
     pendingCalls: new Map(),
   };

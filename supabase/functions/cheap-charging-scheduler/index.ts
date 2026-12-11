@@ -1,4 +1,4 @@
-import { isOcppControlled } from "../_shared/chargePointControl.ts";
+import { isProfileControlled } from "../_shared/chargePointControl.ts";
 import { cheapChargingApplies } from "../_shared/chargingMode.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 // Cheap-Charging Scheduler — runs every 5 minutes via pg_cron.
@@ -273,10 +273,10 @@ async function run() {
 
   const { data: cpRows, error } = await admin
     .from("charge_points")
-    .select("id, tenant_id, ocpp_id, group_id, cheap_charging_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source, controlled_by_charge_point_id, usage_type");
+    .select("id, tenant_id, ocpp_id, group_id, cheap_charging_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source, controlled_by_charge_point_id, station_template, ocpp_link, usage_type");
   if (error) throw new Error(`fetch charge_points: ${error.message}`);
   // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
-  const cps = (cpRows ?? []).filter(isOcppControlled);
+  const cps = (cpRows ?? []).filter(isProfileControlled);
   if (cps.length === 0) return { processed: 0, spot_price: spotPrice, results: [] };
 
   const groupIds = Array.from(new Set(cps.map((c: any) => c.group_id).filter(Boolean)));

@@ -90,9 +90,14 @@ describe("Ladepunkt anlegen", () => {
     expect(stationFormErrors({ ...STATION_FORM_EMPTY, connection: "ocpp_only", name: "A", ocppId: "a b" })).toEqual(["ocpp_id_invalid"]);
     expect(stationFormErrors({ ...STATION_FORM_EMPTY, name: "A", integrationId: "ms" })).toEqual([]);
   });
-  it("„Modbus + OCPP an AICONO“ ist noch nicht anlegbar; eine Vorlage ohne diese Anbindung wird abgelehnt", () => {
-    expect(CONNECTION_AVAILABLE.modbus_ocpp_aicono).toBe(false);
-    expect(stationFormErrors({ ...STATION_FORM_EMPTY, connection: "modbus_ocpp_aicono", name: "A", integrationId: "ms" })).toContain("connection_unavailable");
+  it("„Modbus + OCPP an AICONO“ ist anlegbar und braucht Miniserver und Ladepunkt-ID; eine Vorlage ohne diese Anbindung wird abgelehnt", () => {
+    expect(Object.values(CONNECTION_AVAILABLE).every(Boolean)).toBe(true);
+    const both = { ...STATION_FORM_EMPTY, connection: "modbus_ocpp_aicono" as const, name: "A" };
+    expect(stationFormErrors(both)).toEqual(["miniserver_required", "ocpp_id_required"]);
+    expect(stationFormErrors({ ...both, integrationId: "ms", ocppId: "lox-1" })).toEqual(["ocpp_id_invalid"]);
+    expect(stationFormErrors({ ...both, integrationId: "ms", ocppId: "ELMIA131" })).toEqual([]);
+    const row = newStationRow(ELMI, { ...both, integrationId: "ms", ocppId: " ELMIA131 " }, ctx);
+    expect(row).toMatchObject({ data_source: "loxone", ocpp_link: "aicono", ocpp_id: "ELMIA131", auth_required: true, connection_protocol: "wss", loxone_integration_id: "ms", station_template: "elmi_aio_360" });
     const generic = { ...STATION_TEMPLATES.find((t) => t.key === "ocpp_generic")!, defaults: ELMI.defaults };
     expect(() => newStationRow(generic, { ...STATION_FORM_EMPTY, name: "A", integrationId: "ms" }, ctx)).toThrow(/station_template_connection/);
   });

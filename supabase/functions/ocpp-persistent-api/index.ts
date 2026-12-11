@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { normalizeRfidTag, type RfidReadMode } from "../_shared/rfidNormalize.ts";
 import { refreshLive5min } from "./livePower5min.ts";
 import { pickSessionForTransaction } from "./sessionLookup.ts";
+import { configProbeReadOnly } from "../_shared/chargePointControl.ts";
 import { checkOcppPassword } from "../_shared/ocppPassword.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -159,6 +160,12 @@ async function handle(action: string, body: Record<string, unknown>) {
         return ok({ authorized: false, statusCode: 404, message: `Unknown charge point: ${ocppId}` });
       }
 
+      // Station mit Modbus-Regelung, die nicht per OCPP an AICONO angebunden ist (kein OCPP oder fremdes Backend):
+      // keine Verbindung annehmen. Nur prüfen, wenn die Spalte schon existiert (Datenbank vor der Umstellung).
+      if (cp.data_source === "loxone" && typeof cp.ocpp_link === "string" && cp.ocpp_link !== "aicono") {
+        return ok({ authorized: false, statusCode: 403, message: "Station is not connected to AICONO via OCPP" });
+      }
+
       const passwordSet = typeof cp.ocpp_password_set === "boolean" ? cp.ocpp_password_set : undefined;
       let passwordHash: string | null = null;
       if (passwordSet) {
@@ -189,6 +196,8 @@ async function handle(action: string, body: Record<string, unknown>) {
           tenant_id: cp.tenant_id,
           auth_required: cp.auth_required ?? true,
           connection_protocol: cp.connection_protocol ?? "wss",
+          // Die automatische Konfigurationsabfrage fragt an solchen Stationen nur ab und ändert nichts.
+          config_read_only: configProbeReadOnly(cp),
         },
       });
     }

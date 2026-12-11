@@ -1,4 +1,5 @@
-import { isOcppControlled } from "../_shared/chargePointControl.ts";
+import { isOcppControlled, usesSingleOcppProfile } from "../_shared/chargePointControl.ts";
+import { applySingleProfile, writeSingleProfileIntent } from "../_shared/singleProfileRunner.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 // DLM Scheduler — Dynamic Load Management (Group-Scope Soft-Limit)
 //
@@ -61,7 +62,7 @@ async function fetchLatestMeterPowerKw(meterId: string): Promise<number | null> 
 }
 
 async function applyOrClearDlm(
-  cpRows: Array<{ id: string; ocpp_id: string; ws_connected: boolean | null; supports_charging_profile: boolean | null; max_power_kw: number | null }>,
+  cpRows: Array<{ id: string; ocpp_id: string; ws_connected: boolean | null; supports_charging_profile: boolean | null; max_power_kw: number | null; data_source?: string | null; station_template?: string | null; ocpp_link?: string | null; controlled_by_charge_point_id?: string | null }>,
   perCpKw: number | null,  // null = clear (release)
 ): Promise<{ throttled: number; cleared: number; skipped_offline: number; skipped_unchanged: number }> {
   let throttled = 0, cleared = 0, skippedOffline = 0, skippedUnchanged = 0;
@@ -78,6 +79,14 @@ async function applyOrClearDlm(
 
     const activeAmps = active?.current_limit_a != null ? Number(active.current_limit_a) : null;
     if (activeAmps === targetAmps) { skippedUnchanged++; continue; }
+
+    // Ein-Profil-Station: kein eigenes Lastmanagement-Profil. Die Vorgabe fließt in das eine gemeinsame Profil ein.
+    if (usesSingleOcppProfile(cp)) {
+      await writeSingleProfileIntent(admin, cp.id, "dlm", targetAmps, { scope: "group" });
+      await applySingleProfile(admin, cp.id);
+      if (targetAmps === null) cleared++; else throttled++;
+      continue;
+    }
 
     if (!cp.ws_connected) { skippedOffline++; continue; }
 
@@ -162,7 +171,7 @@ async function processGroup(group: any): Promise<DispatchResult> {
 
   const { data: cpRows } = await admin
     .from("charge_points")
-    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, usage_type")
+    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, usage_type, station_template, ocpp_link")
     .eq("group_id", group.id);
   // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
   const cps = (cpRows ?? []).filter(isOcppControlled);

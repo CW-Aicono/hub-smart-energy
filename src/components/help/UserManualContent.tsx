@@ -583,6 +583,8 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
             <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.sampleMove")}</p>
             <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.staticLoad")}</p>
             <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.stationTemplates")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.connectionChange")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.singleProfile")}</p>
           </section>
 
           <Separator />

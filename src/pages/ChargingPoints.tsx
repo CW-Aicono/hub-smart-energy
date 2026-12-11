@@ -42,6 +42,7 @@ import ChargingOverviewStats from "@/components/charging/ChargingOverviewStats";
 import ModbusWallboxWizard from "@/components/charging/ModbusWallboxWizard";
 import AddStationDialog from "@/components/charging/AddStationDialog";
 import { StatusLiveDataHover } from "@/components/charging/StatusLiveDataHover";
+import { connectorStateSource } from "@/lib/chargePointConnection";
 import { useLoxoneChargePointLive } from "@/hooks/useLoxoneChargePointLive";
 import { useLocations } from "@/hooks/useLocations";
 
@@ -160,7 +161,8 @@ const ChargingPoints = () => {
   // Liefert pro Stecker den aufbereiteten Status (inkl. aktiver Sessions pro connector_id)
   const getConnectorStatuses = (cp: ChargePoint): { connectorId: number; status: string }[] => {
     // Über Loxone angebundene Station: Zustand kommt aus den Miniserver-Sensoren, nicht aus OCPP.
-    const lx = loxoneLive.get(cp.id);
+    // Bei Modbus + OCPP an AICONO gilt OCPP, solange die Station per OCPP verbunden ist.
+    const lx = connectorStateSource(cp as any, cp.ws_connected === true) === "modbus" ? loxoneLive.get(cp.id) : undefined;
     if (lx) {
       return Array.from({ length: Math.max(1, cp.connector_count || 1) }, (_, i) => ({ connectorId: i + 1, status: !lx.online ? lx.status : lx.connectors?.[i + 1]?.status ?? (cp.connector_count === 1 ? lx.status : "unknown") }));
     }
@@ -254,7 +256,7 @@ const ChargingPoints = () => {
   }, [chargePoints, statusFilter, sortKey, sortDir, connectorsByChargePoint]);
 
   const effectiveChargePoints = chargePoints.map((cp) => {
-    const lx = loxoneLive.get(cp.id);
+    const lx = connectorStateSource(cp as any, cp.ws_connected === true) === "modbus" ? loxoneLive.get(cp.id) : undefined;
     return { ...cp, status: getEffectiveStatus(cp), ...(lx ? { ws_connected: lx.online } : {}) };
   });
   const effectiveFilteredChargePoints = filteredChargePoints.map((cp) => ({ ...cp, status: getEffectiveStatus(cp) }));

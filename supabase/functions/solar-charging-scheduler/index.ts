@@ -1,4 +1,4 @@
-import { isOcppControlled } from "../_shared/chargePointControl.ts";
+import { isProfileControlled } from "../_shared/chargePointControl.ts";
 import { fetchStoragePowerLimits, storageSetpointFactor } from "../_shared/elmiRegisterSettings.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
@@ -187,10 +187,10 @@ const PURPOSE = "TxDefaultProfile";
 
 type Cp = {
   id: string; ocpp_id: string; group_id: string | null; ws_connected: boolean | null; supports_charging_profile: boolean | null;
-  max_power_kw: number | null; data_source: string | null; controlled_by_charge_point_id: string | null; usage_type: string | null;
+  max_power_kw: number | null; data_source: string | null; controlled_by_charge_point_id: string | null; usage_type: string | null; station_template?: string | null; ocpp_link?: string | null;
 };
 type Marker = { charge_point_id: string; connector_id: number; source: string; current_limit_a: number | null };
-const CP_COLUMNS = "id, ocpp_id, group_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, usage_type";
+const CP_COLUMNS = "id, ocpp_id, group_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, usage_type, station_template, ocpp_link";
 
 /** PV-Überschussladen der Wallboxen (OCPP): Zuteilung je Anschluss nach Lademodus. */
 async function runWallboxPvCharging(admin: any, onlyChargePointId: string | null) {
@@ -216,7 +216,7 @@ async function runWallboxPvCharging(admin: any, onlyChargePointId: string | null
       let cpQuery = admin.from("charge_points").select(CP_COLUMNS).eq("tenant_id", config.tenant_id);
       cpQuery = config.group_id ? cpQuery.eq("group_id", config.group_id) : cpQuery.eq("id", config.charge_point_id);
       const { data: cpRows } = await cpQuery;
-      const cps: Cp[] = ((cpRows ?? []) as Cp[]).filter(isOcppControlled);
+      const cps: Cp[] = ((cpRows ?? []) as Cp[]).filter(isProfileControlled);
       const cpIds = cps.map((cp) => cp.id);
       for (const id of cpIds) handled.add(id);
 
@@ -374,7 +374,7 @@ const markerFilter = (admin: any, cpId: string, connectorNo: number) =>
 async function dispatchPvProfiles(
   admin: any, cps: Cp[], state: { connectors: ConnectorState[]; markers: Marker[] }, byKey: Map<string, PvAllocation>, clearAll = false,
 ) {
-  for (const cp of cps.filter(isOcppControlled)) {
+  for (const cp of cps.filter(isProfileControlled)) {
     if (!cp.ws_connected) continue;
     const conns = state.connectors.filter((c) => c.cp.id === cp.id);
     const pvMarkers = state.markers.filter((m) => m.charge_point_id === cp.id && m.source === PV_SOURCE);

@@ -19,8 +19,10 @@ import OcppLogViewer from "@/components/charging/OcppLogViewer";
 import StationMergeCard from "@/components/charging/StationMergeCard";
 import { getOcppWssUrl, getOcppWsUrl } from "@/lib/ocppEnvironment";
 import { isChargePointOnline } from "@/lib/formatCharging";
-import { showsOcppTabContent } from "@/lib/chargePointConnection";
-import { configRows, isStale, latestSamples, ocppConnectionUrl, sampleIntervalSeconds, type OcppSampleRow } from "@/lib/ocppValues";
+import { showsOcppTabContent, stationConnection } from "@/lib/chargePointConnection";
+import { getChargePointStatusMeta } from "@/lib/chargePointStatusPresentation";
+import { normalizeConnectorStatus } from "@/lib/formatCharging";
+import { compareOcppModbus, configRows, isStale, latestSamples, ocppConnectionUrl, sampleIntervalSeconds, type OcppSampleRow } from "@/lib/ocppValues";
 import type { ChargePointConnector } from "@/hooks/useChargePointConnectors";
 
 interface OcppChargePoint {
@@ -36,6 +38,12 @@ interface Props {
   isAdmin: boolean;
   /** Fragt die Konfiguration der Wallbox neu ab (GetConfiguration). */
   onRequestConfiguration: () => Promise<unknown>;
+  /** Station mit Modbus + OCPP an AICONO: Zustand und Ladeleistung je Anschluss aus beiden Quellen. */
+  compare?: {
+    ocppOnline: boolean;
+    ocppPower: Record<number, { powerKw?: number | null } | undefined> | undefined;
+    modbus: Record<number, { status?: string | null; powerKw?: number | null } | undefined> | undefined;
+  };
 }
 
 const num = (v: number, digits = 2) => v.toLocaleString("de-DE", { maximumFractionDigits: digits });
@@ -45,7 +53,7 @@ const when = (at: string | null | undefined) => (at ? format(new Date(at), "dd.M
  * Reiter „OCPP“: Verbindung und Passwort, alle Daten, die AICONO per OCPP von der Wallbox erhält, und der Verlauf.
  * Bei einer Station, die per OCPP an ein fremdes Backend meldet, steht hier nur der Hinweis.
  */
-export default function OcppTab({ chargePoint: cp, connectors, isAdmin, onRequestConfiguration }: Props) {
+export default function OcppTab({ chargePoint: cp, connectors, isAdmin, onRequestConfiguration, compare }: Props) {
   const { t } = useTranslation();
   const tr = (key: string) => t(key as any) as string;
 
@@ -65,12 +73,57 @@ export default function OcppTab({ chargePoint: cp, connectors, isAdmin, onReques
     <div className="space-y-6">
       <StationMergeCard targetId={cp.id} isAdmin={isAdmin} />
       <ConnectionCard cp={cp} isAdmin={isAdmin} tr={tr} />
+      {compare && stationConnection(cp) === "modbus_ocpp_aicono" && <CompareCard connectors={connectors} compare={compare} tr={tr} />}
       <ValuesCard cp={cp} connectors={connectors} isAdmin={isAdmin} tr={tr} onRequestConfiguration={onRequestConfiguration} />
       <div className="space-y-2">
         <h3 className="text-base font-semibold">{tr("ocppTab.history")}</h3>
         <OcppLogViewer chargePointId={cp.id} />
       </div>
     </div>
+  );
+}
+
+/** OCPP- und Modbus-Werte je Anschluss nebeneinander; Abweichungen sind markiert. Für die Abrechnung zählt OCPP. */
+function CompareCard({ connectors, compare, tr }: { connectors: ChargePointConnector[]; compare: NonNullable<Props["compare"]>; tr: (k: string) => string }) {
+  const ocpp = Object.fromEntries(connectors.map((c) => [c.connector_id, {
+    status: normalizeConnectorStatus(c.status, compare.ocppOnline), powerKw: compare.ocppPower?.[c.connector_id]?.powerKw ?? null,
+  }]));
+  const rows = compareOcppModbus(connectors.map((c) => c.connector_id), ocpp, compare.modbus ?? {});
+  const state = (s: string | null) => (s ? tr(getChargePointStatusMeta(s).labelKey) : "—");
+  const kw = (v: number | null) => (v === null ? "—" : `${num(v, 1)} kW`);
+  const mark = (differs: boolean) => differs && <Badge variant="outline" className="ml-2 border-[hsl(var(--chart-3))] text-[hsl(var(--chart-3))]"><TriangleAlert className="mr-1 h-3 w-3" />{tr("ocppCmp.differs")}</Badge>;
+  return (
+    <Card data-testid="ocpp-modbus-compare">
+      <CardHeader><CardTitle>{tr("ocppCmp.title")}</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm text-muted-foreground">{tr("ocppCmp.intro")}</p>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tr("ocppCmp.connector")}</TableHead>
+                <TableHead>{tr("ocppCmp.stateOcpp")}</TableHead>
+                <TableHead>{tr("ocppCmp.stateModbus")}</TableHead>
+                <TableHead>{tr("ocppCmp.powerOcpp")}</TableHead>
+                <TableHead>{tr("ocppCmp.powerModbus")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.connectorId}>
+                  <TableCell>{r.connectorId}</TableCell>
+                  <TableCell>{state(r.ocppStatus)}</TableCell>
+                  <TableCell>{state(r.modbusStatus)}{mark(r.statusDiffers)}</TableCell>
+                  <TableCell>{kw(r.ocppKw)}</TableCell>
+                  <TableCell>{kw(r.modbusKw)}{mark(r.powerDiffers)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        {!compare.ocppOnline && <p className="text-xs text-muted-foreground">{tr("ocppCmp.ocppOffline")}</p>}
+      </CardContent>
+    </Card>
   );
 }
 

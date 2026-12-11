@@ -77,3 +77,49 @@ export function ocppConnectionUrl(o: { protocol: string | null | undefined; wssB
   const base = o.protocol === "ws" ? o.wsBase : o.wssBase;
   return `${base}/${o.ocppId ?? ""}`;
 }
+
+/** Eine Zeile des Vergleichs „OCPP und Modbus nebeneinander“ je Anschluss. */
+export interface OcppModbusRow {
+  connectorId: number;
+  ocppStatus: string | null;
+  modbusStatus: string | null;
+  statusDiffers: boolean;
+  ocppKw: number | null;
+  modbusKw: number | null;
+  powerDiffers: boolean;
+}
+
+/** Leistungen gelten als abweichend ab 1 kW und zugleich 10 % Unterschied. */
+export const COMPARE_POWER_ABS_KW = 1;
+export const COMPARE_POWER_REL = 0.1;
+/** Grobe Klasse eines Zustands: OCPP kennt mehr Zwischenzustände als Modbus, verglichen wird deshalb nur frei / angeschlossen / lädt. */
+export function stateClass(status: string | null | undefined): "free" | "connected" | "charging" | null {
+  const s = String(status ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (s === "available") return "free";
+  if (s === "charging") return "charging";
+  if (["preparing", "suspendedev", "suspendedevse", "finishing", "occupied"].includes(s)) return "connected";
+  return null;
+}
+
+/**
+ * Station mit Modbus + OCPP an AICONO: Zustand und Ladeleistung je Anschluss aus beiden Quellen nebeneinander.
+ * Markiert wird nur, wenn beide Quellen einen Wert haben; „unbekannt“, „offline“ und Störungen sind keine Abweichung.
+ */
+export function compareOcppModbus(
+  connectorIds: number[],
+  ocpp: Record<number, { status?: string | null; powerKw?: number | null } | undefined>,
+  modbus: Record<number, { status?: string | null; powerKw?: number | null } | undefined>,
+): OcppModbusRow[] {
+  const kw = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return [...connectorIds].sort((a, b) => a - b).map((id) => {
+    const o = ocpp[id], m = modbus[id];
+    const ocppStatus = o?.status ? String(o.status).toLowerCase() : null;
+    const modbusStatus = m?.status ? String(m.status).toLowerCase() : null;
+    const ocppKw = kw(o?.powerKw), modbusKw = kw(m?.powerKw);
+    const oc = stateClass(ocppStatus), mc = stateClass(modbusStatus);
+    const statusDiffers = oc !== null && mc !== null && oc !== mc;
+    const diff = ocppKw !== null && modbusKw !== null ? Math.abs(ocppKw - modbusKw) : 0;
+    const powerDiffers = diff > COMPARE_POWER_ABS_KW && diff > COMPARE_POWER_REL * Math.max(Math.abs(ocppKw ?? 0), Math.abs(modbusKw ?? 0));
+    return { connectorId: id, ocppStatus, modbusStatus, statusDiffers, ocppKw, modbusKw, powerDiffers };
+  });
+}

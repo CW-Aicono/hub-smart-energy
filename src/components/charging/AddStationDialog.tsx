@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { useTenantMiniservers } from "@/hooks/useTenantMiniservers";
 import { useTenant } from "@/hooks/useTenant";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useChargePoints } from "@/hooks/useChargePoints";
@@ -14,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Check } from "lucide-react";
 import { newStationRow, STATION_FORM_EMPTY, stationFormErrors, CONNECTION_AVAILABLE, type StationForm } from "@/lib/stationTemplates";
 import { STATION_TEMPLATES, type StationConnection, type StationTemplateKey } from "../../../supabase/functions/_shared/stationTemplates";
+import { ocppToAicono } from "../../../supabase/functions/_shared/stationConnectionChange";
 
 interface Props {
   open: boolean;
@@ -59,19 +59,10 @@ export default function AddStationDialog({ open, onOpenChange, onStandardOcpp, o
   const set = (patch: Partial<StationForm>) => setForm((f) => ({ ...f, ...patch }));
   const tpl = STATION_TEMPLATES.find((x) => x.key === template)!;
   const modbus = form.connection !== "ocpp_only";
+  /** OCPP an AICONO (mit oder ohne Modbus): die Station meldet sich mit ihrer Ladepunkt-ID an. */
+  const withOcppId = ocppToAicono(form.connection);
 
-  const { data: miniservers = [] } = useQuery({
-    queryKey: ["tenant-loxone-miniservers", tenant?.id],
-    enabled: open && !!tenant?.id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("location_integrations")
-        .select("id, custom_name, location_id, integrations(name, type), locations!inner(name, tenant_id)")
-        .eq("locations.tenant_id", tenant!.id);
-      if (error) throw error;
-      return (data ?? []).filter((r: any) => String(r.integrations?.type ?? "").toLowerCase().includes("loxone")) as any[];
-    },
-  });
+  const { data: miniservers = [], isSuccess: miniserversLoaded } = useTenantMiniservers(open);
 
   const close = (next: boolean) => {
     onOpenChange(next);
@@ -90,7 +81,7 @@ export default function AddStationDialog({ open, onOpenChange, onStandardOcpp, o
     try {
       const row = newStationRow(tpl, form, { tenantId: tenant.id, miniserverLocationId: miniserver?.location_id ?? null });
       const created: any = await addChargePoint.mutateAsync(row as any);
-      toast({ title: t("stTpl.created"), description: t(modbus ? "stTpl.createdModbusHint" : "stTpl.createdOcppHint") });
+      toast({ title: t("stTpl.created"), description: [modbus && t("stTpl.createdModbusHint"), withOcppId && t("stTpl.createdOcppHint")].filter(Boolean).join(" ") });
       close(false);
       if (created?.id) onCreated?.(created.id);
     } catch (e) {
@@ -119,8 +110,7 @@ export default function AddStationDialog({ open, onOpenChange, onStandardOcpp, o
           <div className="space-y-2" role="radiogroup" aria-label={t("stTpl.step2")}>
             {tpl.connections.map((c: StationConnection) => (
               <Choice key={c} selected={form.connection === c} disabled={!CONNECTION_AVAILABLE[c]} title={t(`stTpl.conn.${c}`)}
-                hint={CONNECTION_AVAILABLE[c] ? t(`stTpl.connHint.${c}`) : `${t(`stTpl.connHint.${c}`)} ${t("stTpl.connLater")}`}
-                onClick={() => set({ connection: c })} />
+                hint={t(`stTpl.connHint.${c}`)} onClick={() => set({ connection: c })} />
             ))}
           </div>
         )}
@@ -151,7 +141,7 @@ export default function AddStationDialog({ open, onOpenChange, onStandardOcpp, o
                     {miniservers.map((m: any) => <SelectItem key={m.id} value={m.id}>{m.custom_name || m.integrations?.name || "Loxone"} – {m.locations?.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <p className="mt-1 text-xs text-muted-foreground">{t(miniservers.length ? "stTpl.miniserverHint" : "stTpl.noMiniserver")}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{t(miniservers.length || !miniserversLoaded ? "stTpl.miniserverHint" : "stTpl.noMiniserver")}</p>
               </div>
             ) : (
               <>
@@ -165,12 +155,14 @@ export default function AddStationDialog({ open, onOpenChange, onStandardOcpp, o
                     </SelectContent>
                   </Select>
                 </div>
-                <div>
-                  <Label htmlFor="st-new-ocpp">{t("stTpl.ocppId")} *</Label>
-                  <Input id="st-new-ocpp" value={form.ocppId} maxLength={64} onChange={(e) => set({ ocppId: e.target.value })} placeholder="ELMIA1311…" />
-                  <p className="mt-1 text-xs text-muted-foreground">{t("stTpl.ocppIdHint")}</p>
-                </div>
               </>
+            )}
+            {withOcppId && (
+              <div>
+                <Label htmlFor="st-new-ocpp">{t("stTpl.ocppId")} *</Label>
+                <Input id="st-new-ocpp" value={form.ocppId} maxLength={64} onChange={(e) => set({ ocppId: e.target.value })} placeholder="ELMIA1311…" />
+                <p className="mt-1 text-xs text-muted-foreground">{t("stTpl.ocppIdHint")}</p>
+              </div>
             )}
             <p className="rounded-md border p-3 text-xs text-muted-foreground">
               {t("stTpl.fromTemplate").replace("{n}", String(tpl.defaults?.connectorCount ?? 1)).replace("{type}", tpl.defaults?.connectorType ?? "").replace("{kw}", (tpl.defaults?.maxPowerKw ?? 0).toLocaleString("de-DE"))}

@@ -51,10 +51,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOcppMeterValue } from "@/hooks/useOcppMeterValue";
 import { useChargePointConnectors } from "@/hooks/useChargePointConnectors";
 import { ConnectorStatusGrid } from "@/components/charging/ConnectorStatusGrid";
-import { visibleChargePointTabs, usesStationEnergyManagement, isElmiChargePoint, chargePointConnection, sessionsFromModbus } from "@/lib/chargePointConnection";
-import OcppLinkSetting from "@/components/charging/OcppLinkSetting";
+import { visibleChargePointTabs, usesStationEnergyManagement, isElmiChargePoint, chargePointConnection, sessionsFromModbus, connectorStateSource, stationConnection } from "@/lib/chargePointConnection";
+import StationConnectionSetting from "@/components/charging/StationConnectionSetting";
+import OcppStaticLimitCard from "@/components/charging/OcppStaticLimitCard";
 import StationTemplateSetting from "@/components/charging/StationTemplateSetting";
-import { energyViewOf } from "../../supabase/functions/_shared/stationTemplates";
+import { energyViewOf, stationTemplateOf } from "../../supabase/functions/_shared/stationTemplates";
 import StationEnergySetup from "@/components/charging/StationEnergySetup";
 import { useChargePointStability } from "@/hooks/useChargePointStability";
 import { useChargePointDailyUptime } from "@/hooks/useChargePointDailyUptime";
@@ -380,9 +381,14 @@ const ChargePointDetail = () => {
 
   // Status-Lookup case-insensitiv (DB liefert "Available" mit Großbuchstabe direkt von OCPP)
   // Über Loxone angebundene Station: Erreichbarkeit und Zustand aus den Miniserver-Sensoren.
-  const cpOnline = loxoneLive ? loxoneLive.online : isChargePointOnline(cp.ws_connected, cp.last_heartbeat, undefined, (cp as any).last_ws_pong_at);
+  // Modbus + OCPP an AICONO: der Zustand kommt aus OCPP, solange die Station per OCPP verbunden ist; sonst ersatzweise aus Modbus.
+  const ocppOnline = isChargePointOnline(cp.ws_connected, cp.last_heartbeat, undefined, (cp as any).last_ws_pong_at);
+  const stateSource = connectorStateSource(cp as any, ocppOnline);
+  const stateLive = stateSource === "modbus" ? loxoneLive : undefined;
+  const bothConnections = stationConnection(cp as any) === "modbus_ocpp_aicono";
+  const cpOnline = stateLive ? stateLive.online : ocppOnline;
   const selectedConnector = connectors.find((connector) => connector.connector_id === selectedConnectorId);
-  const normalizedStatus = loxoneLive ? loxoneLive.status : normalizeConnectorStatus(selectedConnector?.status ?? cp.status, cpOnline);
+  const normalizedStatus = stateLive ? stateLive.status : normalizeConnectorStatus(selectedConnector?.status ?? cp.status, cpOnline);
   const cfg = STATUS_KEYS[normalizedStatus as keyof typeof STATUS_KEYS] || STATUS_KEYS.offline;
   const StatusIcon = cfg.icon;
 
@@ -906,12 +912,15 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                         <CardTitle className="text-base flex items-center gap-2">
                           <PlugZap className="h-4 w-4" />
                           Anschlüsse
+                          {bothConnections && (
+                            <span className="text-xs font-normal text-muted-foreground" data-testid="connector-state-source">· {t((stateSource === "ocpp" ? "stConn.stateFromOcpp" : "stConn.stateFromModbus") as any)}</span>
+                          )}
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
                         <ConnectorStatusGrid
-                          connectors={loxoneLive ? connectors.map((c) => ({ ...c, status: !loxoneLive.online ? loxoneLive.status : loxoneLive.connectors?.[c.connector_id]?.status ?? (connectors.length === 1 ? loxoneLive.status : "unknown") })) : connectors}
-                          viaLoxone={isLoxone}
+                          connectors={stateLive ? connectors.map((c) => ({ ...c, status: !stateLive.online ? stateLive.status : stateLive.connectors?.[c.connector_id]?.status ?? (connectors.length === 1 ? stateLive.status : "unknown") })) : connectors}
+                          viaLoxone={isLoxone && stateSource === "modbus"}
                           livePower={loxoneLive ? (loxoneLive.connectors ?? (connectors.length === 1 ? { [connectors[0].connector_id]: { powerKw: loxoneLive.powerKw } } : {})) : ocppConnectorPower[cp.id]}
                           selectedConnectorId={selectedConnectorId}
                           onSelectConnector={setSelectedConnectorId}
@@ -1199,6 +1208,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                 connectors={connectors}
                 isAdmin={!!isAdmin}
                 onRequestConfiguration={() => callOcppCommand("GetConfiguration", { chargePointId: cp.ocpp_id })}
+                compare={bothConnections ? { ocppOnline, ocppPower: ocppConnectorPower[cp.id], modbus: loxoneLive?.connectors } : undefined}
               />
             </TabsContent>
             )}
@@ -1216,8 +1226,8 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   {!editing && (
                     <div className="mb-6 max-w-xl border rounded-lg p-4">
                       <UsageTypeSetting chargePointId={cp.id} usageType={usageTypeOf(cp as any)} isAdmin={isAdmin} />
-                      {chargePointConnection((cp as any).data_source) === "modbus" && (
-                        <div className="mt-4 pt-4 border-t"><OcppLinkSetting chargePoint={cp as any} isAdmin={isAdmin} /></div>
+                      {stationTemplateOf(cp as any) && stationTemplateOf(cp as any)!.connections.length > 1 && !(cp as any).controlled_by_charge_point_id && (
+                        <div className="mt-4 pt-4 border-t"><StationConnectionSetting chargePoint={cp as any} isAdmin={isAdmin} /></div>
                       )}
                       <div className="mt-4 pt-4 border-t"><StationTemplateSetting chargePoint={cp as any} /></div>
                     </div>
@@ -1395,7 +1405,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
             {/* Energy Management tab */}
             <TabsContent value="energy" className="mt-6 space-y-6">
               {/* ELMI-Vorlage: Einrichtung als Abfolge mit einem Speichern; andere Stationen wie bisher. */}
-              {isElmiChargePoint(cp as any) && isAdmin ? (
+              {energyView === "ocpp_limit" ? null : isElmiChargePoint(cp as any) && isAdmin ? (
                 <StationEnergySetup chargePoint={cp as any} live={loxoneLive} canEdit />
               ) : usesStationEnergyManagement(cp as any) ? (
                 <StationEnergySetup chargePoint={cp as any} live={loxoneLive} canEdit={false} />
@@ -1403,7 +1413,10 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                 <LoxoneLiveSourceCard chargePoint={cp as any} live={loxoneLive} canEdit={!!isAdmin} />
               )}
               {energyView === "ocpp_limit" && (
-                <p className="rounded-md border p-3 text-sm text-muted-foreground" data-testid="elmi-ocpp-only-hint">{t("stTpl.ocppOnlyHint" as any)}</p>
+                <>
+                  <p className="rounded-md border p-3 text-sm text-muted-foreground" data-testid="elmi-ocpp-only-hint">{t("stTpl.ocppOnlyHint" as any)}</p>
+                  <OcppStaticLimitCard chargePoint={cp as any} canEdit={!!isAdmin} />
+                </>
               )}
               {energyView === "ocpp_cards" && <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />}
               {/* ELMI über Modbus: die OCPP-Energiekarten wirken dort nicht; es gilt die gemeinsame Karte der Station. */}

@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useTenant } from "@/hooks/useTenant";
 import { supabase } from "@/integrations/supabase/client";
 import { connectorLivePower, LIVE_POWER_MAX_AGE_MS, type PowerSample } from "@/lib/chargePointLivePower";
-/** Read stored OCPP samples only. Modbus sources never trigger OCPP requests. */
-export function useChargePointLivePower(points: { id: string; data_source?: string | null }[]) {
+/** Read stored OCPP samples only. Modbus stations are read only when they also report to AICONO via OCPP. */
+export function useChargePointLivePower(points: { id: string; data_source?: string | null; ocpp_link?: string | null }[]) {
   const { tenant } = useTenant();
-  const key = points.filter((cp) => cp.data_source !== "loxone").map((cp) => cp.id).sort().join(",");
+  const key = points.filter((cp) => cp.data_source !== "loxone" || cp.ocpp_link === "aicono").map((cp) => cp.id).sort().join(",");
   return useQuery({
     queryKey: ["connector-live-power", tenant?.id, key],
     enabled: !!tenant?.id && !!key,

@@ -61,3 +61,18 @@ describe("Vier Anbindungen einer Station", () => {
     expect(isOcppControlled({ ...ocppOnly, controlled_by_charge_point_id: "x" })).toBe(false);
   });
 });
+
+describe("Ein Schreiber je Wert: Quelle des Zustands", () => {
+  it("Modbus + OCPP an AICONO: OCPP, solange verbunden; sonst ersatzweise Modbus", async () => {
+    const { connectorStateSource } = await import("../chargePointConnection");
+    const both = { data_source: "loxone", ocpp_link: "aicono" };
+    expect(connectorStateSource(both, true)).toBe("ocpp");
+    expect(connectorStateSource(both, false)).toBe("modbus");
+  });
+  it("ohne OCPP an AICONO immer Modbus, reine OCPP-Ladepunkte immer OCPP", async () => {
+    const { connectorStateSource } = await import("../chargePointConnection");
+    expect(connectorStateSource({ data_source: "loxone", ocpp_link: "external" }, true)).toBe("modbus");
+    expect(connectorStateSource({ data_source: "loxone", ocpp_link: "none" }, true)).toBe("modbus");
+    expect(connectorStateSource({ data_source: "ocpp", ocpp_link: "aicono" }, false)).toBe("ocpp");
+  });
+});

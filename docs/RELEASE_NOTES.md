@@ -1,5 +1,12 @@
 # Versionshinweise
 
+## v1.69.0 – 11.12.2026
+- ELMI „Nur OCPP an AICONO“: Im Reiter „Energie“ fasst die Karte „Grenzen über OCPP“ alle Grenzen zu einem Profil für die ganze Station zusammen (Leistungsbegrenzung, statische Grenze, Lastmanagement, Abregelung nach § 14a). Es gilt immer der kleinste Wert.
+- Neu dort: statische Grenze aus Absicherung minus Reserve, ohne Messgerät.
+- Die Anbindung „Modbus + OCPP an AICONO“ ist wählbar, beim Anlegen und nachträglich im Reiter „Details“ unter „Anbindung der Station“.
+- Ein Wechsel der Anbindung läuft in fester Reihenfolge und zeigt die Schritte vorher an. Schlägt ein Schritt fehl, bleibt die Anbindung, wie sie ist.
+- Bei „Modbus + OCPP an AICONO“ zeigt der Reiter „OCPP“ Zustand und Ladeleistung beider Verbindungen nebeneinander und markiert Abweichungen.
+
 ## v1.68.0 – 11.12.2026
 - Lastmanagement der Station wahlweise „Dynamisch“ oder „Statisch“: Statisch ist für Anschlüsse, an denen nur die Station hängt. Es gilt ein fester Höchstwert aus Absicherung minus Reserve, ein Zähler am Hausanschluss ist nicht nötig.
 - Statisch regelt wahlweise nach Gesamtleistung oder nach L1/L2/L3 und prüft gegen die eigenen Messwerte der Station. Fehlen diese, bleibt der feste Höchstwert wirksam.

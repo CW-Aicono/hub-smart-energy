@@ -134,3 +134,25 @@ describe("Reiter „OCPP“ je Anbindung", () => {
     expect(visibleChargePointTabs("loxone")).not.toContain("ocpp-log");
   });
 });
+
+describe("OCPP und Modbus nebeneinander", () => {
+  it("gleiche Werte: keine Markierung; Zwischenzustände von OCPP gelten als „angeschlossen“", async () => {
+    const { compareOcppModbus } = await import("../ocppValues");
+    const rows = compareOcppModbus([2, 1], { 1: { status: "charging", powerKw: 50 }, 2: { status: "suspended_ev", powerKw: 0 } }, { 1: { status: "charging", powerKw: 50.4 }, 2: { status: "occupied", powerKw: 0 } });
+    expect(rows.map((r) => r.connectorId)).toEqual([1, 2]);
+    expect(rows.some((r) => r.statusDiffers || r.powerDiffers)).toBe(false);
+  });
+  it("Abweichung bei Zustand und Leistung wird markiert", async () => {
+    const { compareOcppModbus } = await import("../ocppValues");
+    const [a, b] = compareOcppModbus([1, 2], { 1: { status: "available", powerKw: 0 }, 2: { status: "charging", powerKw: 80 } }, { 1: { status: "charging", powerKw: 30 }, 2: { status: "charging", powerKw: 60 } });
+    expect(a).toMatchObject({ statusDiffers: true, powerDiffers: true });
+    expect(b).toMatchObject({ statusDiffers: false, powerDiffers: true });
+  });
+  it("fehlende, unbekannte oder getrennte Quelle ist keine Abweichung; kleine Unterschiede auch nicht", async () => {
+    const { compareOcppModbus } = await import("../ocppValues");
+    const [a, b, c] = compareOcppModbus([1, 2, 3], { 1: { status: "offline", powerKw: null }, 2: { status: "charging", powerKw: 5 }, 3: { status: "charging", powerKw: 100 } }, { 1: { status: "charging", powerKw: 40 }, 2: { status: "unknown", powerKw: 5.8 }, 3: { status: "charging", powerKw: 95 } });
+    expect(a).toMatchObject({ statusDiffers: false, powerDiffers: false });
+    expect(b).toMatchObject({ statusDiffers: false, powerDiffers: false });
+    expect(c).toMatchObject({ statusDiffers: false, powerDiffers: false });
+  });
+});

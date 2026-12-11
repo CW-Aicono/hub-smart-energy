@@ -353,7 +353,8 @@
 - [ ] Simulator-Durchlauf mit angeschlossenem Fahrzeug im PV-Modus in Staging prüfen (Start, Pause, Wiederstart)
 - [x] Teil B Schritt 1 (v1.66.0, Staging): Anbindung der Station (`ocpp_link`), Ladevorgänge aus Modbus, § 14a über Register 1200, Migration 0117
 - [x] Teil B Schritt 2 (v1.66.1, Staging): Reiter „OCPP“ mit Verbindung, Passwort (nur „Neu erzeugen“, einmal sichtbar, gespeichert nur als Prüfwert, Migration 0118), OCPP-Daten und Verlauf; Liste der Ladevorgänge mit Anschluss und Spitzenleistung
-- [ ] Teil B: OCPP- und Modbus-Werte nebeneinander mit Abweichungsmarkierung (mit Schritt 3, sobald „OCPP an AICONO“ an einer Modbus-Station wählbar ist)
+- [x] Teil B: OCPP- und Modbus-Werte nebeneinander mit Abweichungsmarkierung (v1.69.0: Zustand und Ladeleistung je Anschluss)
+- [ ] Vorschlag: Energie des laufenden Ladevorgangs je Anschluss im Vergleich OCPP/Modbus ergänzen (Register 1310/1360 gegen OCPP-Zählerstand)
 - [ ] Extern: Live-Deploy v1.66.1 – zuerst `ocpp-persistent-api` und `ocpp-password-rotate`, dann Migration 0118, dann Oberfläche
 - [x] Teil B Schritt 3a (v1.66.2, Staging): Vorschau der ELMI-Zusammenführung in der Anwendung und abgesicherte Transaktion, Migrationen 0119–0123, 8 SQL-Tests; reale Vorschau 11 Vorgänge / 351,163 kWh, keine Rechnungen/Profile/Konflikte; erste Ausführung nach 2 min vollständig zurückgerollt, keine Teilübernahme
 - [x] Vorschau von Leon am 11.12. um 09:35 UTC freigegeben; nach erfolgreicher Browserprüfung `merge_charge_point_into_station` in Staging ausführen und Ergebnis nachlesen
@@ -361,14 +362,17 @@
 - [x] Messwert-Umzug in Teilschritten gebaut (v1.66.4, Migration 0125, 10 SQL-Tests) und am 11.12. in Staging gestartet (von Leon freigegeben, 628.659 Messwerte, minütlicher Anstoß, schaltet sich selbst ab)
 - [ ] Messwert-Umzug der ELMI bis zum Abschluss beobachten (Status `completed`, Quelle 0, Ziel 628.659); danach ELMI-Zusammenführung in Staging ausführen (von Leon freigegeben) und Dauer des Abschlussschritts mit rund 55.000 Zählerständen messen
 - [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download), sobald die Zusammenführung durch ist
-- [ ] Teil B Schritt 3b: `configurationProbe.ts` (nur Abfragen), „Nur OCPP“ mit einem Profil, Wechsel der Anbindung, OCPP-/Modbus-Werte nebeneinander
+- [x] Teil B Schritt 3b (v1.69.0, Staging): „Nur OCPP“ mit einem gemeinsamen Profil (`singleProfileLimit.ts`, Migration 0128), Wechsel der Anbindung in fester Reihenfolge (`station-ocpp-control`), OCPP-/Modbus-Werte nebeneinander, `configurationProbe.ts` nur Abfragen (Code)
+- [ ] Extern (wartet auf Leon): Test-Container des OCPP-Servers auf Hetzner neu ausrollen, damit die Konfigurationsabfrage an ELMI-Stationen nur noch abfragt; Live-Container unverändert lassen
+- [ ] Wartet auf Nutzer: echten Wechsel der Anbindung und das eine OCPP-Profil an einer Station prüfen (in Staging gibt es keine ELMI mit OCPP an AICONO); Antwort der ELMI auf `ChargePointMaxProfile` in W melden
 - [ ] Separater Datenqualitätsfehler: bestehender Modbus-Ladevorgang der ELMI mit 60.773,322 kWh / 942.000 kW durch falsche Einheit/Skalierung prüfen (nicht Teil der Zusammenführung)
 - [ ] Ladevorgang aus Modbus an der echten ELMI prüfen, sobald ein Auto lädt (wartet auf Nutzer)
 - [x] Teil C (v1.67.0, Staging): Vorlage „ELMI Power AiO 360“ beim Anlegen wählbar (Vorlage → Anbindung → Angaben), Tabelle `station_templates`, Migration 0127, Korrektur nur durch Portal-Admins; Rückfüllung ELMi AiO360 → ELMI, alter OCPP-Eintrag ohne Vorlage
 - [ ] Teil C: neue ELMI einmal in Staging anlegen und prüfen (wartet auf Nutzer)
-- [ ] Teil C/B: „Modbus + OCPP an AICONO“ beim Anlegen freischalten, sobald Teil B Schritt 3b fertig ist
+- [x] Teil C/B: „Modbus + OCPP an AICONO“ beim Anlegen und im Reiter „Details“ wählbar (v1.69.0)
 - [x] Teil D (v1.68.0, Staging): statisches Lastmanagement ohne Messgerät (Auswahl Dynamisch/Statisch, kW oder L1/L2/L3, Migration 0126)
-- [ ] Teil D: statische Grenze im einen OCPP-Profil bei „Nur OCPP an AICONO“ (mit Teil B Schritt 3b, `singleProfileLimit.ts`)
+- [x] Teil D: statische Grenze im einen OCPP-Profil bei „Nur OCPP an AICONO“ (v1.69.0, Karte „Grenzen über OCPP“)
+- [ ] Live: Migration 0128 nach 0127, danach die neun Funktionen aus v1.69.0 und die Oberfläche; `ocpp-persistent-api` lehnt danach Modbus-Stationen ohne OCPP an AICONO ab
 - [ ] Live: Migration 0126 und 0127 vor den Funktionen `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log`, `wallbox-template-control` und der Oberfläche v1.68.0 einspielen; vorher Liste der ELMI-Einträge ohne Vorlage melden (wartet auf Nutzer)
 - [ ] „PV-Überschuss“ beim Kunden erst mit Start-/Stopp-Verzögerung einschalten
 - [ ] Live: Migration 0115 bis 0117, sieben Funktionen und Oberfläche v1.65.0 einspielen; vorher Liste doppelter Einträge melden (wartet auf Nutzer)

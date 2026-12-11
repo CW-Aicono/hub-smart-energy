@@ -43,6 +43,20 @@ export function stationConnection(cp: { data_source?: string | null; ocpp_link?:
   return stationConnectionOf(cp);
 }
 
+/** Woher der Zustand der Anschlüsse kommt. */
+export type StateSource = "ocpp" | "modbus";
+
+/**
+ * Ein Schreiber je Wert: Bei Modbus + OCPP an AICONO gilt für den Zustand der Anschlüsse OCPP, solange die Station
+ * per OCPP verbunden ist; ist OCPP getrennt, zeigt die Anzeige ersatzweise die Modbus-Werte – ohne den gespeicherten
+ * Zustand zu überschreiben. Ohne OCPP an AICONO kommt der Zustand immer aus Modbus.
+ */
+export function connectorStateSource(cp: { data_source?: string | null; ocpp_link?: string | null } | null | undefined, ocppOnline: boolean): StateSource {
+  const c = stationConnection(cp);
+  if (c === "ocpp_only") return "ocpp";
+  return c === "modbus_ocpp_aicono" && ocppOnline ? "ocpp" : "modbus";
+}
+
 /** Ladevorgänge bildet AICONO selbst aus Modbus, solange die Station nicht per OCPP an AICONO meldet. */
 export function sessionsFromModbus(cp: { data_source?: string | null; ocpp_link?: string | null } | null | undefined): boolean {
   const c = stationConnection(cp);

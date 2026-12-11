@@ -897,6 +897,13 @@
       "when": 1796989132326,
       "tag": "0127_station_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1796990394055,
+      "tag": "0128_single_ocpp_profile_connection_change",
+      "breakpoints": true
     }
   ]
 }

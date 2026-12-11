@@ -6,6 +6,8 @@ export interface ChargePointRecord {
   ocpp_id: string;
   tenant_id: string;
   auth_required: boolean;
+  /** Station mit Modbus-Regelung oder nur einem OCPP-Profil (ELMI): Konfiguration nur abfragen, nie ändern. */
+  config_read_only?: boolean;
   connection_protocol: string;
 }
 

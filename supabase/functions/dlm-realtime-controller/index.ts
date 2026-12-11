@@ -1,4 +1,5 @@
-import { isOcppControlled } from "../_shared/chargePointControl.ts";
+import { isOcppControlled, usesSingleOcppProfile } from "../_shared/chargePointControl.ts";
+import { applySingleProfile, writeSingleProfileIntent } from "../_shared/singleProfileRunner.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 // K6 — Dynamic DLM Realtime Controller
 //
@@ -129,7 +130,7 @@ async function processLocation(cfg: any): Promise<any> {
   // CPs am Standort — bevorzugt gefiltert auf DLM-Device-IDs, sonst alle CPs.
   let cpsQuery = admin
     .from("charge_points")
-    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, usage_type")
+    .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, usage_type, station_template, ocpp_link")
     .eq("location_id", cfg.location_id);
   if (chargePointIds.length > 0) cpsQuery = cpsQuery.in("id", chargePointIds);
   const { data: cpRows } = await cpsQuery;
@@ -199,6 +200,13 @@ async function processLocation(cfg: any): Promise<any> {
     const activeAmps = active?.current_limit_a != null ? Number(active.current_limit_a) : null;
     if (activeAmps === targetAmps) {
       applied.push({ cp: cp.ocpp_id, target_kw: alloc.target_kw, reason: alloc.reason, skipped: "unchanged" });
+      continue;
+    }
+    // Ein-Profil-Station: kein eigenes Lastmanagement-Profil. Die Vorgabe (auch 0 A = Pause) fließt in das eine gemeinsame Profil ein.
+    if (usesSingleOcppProfile(cp)) {
+      await writeSingleProfileIntent(admin, cp.id, SOURCE, targetAmps ?? 0, { reason: alloc.reason });
+      const r = await applySingleProfile(admin, cp.id);
+      applied.push({ cp: cp.ocpp_id, target_kw: alloc.target_kw, reason: alloc.reason, single_profile: r.action, limit_w: r.limit_w });
       continue;
     }
     if (!cp.ws_connected) {

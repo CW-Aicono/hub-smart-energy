@@ -1,4 +1,6 @@
-import { isOcppControlled } from "../_shared/chargePointControl.ts";
+import { isProfileControlled, usesSingleOcppProfile } from "../_shared/chargePointControl.ts";
+import { powerLimitTarget, toBerlinHHmm } from "../_shared/powerLimitSchedule.ts";
+import { applySingleProfile } from "../_shared/singleProfileRunner.ts";
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
 // Power-Limit-Scheduler — runs every few minutes via pg_cron.
 // Reads each connected charge point's effective power-limit schedule (CP-level
@@ -28,57 +30,6 @@ const admin = createClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-interface PowerLimitSchedule {
-  enabled: boolean;
-  mode: "allday" | "window";
-  time_from: string; // "HH:mm"
-  time_to: string;   // "HH:mm"
-  limit_type: "kw" | "minimal";
-  limit_kw: number | null;
-}
-
-const DEFAULT_SCHEDULE: PowerLimitSchedule = {
-  enabled: false,
-  mode: "allday",
-  time_from: "18:00",
-  time_to: "07:00",
-  limit_type: "kw",
-  limit_kw: null,
-};
-
-const MINIMAL_KW_PER_CONNECTOR = 1.4; // 6 A * 230 V single-phase ≈ minimum allowed by most wallboxes
-
-function toBerlinHHmm(d: Date): string {
-  // Convert to Europe/Berlin local HH:mm
-  const fmt = new Intl.DateTimeFormat("de-DE", {
-    timeZone: "Europe/Berlin",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  return fmt.format(d).replace(".", ":"); // safety
-}
-
-function isInsideWindow(now: string, from: string, to: string): boolean {
-  // Compare HH:mm strings, supports overnight windows
-  if (from === to) return true;
-  if (from < to) return now >= from && now < to;
-  return now >= from || now < to; // overnight
-}
-
-function effectiveSchedule(raw: unknown): PowerLimitSchedule {
-  if (!raw || typeof raw !== "object") return DEFAULT_SCHEDULE;
-  const s = raw as Partial<PowerLimitSchedule>;
-  return {
-    enabled: Boolean(s.enabled),
-    mode: s.mode === "window" ? "window" : "allday",
-    time_from: typeof s.time_from === "string" ? s.time_from : "18:00",
-    time_to: typeof s.time_to === "string" ? s.time_to : "07:00",
-    limit_type: s.limit_type === "minimal" ? "minimal" : "kw",
-    limit_kw: typeof s.limit_kw === "number" ? s.limit_kw : null,
-  };
-}
-
 function kwToAmps(kw: number, phases: 1 | 3 = 3): number {
   // 3-phase 400V: A = kW * 1000 / (400 * sqrt(3)) ≈ kW * 1.443
   // 1-phase 230V: A = kW * 1000 / 230 ≈ kW * 4.348
@@ -89,32 +40,14 @@ function kwToAmps(kw: number, phases: 1 | 3 = 3): number {
 interface DispatchResult {
   charge_point_id: string;
   ocpp_id: string;
-  action: "queued" | "skipped_unchanged" | "skipped_offline" | "cleared" | "no_schedule";
+  action: "queued" | "skipped_unchanged" | "skipped_offline" | "cleared" | "no_schedule" | "single_profile";
   detail?: string;
   target_amps?: number | null;
 }
 
 async function processChargePoint(cp: any, groupSettings: Record<string, unknown> | null): Promise<DispatchResult> {
-  const cpSchedule = effectiveSchedule(cp.power_limit_schedule);
-  const groupSchedule = groupSettings ? effectiveSchedule((groupSettings as any).power_limit_schedule) : DEFAULT_SCHEDULE;
-
-  // CP overrides group when enabled
-  const schedule = cpSchedule.enabled ? cpSchedule : groupSchedule;
-
-  // Current Berlin local time
-  const nowHHmm = toBerlinHHmm(new Date());
-
-  let targetKw: number | null = null;
-  if (schedule.enabled) {
-    const inside = schedule.mode === "allday" || isInsideWindow(nowHHmm, schedule.time_from, schedule.time_to);
-    if (inside) {
-      if (schedule.limit_type === "minimal") {
-        targetKw = MINIMAL_KW_PER_CONNECTOR;
-      } else if (typeof schedule.limit_kw === "number" && schedule.limit_kw > 0) {
-        targetKw = schedule.limit_kw;
-      }
-    }
-  }
+  // Die Einstellung des Ladepunkts gilt vor der seiner Gruppe; gerechnet wird in _shared/powerLimitSchedule.ts.
+  const { kw: targetKw, schedule } = powerLimitTarget(cp.power_limit_schedule, (groupSettings as any)?.power_limit_schedule, toBerlinHHmm(new Date()));
 
   // Determine target Amps (null = no profile / clear)
   const targetAmps = targetKw !== null ? kwToAmps(targetKw, 3) : null;
@@ -224,12 +157,19 @@ async function run(): Promise<{ processed: number; results: DispatchResult[] }> 
   // Fetch all charge points (we filter ws_connected per CP)
   const { data: cpRows, error } = await admin
     .from("charge_points")
-    .select("id, tenant_id, ocpp_id, group_id, power_limit_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source, controlled_by_charge_point_id");
+    .select("id, tenant_id, ocpp_id, group_id, power_limit_schedule, ws_connected, supports_charging_profile, supports_change_configuration, max_power_kw, data_source, controlled_by_charge_point_id, station_template, ocpp_link");
 
   if (error) throw new Error(`fetch charge_points: ${error.message}`);
   // Modbus-Ladepunkte regelt das Energiemanagement der Station, nie OCPP.
-  const cps = (cpRows ?? []).filter(isOcppControlled);
-  if (cps.length === 0) return { processed: 0, results: [] };
+  // Ein-Profil-Stationen (ELMI „Nur OCPP an AICONO“) bekommen genau ein gemeinsames Profil aus allen Grenzen.
+  const single = (cpRows ?? []).filter(usesSingleOcppProfile);
+  const cps = (cpRows ?? []).filter(isProfileControlled);
+  const singleResults: DispatchResult[] = [];
+  for (const cp of single as any[]) {
+    const r = await applySingleProfile(admin, cp.id);
+    singleResults.push({ charge_point_id: cp.id, ocpp_id: cp.ocpp_id, action: "single_profile", detail: `${r.action}${r.limit_w != null ? ` -> ${r.limit_w} W (${r.by})` : ""}${r.detail ? `: ${r.detail}` : ""}` });
+  }
+  if (cps.length === 0) return { processed: single.length, results: singleResults };
 
   // Pre-fetch group energy_settings
   const groupIds = Array.from(new Set(cps.map((c: any) => c.group_id).filter(Boolean)));
@@ -244,7 +184,7 @@ async function run(): Promise<{ processed: number; results: DispatchResult[] }> 
     }
   }
 
-  const results: DispatchResult[] = [];
+  const results: DispatchResult[] = [...singleResults];
   for (const cp of cps as any[]) {
     try {
       const groupSettings = cp.group_id ? groupSettingsMap.get(cp.group_id) ?? null : null;
@@ -258,7 +198,7 @@ async function run(): Promise<{ processed: number; results: DispatchResult[] }> 
       });
     }
   }
-  return { processed: cps.length, results };
+  return { processed: cps.length + single.length, results };
 }
 
 Deno.serve(async (req) => {

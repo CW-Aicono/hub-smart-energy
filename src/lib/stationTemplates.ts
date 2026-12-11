@@ -1,11 +1,9 @@
 import { connectionFields, templateAllowsConnection, type StationConnection, type StationTemplate } from "../../supabase/functions/_shared/stationTemplates";
+import { isInternalOcppId, OCPP_ID_PATTERN, ocppToAicono } from "../../supabase/functions/_shared/stationConnectionChange";
 
-/**
- * Anbindungen, die beim Anlegen schon wählbar sind. „Modbus + OCPP an AICONO“ folgt mit dem Rest von Teil B
- * (ein Schreiber je Wert); bis dahin wird sie angezeigt, aber nicht angelegt.
- */
+/** Anbindungen, die beim Anlegen wählbar sind: alle vier. Die Vorlage bestimmt, welche davon eine Station kann. */
 export const CONNECTION_AVAILABLE: Record<StationConnection, boolean> = {
-  modbus_only: true, modbus_ocpp_external: true, ocpp_only: true, modbus_ocpp_aicono: false,
+  modbus_only: true, modbus_ocpp_external: true, ocpp_only: true, modbus_ocpp_aicono: true,
 };
 
 /** Angaben im dritten Schritt von „Ladepunkt hinzufügen“. */
@@ -15,8 +13,9 @@ export interface StationForm {
   usageType: "private" | "public";
   /** Modbus: Miniserver der Station (bestimmt auch den Standort). */
   integrationId: string;
-  /** Nur OCPP: Standort und Ladepunkt-ID der Station. */
+  /** Nur OCPP: Standort der Station. */
   locationId: string;
+  /** OCPP an AICONO (mit oder ohne Modbus): Ladepunkt-ID der Station. */
   ocppId: string;
 }
 export const STATION_FORM_EMPTY: StationForm = { connection: "modbus_ocpp_external", name: "", usageType: "private", integrationId: "", locationId: "", ocppId: "" };
@@ -27,11 +26,12 @@ export function stationFormErrors(f: StationForm): StationFormError[] {
   const errors: StationFormError[] = [];
   if (!f.name.trim()) errors.push("name_required");
   if (!CONNECTION_AVAILABLE[f.connection]) errors.push("connection_unavailable");
-  if (f.connection === "ocpp_only") {
+  if (f.connection !== "ocpp_only" && !f.integrationId) errors.push("miniserver_required");
+  if (ocppToAicono(f.connection)) {
     const id = f.ocppId.trim();
     if (!id) errors.push("ocpp_id_required");
-    else if (!/^[A-Za-z0-9._:-]{1,64}$/.test(id)) errors.push("ocpp_id_invalid");
-  } else if (!f.integrationId) errors.push("miniserver_required");
+    else if (!OCPP_ID_PATTERN.test(id) || isInternalOcppId(id)) errors.push("ocpp_id_invalid");
+  }
   return errors;
 }
 
@@ -45,6 +45,7 @@ export function newStationRow(tpl: StationTemplate, f: StationForm, ctx: { tenan
   const d = tpl.defaults;
   const fields = connectionFields(f.connection);
   const modbus = fields.data_source === "loxone";
+  const aicono = ocppToAicono(f.connection);
   return {
     tenant_id: ctx.tenantId,
     name: f.name.trim(),
@@ -55,9 +56,11 @@ export function newStationRow(tpl: StationTemplate, f: StationForm, ctx: { tenan
     ...fields,
     ...(modbus
       ? {
-          // Ohne OCPP an AICONO meldet sich die Station nicht selbst an: interne Kennung wie bei den übrigen Modbus-Ladepunkten.
-          ocpp_id: `lox-${tpl.key.replace(/_/g, "-")}-${(ctx.now ?? Date.now()).toString(36)}`,
-          auth_required: false,
+          ...(aicono
+            // Modbus + OCPP an AICONO: die Station meldet sich mit ihrer Ladepunkt-ID an; das Passwort wird im Reiter „OCPP“ erzeugt.
+            ? { ocpp_id: f.ocppId.trim(), auth_required: true, connection_protocol: "wss" }
+            // Ohne OCPP an AICONO meldet sich die Station nicht selbst an: interne Kennung wie bei den übrigen Modbus-Ladepunkten.
+            : { ocpp_id: `lox-${tpl.key.replace(/_/g, "-")}-${(ctx.now ?? Date.now()).toString(36)}`, auth_required: false }),
           location_id: ctx.miniserverLocationId,
           loxone_integration_id: f.integrationId,
           loxone_bindings: {},

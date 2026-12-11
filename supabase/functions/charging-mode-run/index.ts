@@ -1,12 +1,13 @@
 import { z } from "https://esm.sh/zod@3.23.8";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { resolveCaller, canAdminTenant, serviceClient, jsonResponse } from "../_shared/authz.ts";
-import { isOcppControlled } from "../_shared/chargePointControl.ts";
+import { isProfileControlled } from "../_shared/chargePointControl.ts";
 
 /**
  * Sofort-Lauf des PV-Reglers für einen Ladepunkt, nachdem ein Lademodus oder die Nutzung geändert wurde.
  * Der Tenant kommt aus dem Ladepunkt in der Datenbank, nie vom Browser. Über Modbus geregelte Stationen
  * (und markierte Einträge derselben Station) werden abgelehnt: dort regelt nur das Energiemanagement.
+ * Ein-Profil-Stationen (ELMI nur mit OCPP) ebenso: dort gibt es keine Lademodi, nur das eine gemeinsame Profil.
  */
 const Body = z.object({ chargePointId: z.string().uuid() });
 
@@ -21,7 +22,7 @@ Deno.serve(async (req) => {
     if (!parsed.success) return jsonResponse({ error: "invalid_body", fields: parsed.error.flatten().fieldErrors }, 400, cors);
 
     const { data: cp } = await svc.from("charge_points")
-      .select("id, tenant_id, data_source, controlled_by_charge_point_id")
+      .select("id, tenant_id, data_source, controlled_by_charge_point_id, station_template, ocpp_link")
       .eq("id", parsed.data.chargePointId).maybeSingle();
     if (!cp) return jsonResponse({ error: "forbidden" }, 403, cors);
     // Portal-Zugriff nur mit Schreibrecht im technischen Bereich (can_portal_write), nicht allein über die Rolle.
@@ -33,7 +34,7 @@ Deno.serve(async (req) => {
     }
     if (!allowed && !caller.roles.includes("super_admin")) allowed = await canAdminTenant(svc, caller, cp.tenant_id);
     if (!allowed) return jsonResponse({ error: "forbidden" }, 403, cors);
-    if (!isOcppControlled(cp)) return jsonResponse({ error: "station_controlled" }, 409, cors);
+    if (!isProfileControlled(cp)) return jsonResponse({ error: "station_controlled" }, 409, cors);
 
     const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/solar-charging-scheduler`, {
       method: "POST",

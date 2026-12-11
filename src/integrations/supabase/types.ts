@@ -1968,6 +1968,7 @@ export type Database = {
           ocpp_link: string | null
           ocpp_password: string | null
           ocpp_password_set: boolean
+          ocpp_static_limit: Json | null
           photo_url: string | null
           power_limit_schedule: Json | null
           rfid_read_mode: string
@@ -2030,6 +2031,7 @@ export type Database = {
           ocpp_link?: string | null
           ocpp_password?: string | null
           ocpp_password_set?: boolean
+          ocpp_static_limit?: Json | null
           photo_url?: string | null
           power_limit_schedule?: Json | null
           rfid_read_mode?: string
@@ -2091,6 +2093,7 @@ export type Database = {
           ocpp_link?: string | null
           ocpp_password?: string | null
           ocpp_password_set?: boolean
+          ocpp_static_limit?: Json | null
           photo_url?: string | null
           power_limit_schedule?: Json | null
           rfid_read_mode?: string
@@ -18500,6 +18503,7 @@ export type Database = {
         Args: { _mode: string; _raw: string }
         Returns: string
       }
+      ocpp_static_limit_valid: { Args: { p: Json }; Returns: boolean }
       partner_has_tenant_access: {
         Args: { _tenant_id: string; _user_id: string }
         Returns: boolean
