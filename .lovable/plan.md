@@ -121,16 +121,7 @@ Heute gibt es dafür kein eigenes Feld, nur einzelne Zugangseinstellungen (Anmel
 
 ## Schutz der ELMI-Funktionen
 
-Die bestehenden Funktionen der ELMI (Energiemanagement, Nullregelung, PV-Laden des Akkus, PV-Konto, Einzelphasen-Messung, Heartbeat) bleiben unverändert. Geprüft:
-
-- Die Befehle an Wallboxen gehen schon heute nur an Ladepunkte mit OCPP-Verbindung. Die ELMI wird vom Energiemanagement der Station geregelt und bekommt die Lademodus-Auswahl nicht.
-- Die Anschlüsse der ELMI legt die Datenbank selbst an; die strengere Zugriffsregel betrifft das nicht.
-- Die Überschuss-Rechnung wird nur erweitert: Ohne Ladeleistung von PV-Anschlüssen liefert sie dieselben Werte wie heute, auch mit gekoppeltem Speicher.
-- Nullregelung und Heartbeat laufen im selben Regellauf vor dem PV-Teil für Wallboxen. Diese Reihenfolge bleibt, und ein Fehler im neuen Teil kann sie nicht stoppen.
-- Der neue Sofort-Lauf für einen einzelnen Ladepunkt startet weder Nullregelung noch Heartbeat ein zweites Mal.
-- Die Datenbankfunktion zum Umschalten lehnt Ladepunkte der ELMI ab.
-
-Absicherung: Alle bestehenden ELMI-Tests bleiben unverändert und müssen bestehen. Nach der Umsetzung vergleiche ich in Staging zwei Regelläufe der ELMI vor und nach dem Ausrollen (Sollwert, Begrenzung, Heartbeat) und melde das Ergebnis.
+Die bestehenden Funktionen der ELMI bleiben unverändert: Die Lademodus-Auswahl und die Befehle an Wallboxen erreichen die ELMI nicht, die Überschuss-Rechnung liefert für sie dieselben Werte wie heute, Nullregelung und Heartbeat laufen weiter vor dem neuen Teil und können von ihm nicht gestoppt werden, der Sofort-Lauf für einen Ladepunkt startet sie nicht ein zweites Mal. Alle bestehenden ELMI-Tests müssen unverändert bestehen.
 
 ## Festlegungen
 
@@ -222,7 +213,7 @@ Von dir bestätigt:
 - „Modbus + OCPP an AICONO“: wenn die Station den Hausanschluss überlasten könnte. Alle Funktionen des Energiemanagements sind sichtbar und nutzbar.
 - „Modbus + OCPP an fremdes Backend“: Verfügbarkeit, Ladevorgänge, Ladeleistung und Energiemanagement in vollem Umfang aus Modbus.
 
-- Neue Auswahl in der Einrichtung der Station: „OCPP-Anbindung: keine / AICONO / fremdes Backend“.
+- Neue Auswahl in der Einrichtung der Station: „Anbindung“ mit den vier Arten aus der Tabelle.
 - „Nur OCPP an AICONO“ an einer ELMI: Die Station nimmt nur ein Profil (Stufe 0, Watt). Eine einzige Stelle fasst alle Grenzen zusammen (Leistungsgrenze, statisches oder dynamisches Lastmanagement, § 14a; der kleinste Wert gilt) und sendet genau ein Profil für die ganze Station. Kein anderer Regler sendet an solche Stationen.
 - Wechsel der Anbindung: Von „Nur OCPP“ zu „mit Modbus“ wird erst das OCPP-Profil gelöscht, dann beginnt die Regelung über 1200. Umgekehrt wird erst der Heartbeat gestoppt und Sollwert 0 gesendet, dann sind OCPP-Profile erlaubt.
 - An eine Station mit Modbus-Regelung gehen nie OCPP-Ladeprofile. Die Sperre gilt für Lademodi aus Teil A, Leistungsgrenze, beide Lastmanagements, Günstig-Laden und die Netzbetreiber-Abregelung.
@@ -230,7 +221,7 @@ Von dir bestätigt:
 - Die automatische Konfigurationsabfrage des OCPP-Servers fragt bei solchen Stationen nur ab und ändert nichts.
 - Abregelung nach § 14a: wirkt heute an der ELMI nicht (nur OCPP-Ladeprofile, Batterien sind nicht umgesetzt). Neu: Eine aktive Abregelung begrenzt den Netzbezug der Station im Energiemanagement über Register 1200. Der Regelverlauf zeigt „Abregelung Netzbetreiber“ als begrenzende Größe.
 - Ein Schreiber je Wert: Bei OCPP an AICONO schreibt nur OCPP den Zustand der Anschlüsse. Modbus dient dann nur als Ersatzanzeige, wenn OCPP getrennt ist, ohne den gespeicherten Zustand zu überschreiben. Der Zähler der Station bekommt seine Stände nur aus einer Quelle: OCPP bei „AICONO“, sonst Modbus.
-- Die bestehenden Funktionen der ELMI ändern sich in keinem der drei Fälle.
+- Die bestehenden Funktionen der ELMI ändern sich in keinem der vier Fälle.
 
 **Modbus + OCPP an AICONO**
 
@@ -280,7 +271,7 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 ### Technische Details Teil B
 
 - `charge_points.ocpp_link` (`none`, `aicono`, `external`); `data_source` bleibt die Quelle der Regelung. Bestehende Zeilen: `loxone` → `none`, sonst `aicono`. Trigger `charge_points_clear_password_when_no_auth` und die Eindeutigkeit der OCPP-ID werden gegen den neuen Fall geprüft.
-- `src/lib/chargePointConnection.ts`: Reiter-Sichtbarkeit aus `data_source` und `ocpp_link`; `isOcppControlled` in `_shared/chargePointControl.ts` schließt jede Station mit Modbus-Regelung aus (`data_source = 'loxone'`), auch wenn sie zusätzlich OCPP hat; für Vorlagen mit nur einem Profil (ELMI nur mit OCPP) bildet eine neue reine Funktion `_shared/singleProfileLimit.ts` den kleinsten Wert aller Grenzen, und nur `power-limit-scheduler` sendet daraus ein Profil auf Anschluss 0 (Stufe 0, Watt); alle anderen Regler überspringen diese Stationen; `grid-curtailment-apply` nutzt denselben Filter und gibt die Abregelung für ELMI-Stationen als Grenze an den Regler in `_shared/zeroGrid.ts`. Tests für alle drei Anbindungen.
+- `src/lib/chargePointConnection.ts`: Reiter-Sichtbarkeit aus `data_source` und `ocpp_link`; `isOcppControlled` in `_shared/chargePointControl.ts` schließt jede Station mit Modbus-Regelung aus (`data_source = 'loxone'`), auch wenn sie zusätzlich OCPP hat; für Vorlagen mit nur einem Profil (ELMI nur mit OCPP) bildet eine neue reine Funktion `_shared/singleProfileLimit.ts` den kleinsten Wert aller Grenzen, und nur `power-limit-scheduler` sendet daraus ein Profil auf Anschluss 0 (Stufe 0, Watt); alle anderen Regler überspringen diese Stationen; `grid-curtailment-apply` nutzt denselben Filter und gibt die Abregelung für ELMI-Stationen als Grenze an den Regler in `_shared/zeroGrid.ts`. Tests für alle vier Anbindungen.
 - `charging_sessions.source` (`ocpp`, `modbus`); Energie aus `cp_a_energy_wh`/`cp_b_energy_wh` am Ende, Integral der Leistung als Gegenprobe und Ersatz (Lücken über 3 Minuten zählen nicht). Ladevorgänge aus Modbus bildet eine reine Funktion in `_shared` aus den Schnappschüssen in `gateway_sensor_snapshots`, aufgerufen im bestehenden Regellauf nach dem Senden des Sollwerts in eigenem try/catch und unabhängig von Betriebsart und Pause (kein neuer Zeitplan).
 - Trigger auf `pending_ocpp_commands` (BEFORE INSERT): lehnt für `data_source = 'loxone'` die Befehle `SetChargingProfile` und `ChangeConfiguration` mit leistungsbezogenem Schlüssel (z. B. `MaxChargingCurrent`) ab, `ClearChargingProfile` bleibt erlaubt; Zuordnung über `charge_point_ocpp_id`.
 - `docs/ocpp-persistent-server/src/configurationProbe.ts`: bei solchen Stationen nur `GetConfiguration`. Der OCPP-Server läuft auf Hetzner und muss dafür neu ausgerollt werden.
@@ -294,7 +285,7 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 
 ### Tests Teil B
 
-- Drei Anbindungen: sichtbare Reiter, Regelung bleibt bei Modbus, OCPP-Regler senden nichts an die Station.
+- Vier Anbindungen: sichtbare Reiter, Regelung bleibt bei Modbus, OCPP-Regler senden nichts an die Station.
 - Ladevorgang aus Modbus: Beginn, Ende, Energie = Stand von 1310/1360 am Ende, fehlender Zählerwert → Ersatz aus der Leistung mit Kennzeichnung, Verbindungsausfall mitten im Laden, zwei Ladepunkte gleichzeitig, Energiemanagement aus oder pausiert, Fehler beim Bilden bricht den Regellauf nicht ab und der Sollwert ist vorher gesendet.
 - Zentrale Sperre: Ladeprofil setzen und `MaxChargingCurrent` für die ELMI werden abgelehnt; Löschen eines Profils, Starten, Stoppen, Entriegeln, Abfragen bleiben erlaubt;
 - Zusammenführen einer ELMI mit bestehenden AICONO-Profilen: alle Profile werden einmal gelöscht, kein Merkeintrag bleibt; eine normale Wallbox ist nicht betroffen.
@@ -312,9 +303,17 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 - ELMI-Tests unverändert grün; Vergleich zweier Regelläufe vor und nach dem Ausrollen.
 - Browser: Reiter „OCPP“ an einer Wallbox und an der ELMI, Desktop und schmal.
 
+### Alter OCPP-Eintrag der ELMI in Staging
+
+- Er ist dieselbe physische Station wie „ELMi AiO360“. Bis zum Zusammenführen gilt er für die Sperre als Modbus-geregelt: keine Ladeprofile an seine OCPP-ID.
+- Das Zusammenführen erfolgt in Teil B, vor Teil C.
+- Die Rückfüllung in Teil C stuft keinen Eintrag automatisch als „Nur OCPP“ ein, wenn es einen Modbus-Eintrag derselben Station gibt. Solche Fälle kommen nur in die Liste, mit Hinweis.
+- Tests: Ladeprofil an die OCPP-ID des alten Eintrags wird vor dem Zusammenführen abgelehnt; die Rückfüllung lässt einen solchen Eintrag unverändert und listet ihn.
+
 ### Ausrollen
 
-- Reihenfolge: zuerst Teil A umsetzen und prüfen, dann Teil B. Beides nur in Staging, Live bleibt unverändert.
+- Reihenfolge: A umsetzen und prüfen, dann B, dann C, dann D. Alles nur in Staging, Live bleibt unverändert.
+- Nach jedem Teil melde ich das Testergebnis und den Vergleich der ELMI-Regelläufe vorher und nachher.
 - OCPP-Server: Laut den Anleitungen im Projekt laufen zwei getrennte Container, Test/Staging (`ocpp.aicono.org`) und Live (`cp.aicono.org`). Die Änderung an `configurationProbe.ts` wird nur im Test-Container ausgerollt. Vorher prüfen wir gemeinsam mit einem Befehl auf dem Server, dass beide Container wirklich getrennt laufen.
 - Läuft doch nur ein Server für beide, bleibt die Änderung an `configurationProbe.ts` unter der Live-Sperre bis A6. Der Rest von Teil B wird in Staging umgesetzt, und bis dahin wird keine ELMI an AICONO-OCPP angebunden.
 
