@@ -11,6 +11,7 @@
 - [ ] Extern: Live-Deploy v1.62.0 (Migration 0112 zuerst, dann `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log`).
 
 ## Cloud database pressure re-check (11.12., Leon)
+- [x] Second read-only check 11.12. 14:26 UTC after restart and cleanup: Tiny, memory 68%, disk 48%, connections 27/60, no new alert, no log errors since 13:21 UTC; statistics cover only 65 minutes (reset by restart); task list still 4.3 s per load; report `database-check-2026-12-11_v2.md`. Nothing changed, no resize requested (decision after the 24-hour measurement).
 - [x] Read-only check: Tiny, memory 58%, disk 48%, connections 31/60; new Disk IO alert 10.12. 12:59 UTC (budget 46%); report `database-check-2026-12-11.md`. Nothing changed.
 - [ ] Waiting for Leon: approve fixes (bridge log indexes 1.1 GB for 45 MB data, `tasks` table 43 MB for 2 rows with 5 s list load, daily partition check) and/or Mini (+0.0258 credits per active hour).
 
