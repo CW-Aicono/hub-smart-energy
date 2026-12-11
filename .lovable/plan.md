@@ -16,7 +16,7 @@ Nicht Teil dieser Version: Zielladen, Start-/Stopp-Verzögerung und Mindestladez
 
 ## Was die Prüfung ergeben hat
 
-Die Auswahl allein reicht nicht. Der PV-Regler für Wallboxen hat Lücken, die diese Version mit behebt: Zustand „Charging“ wird nicht erkannt, Pause entfernt die Begrenzung statt anzuhalten, pausierte Fahrzeuge starten nicht wieder, Begrenzung gilt je Wallbox statt je Anschluss, Zugriffsregel ohne Tenant-Prüfung, Mindestleistung unter 6 A möglich, gemeinsamer Merkeintrag aller Regler, Überschuss-Rechnung ohne die eigene Ladeleistung.
+Die Auswahl allein reicht nicht. Diese Version behebt die Lücken des PV-Reglers für Wallboxen mit (Zustandserkennung, Pause, Wiederstart, Begrenzung je Anschluss, Zugriffsregel, Mindestleistung, Merkeinträge, Überschuss-Rechnung).
 
 ## Oberfläche
 
@@ -123,6 +123,12 @@ Heute gibt es dafür kein eigenes Feld, nur einzelne Zugangseinstellungen (Anmel
 
 Die bestehenden Funktionen der ELMI bleiben unverändert: Die Lademodus-Auswahl und die Befehle an Wallboxen erreichen die ELMI nicht, die Überschuss-Rechnung liefert für sie dieselben Werte wie heute, Nullregelung und Heartbeat laufen weiter vor dem neuen Teil und können von ihm nicht gestoppt werden, der Sofort-Lauf für einen Ladepunkt startet sie nicht ein zweites Mal. Alle bestehenden ELMI-Tests müssen unverändert bestehen.
 
+## Markierung „geregelt durch Station“ (ab Teil A)
+
+- Der alte OCPP-Eintrag der ELMI in Staging ist dieselbe physische Station wie „ELMi AiO360“. Er bekommt per Migration eine ausdrückliche Markierung, die auf die regelnde Station verweist. Keine Erkennung über den Namen.
+- Ein markierter Eintrag gilt überall als Modbus-geregelt: Die Lademodus-Auswahl erscheint nicht, kein Regler sendet ihm ein Profil, und die Datenbank lehnt Ladeprofile an seine OCPP-ID ab.
+- Geprüft vor Teil A: keine aktiven Ladeprofile, eigene Einstellungen aus. Seine Gruppe „DC Ladestation“ hat PV-Überschussladen eingeschaltet, und er steht als Gerät im (ausgeschalteten) Lastmanagement des Standorts. Beides bleibt unverändert.
+
 ## Festlegungen
 
 Von dir bestätigt:
@@ -144,6 +150,7 @@ Von dir bestätigt:
 - `charge_points.usage_type` (`private` oder `public`, Standard `private`); Wechsel in der Oberfläche über die Funktion `set_charge_point_usage_type` (Tenant- und Rollenprüfung), die bei `public` die Anschlüsse auf `immediate` setzt und Günstig-Laden in `charge_points.energy_settings` ausschaltet; `charge_point_groups.energy_settings` bleibt unverändert.
 - Trigger auf `charge_point_connectors` (`charging_mode`) und auf `charge_points` (`usage_type`): prüfen bei jeder Änderung dieselben Regeln (öffentlich → nur `immediate`; `supports_charging_profile = false` → kein `pv_surplus_only`; `data_source = 'loxone'` → keine Änderung) und schreiben den Audit-Eintrag. Grund: Die Zugriffsregel erlaubt Tenant-Admins weiterhin direkte Updates an den Funktionen vorbei. Die Funktionen prüfen nur noch die Berechtigung, die Regeln liegen einmal im Trigger.
 - `solar-charging-scheduler` behandelt öffentliche Ladepunkte immer als Sofortladen; `cheap-charging-scheduler` überspringt sie immer, auch bei Günstig-Laden aus der Gruppe, und entfernt eine bestehende Günstig-Lade-Begrenzung.
+- `charge_points.controlled_by_charge_point_id` (Verweis auf die regelnde Station, sonst leer); gesetzt per Migration für den alten OCPP-Eintrag über seine ID. `isOcppControlled` gilt nur, wenn `data_source <> 'loxone'` und die Markierung leer ist. Trigger auf `pending_ocpp_commands` (schon in Teil A): lehnt `SetChargingProfile` und leistungsbezogenes `ChangeConfiguration` für Ladepunkte mit `data_source = 'loxone'` oder gesetzter Markierung ab. `set_connector_charging_mode` und der Trigger auf den Anschlüssen lehnen markierte Ladepunkte ab.
 - `charge_point_active_profile`: eindeutiger Schlüssel künftig `(charge_point_id, connector_id, profile_purpose, source)` statt ohne `source`.
 - `solar_charging_config.min_charge_power_w`: Prüfung auf mindestens 6 A beim Speichern über die Oberfläche; bestehende Zeilen bleiben unverändert.
 
@@ -179,6 +186,7 @@ Von dir bestätigt:
 - Gruppe mit Günstig-Laden, ein privater und ein öffentlicher Ladepunkt → nur der private wird verschoben; die Gruppen-Einstellung bleibt beim Wechsel auf öffentlich unverändert; „Für alle setzen“ überspringt den öffentlichen.
 - Privat/öffentlich: Umschalten durch fremden Tenant oder Nicht-Admin wird abgelehnt; öffentlicher Ladepunkt wird vom Günstig-Laden übersprungen; Leistungsgrenze und Lastmanagement wirken an öffentlichen Ladepunkten weiter; öffentlicher Ladepunkt lehnt PV-Modi ab; Wechsel auf öffentlich setzt Anschlüsse auf Sofortladen und entfernt die PV-Begrenzung; bestehende Ladepunkte sind privat.
 - ELMI: Überschuss-Rechnung mit gekoppeltem Speicher liefert ohne PV-Ladeleistung dieselben Werte wie vorher; Sofort-Lauf für einen Ladepunkt löst keine Nullregelung und keinen Heartbeat aus; Fehler im Wallbox-Teil stoppt die Nullregelung nicht; Umschalten an einer ELMI wird abgelehnt.
+- Markierung: Ladeprofil an die OCPP-ID eines markierten Eintrags wird abgelehnt; jeder der sechs Regler überspringt ihn, auch mit PV-Überschuss in seiner Gruppe; Lademodus-Wechsel wird abgelehnt; Wallbox ohne Markierung ist nicht betroffen.
 - Sofort-Lauf: fremder Tenant und Nicht-Admin werden abgelehnt, eine mitgeschickte Tenant-ID wird ignoriert.
 - Wechsel auf Sofortladen entfernt die PV-Begrenzung.
 - Datenbank: fremder Tenant, Nicht-Admin und ungültiger Modus werden abgelehnt; Tenant-Admin A kann Anschlüsse von Tenant B nicht ändern; Wallbox ohne Ladeprofile lehnt „PV-Überschuss“ ab.
@@ -273,7 +281,7 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 - `charge_points.ocpp_link` (`none`, `aicono`, `external`); `data_source` bleibt die Quelle der Regelung. Bestehende Zeilen: `loxone` → `none`, sonst `aicono`. Trigger `charge_points_clear_password_when_no_auth` und die Eindeutigkeit der OCPP-ID werden gegen den neuen Fall geprüft.
 - `src/lib/chargePointConnection.ts`: Reiter-Sichtbarkeit aus `data_source` und `ocpp_link`; `isOcppControlled` in `_shared/chargePointControl.ts` schließt jede Station mit Modbus-Regelung aus (`data_source = 'loxone'`), auch wenn sie zusätzlich OCPP hat; für Vorlagen mit nur einem Profil (ELMI nur mit OCPP) bildet eine neue reine Funktion `_shared/singleProfileLimit.ts` den kleinsten Wert aller Grenzen, und nur `power-limit-scheduler` sendet daraus ein Profil auf Anschluss 0 (Stufe 0, Watt); alle anderen Regler überspringen diese Stationen; `grid-curtailment-apply` nutzt denselben Filter und gibt die Abregelung für ELMI-Stationen als Grenze an den Regler in `_shared/zeroGrid.ts`. Tests für alle vier Anbindungen.
 - `charging_sessions.source` (`ocpp`, `modbus`); Energie aus `cp_a_energy_wh`/`cp_b_energy_wh` am Ende, Integral der Leistung als Gegenprobe und Ersatz (Lücken über 3 Minuten zählen nicht). Ladevorgänge aus Modbus bildet eine reine Funktion in `_shared` aus den Schnappschüssen in `gateway_sensor_snapshots`, aufgerufen im bestehenden Regellauf nach dem Senden des Sollwerts in eigenem try/catch und unabhängig von Betriebsart und Pause (kein neuer Zeitplan).
-- Trigger auf `pending_ocpp_commands` (BEFORE INSERT): lehnt für `data_source = 'loxone'` die Befehle `SetChargingProfile` und `ChangeConfiguration` mit leistungsbezogenem Schlüssel (z. B. `MaxChargingCurrent`) ab, `ClearChargingProfile` bleibt erlaubt; Zuordnung über `charge_point_ocpp_id`.
+- Der Trigger auf `pending_ocpp_commands` aus Teil A bleibt; `ClearChargingProfile` ist erlaubt; Zuordnung über `charge_point_ocpp_id`.
 - `docs/ocpp-persistent-server/src/configurationProbe.ts`: bei solchen Stationen nur `GetConfiguration`. Der OCPP-Server läuft auf Hetzner und muss dafür neu ausgerollt werden.
 - § 14a: aktive `grid_curtailment_events` gehen als zusätzliche Grenze in `availableGridKw` (`_shared/storageEms.ts`), neue Quelle `curtailment` in `EmsCapSource`; `grid-curtailment-apply` schließt nur ELMI mit Modbus aus; bei „Nur OCPP“ geht § 14a in das eine Profil.
 - Zustand: Bei `ocpp_link = 'aicono'` schreibt der Modbus-Pfad `charge_point_connectors.status` nicht; die Ersatzanzeige wird nur beim Lesen gebildet. `sync_charge_point_meter` bleibt bei einem Zähler; Zählerstände nach `linked_meter_id` nur aus der gewählten Quelle. Rechnungsläufe und Eichrecht schließen `source = 'modbus'` aus.
@@ -305,10 +313,10 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 
 ### Alter OCPP-Eintrag der ELMI in Staging
 
-- Er ist dieselbe physische Station wie „ELMi AiO360“. Bis zum Zusammenführen gilt er für die Sperre als Modbus-geregelt: keine Ladeprofile an seine OCPP-ID.
+- Die Markierung aus Teil A gilt bis zum Zusammenführen; danach entfällt sie mit dem archivierten Eintrag.
 - Das Zusammenführen erfolgt in Teil B, vor Teil C.
 - Die Rückfüllung in Teil C stuft keinen Eintrag automatisch als „Nur OCPP“ ein, wenn es einen Modbus-Eintrag derselben Station gibt. Solche Fälle kommen nur in die Liste, mit Hinweis.
-- Tests: Ladeprofil an die OCPP-ID des alten Eintrags wird vor dem Zusammenführen abgelehnt; die Rückfüllung lässt einen solchen Eintrag unverändert und listet ihn.
+- Test: die Rückfüllung lässt einen solchen Eintrag unverändert und listet ihn.
 
 ### Ausrollen
 
