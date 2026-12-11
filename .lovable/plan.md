@@ -102,9 +102,8 @@ Heute gibt es dafür kein eigenes Feld, nur einzelne Zugangseinstellungen (Anmel
 | Öffentlicher Status-Link | wie eingestellt | wie eingestellt |
 | ELMI: Nullregelung, Batterie laden, PV-Laden des Akkus, PV-Konto, Einzelphasen | ja | ja |
 
-- Grundsatz: An einem öffentlichen Ladepunkt wird ein Gast nie wegen Sonne oder Strompreis pausiert oder gedrosselt. Gedrosselt wird nur zum Schutz des Anschlusses.
+- Grundsatz: Ein Gast wird nie wegen Sonne oder Strompreis pausiert oder gedrosselt, nur zum Schutz des Anschlusses.
 - Gesperrte Funktionen bleiben sichtbar, sind ausgegraut und tragen den Hinweis „Nur für privat genutzte Ladepunkte“.
-- Die Funktionen der ELMI betreffen den Akku der Station, nicht das Fahrzeug. Sie gelten deshalb in beiden Fällen unverändert.
 - Zugang und Abrechnung werden durch den Umschalter nicht verändert.
 
 **Durchsetzung**
@@ -125,7 +124,7 @@ Die bestehenden Funktionen der ELMI bleiben unverändert: Die Lademodus-Auswahl 
 
 - Der alte OCPP-Eintrag der ELMI in Staging ist dieselbe physische Station wie „ELMi AiO360“. Er bekommt per Migration eine ausdrückliche Markierung, die auf die regelnde Station verweist. Keine Erkennung über den Namen.
 - Ein markierter Eintrag gilt überall als Modbus-geregelt: Die Lademodus-Auswahl erscheint nicht, kein Regler sendet ihm ein Profil, und die Datenbank lehnt Ladeprofile an seine OCPP-ID ab.
-- Geprüft vor Teil A: keine aktiven Ladeprofile, eigene Einstellungen aus. Seine Gruppe „DC Ladestation“ hat PV-Überschussladen eingeschaltet, und er steht als Gerät im (ausgeschalteten) Lastmanagement des Standorts. Beides bleibt unverändert.
+- Geprüft vor Teil A: keine aktiven Ladeprofile, eigene Einstellungen aus. Die Einstellungen seiner Gruppe und des Standorts bleiben unverändert.
 
 ## Festlegungen
 
