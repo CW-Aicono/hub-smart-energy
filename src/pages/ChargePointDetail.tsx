@@ -1168,12 +1168,23 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                               <TableCell className="text-sm">{end ? format(end, "dd.MM.yyyy HH:mm") : "—"}</TableCell>
                               <TableCell className="text-sm">{durationStr}</TableCell>
                               <TableCell>
-                                {fmtKwh(s.energy_kwh)}
-                                {s.source === "modbus" && (
-                                  <span className="block text-[10px] text-muted-foreground">
-                                    {t((s.energy_source === "power_integral" ? "modbusSessions.fromPower" : "modbusSessions.fromModbus") as any)}
-                                    {s.peak_power_kw != null && ` · ${t("modbusSessions.peak" as any)} ${fmtKw(s.peak_power_kw)}`}
+                                {s.invalid_reason ? (
+                                  <span data-testid="modbus-session-invalid">
+                                    <Badge variant="destructive">{t("modbusSessions.invalid" as any)}</Badge>
+                                    <span className="block text-[10px] text-muted-foreground">{t("modbusSessions.invalidHint" as any)}</span>
                                   </span>
+                                ) : (
+                                  <>
+                                    {fmtKwh(s.energy_kwh)}
+                                    {s.source === "modbus" && (
+                                      <span className="block text-[10px] text-muted-foreground">
+                                        {t((s.energy_source === "power_integral" ? "modbusSessions.fromPower" : "modbusSessions.fromModbus") as any)}
+                                        {s.peak_power_kw != null && ` · ${t("modbusSessions.peak" as any)} ${fmtKw(s.peak_power_kw)}`}
+                                        {s.modbus_state?.incomplete && ` · ${t("modbusSessions.incomplete" as any)}`}
+                                        {s.modbus_state?.implausible && ` · ${t("modbusSessions.implausible" as any)}`}
+                                      </span>
+                                    )}
+                                  </>
                                 )}
                               </TableCell>
                               <TableCell className="text-sm">{resolveTag(s.id_tag) ? <span>{resolveTag(s.id_tag)} <span className="text-muted-foreground font-mono text-xs">({s.id_tag})</span></span> : s.id_tag || "—"}</TableCell>

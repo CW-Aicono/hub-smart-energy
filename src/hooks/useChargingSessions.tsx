@@ -24,6 +24,9 @@ export interface ChargingSession {
   peak_power_kw?: number | null;
   ev_soc_start_pct?: number | null;
   ev_soc_end_pct?: number | null;
+  /** Nur Modbus: gesetzt, wenn Energie und Spitze nicht verwertbar sind (z. B. falsch skalierte Leistung). */
+  invalid_reason?: string | null;
+  modbus_state?: { incomplete?: boolean; implausible?: boolean } | null;
 }
 
 /** Resolves an id_tag to a charging user name (if known). */

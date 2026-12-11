@@ -361,13 +361,18 @@
 - [x] Abschlussbericht der Zusammenführung (v1.66.3, Staging): Bestand vorher/nachher, übertragene Datensätze, 18 Prüfungen, Export PDF/CSV; fehlgeschlagene Prüfung rollt alles zurück
 - [x] Messwert-Umzug in Teilschritten gebaut (v1.66.4, Migration 0125, 10 SQL-Tests) und am 11.12. in Staging gestartet (von Leon freigegeben, 628.659 Messwerte, minütlicher Anstoß, schaltet sich selbst ab)
 - [ ] Stand 11.12. 12:20 UTC: Umzug bei 372.625 von 628.659; zwischen 12:10 und 12:16 UTC drei Anstöße am Zeitlimit abgebrochen und vollständig zurückgenommen, seitdem kleinere Teilschritte (625–1.250) und deutlich langsamer; Ursache nicht bestätigt (aktuelle Datenbank-Messwerte nicht abrufbar). Nichts geändert, Umzug läuft weiter.
-- [ ] Vorschlag: Abbruch eines Teilschritts am Zeitlimit als fehlgeschlagenen Schritt festhalten und nach wiederholtem Abbruch anhalten (heute bleibt die Anzeige auf „läuft“); erst nach dem Umzug ändern
+- [x] Abgebrochene Anstöße des Umzugs in der Karte sichtbar (v1.69.1, Migration 0129: Anzahl, letzter Abbruch, Art); Schritt- und Anstoßfunktion des laufenden Umzugs unverändert
+- [ ] Nach dem Umzug: Anhalten nach wiederholtem Abbruch am Zeitlimit prüfen (heute nur Anzeige)
+- [ ] Datenbankgröße bis zum Abschluss des Umzugs nicht ändern (Leon, 11.12.); danach neu messen und berichten
 - [ ] Messwert-Umzug der ELMI bis zum Abschluss beobachten (Status `completed`, Quelle 0, Ziel 628.659); danach ELMI-Zusammenführung in Staging ausführen (von Leon freigegeben) und Dauer des Abschlussschritts mit rund 55.000 Zählerständen messen
 - [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download), sobald die Zusammenführung durch ist
 - [x] Teil B Schritt 3b (v1.69.0, Staging): „Nur OCPP“ mit einem gemeinsamen Profil (`singleProfileLimit.ts`, Migration 0128), Wechsel der Anbindung in fester Reihenfolge (`station-ocpp-control`), OCPP-/Modbus-Werte nebeneinander, `configurationProbe.ts` nur Abfragen (Code)
 - [ ] Extern (wartet auf Leon): Test-Container des OCPP-Servers auf Hetzner neu ausrollen, damit die Konfigurationsabfrage an ELMI-Stationen nur noch abfragt; Live-Container unverändert lassen
 - [ ] Wartet auf Nutzer: echten Wechsel der Anbindung und das eine OCPP-Profil an einer Station prüfen (in Staging gibt es keine ELMI mit OCPP an AICONO); Antwort der ELMI auf `ChargePointMaxProfile` in W melden
-- [ ] Separater Datenqualitätsfehler: bestehender Modbus-Ladevorgang der ELMI mit 60.773,322 kWh / 942.000 kW durch falsche Einheit/Skalierung prüfen (nicht Teil der Zusammenführung)
+- [x] Modbus-Ladevorgang der ELMI mit 60.773,322 kWh / 942.000 kW: Fehler aus v1.66.0, in v1.69.1 korrigiert (Einheit, Plausibilitätsprüfung gegen Nennleistung, Lücken gekennzeichnet); Eintrag per Migration 0129 als ungültig markiert, mit Audit, nicht gelöscht
+- [ ] Wartet auf Nutzer: Skalierung von 1306/1356 im Miniserver korrigieren (lieferte 942.000 „kW“ bei ca. 94 kW, Faktor 10.000) und 1310/1360 prüfen (lieferte während des Ladens durchgehend 0)
+- [ ] Wartet auf Nutzer: Leon prüft den Server, bevor der Test-Container des OCPP-Servers neu gebaut wird (beide Container im selben Ordner, docker-compose.yml lokal angepasst, kein stop vor build); meine Befehle vom 11.12. nicht verwenden
+- [ ] Für Live vormerken (nicht ausführen): 0116 hebt Kundenwerte der PV-Mindestleistung an (vorher Liste melden); Passwort-Reihenfolge ocpp-persistent-api → 0118 → Oberfläche; 0129 nach 0128, danach solar-charging-scheduler
 - [ ] Ladevorgang aus Modbus an der echten ELMI prüfen, sobald ein Auto lädt (wartet auf Nutzer)
 - [x] Teil C (v1.67.0, Staging): Vorlage „ELMI Power AiO 360“ beim Anlegen wählbar (Vorlage → Anbindung → Angaben), Tabelle `station_templates`, Migration 0127, Korrektur nur durch Portal-Admins; Rückfüllung ELMi AiO360 → ELMI, alter OCPP-Eintrag ohne Vorlage
 - [ ] Teil C: neue ELMI einmal in Staging anlegen und prüfen (wartet auf Nutzer)

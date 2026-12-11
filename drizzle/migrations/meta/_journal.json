@@ -904,6 +904,13 @@
       "when": 1796990394055,
       "tag": "0128_single_ocpp_profile_connection_change",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796992436403,
+      "tag": "0129_modbus_session_invalid_move_aborts",
+      "breakpoints": true
     }
   ]
 }

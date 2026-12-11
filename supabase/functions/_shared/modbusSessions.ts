@@ -19,6 +19,8 @@ export interface ModbusConnectorSample {
   /** Energiezähler des Ladepunkts in kWh; zählt je Ladevorgang. */
   energyKwh: number | null;
   evSocPct: number | null;
+  /** true = die gelieferte Leistung liegt über der Nennleistung der Station und wurde verworfen (falsche Skalierung). */
+  powerImplausible?: boolean;
 }
 export interface ModbusSessionState {
   lastAt: string;
@@ -27,6 +29,10 @@ export interface ModbusSessionState {
   lastEnergyKwh: number | null;
   peakKw: number;
   evSocPct: number | null;
+  /** Sekunden, die im Ersatzwert aus der Leistung fehlen (Lieferabstand zu groß oder Leistung nicht verwertbar). */
+  gapS?: number;
+  /** Mindestens eine Lieferung mit unplausibler Leistung (verworfen). */
+  implausible?: boolean;
 }
 export interface OpenModbusSession { id: string; startTime: string; state: ModbusSessionState }
 export interface ModbusSessionResult {
@@ -34,6 +40,8 @@ export interface ModbusSessionResult {
   energySource: "meter" | "power_integral";
   /** true = Zählerwert und Leistung über die Zeit weichen deutlich voneinander ab (nur Hinweis). */
   mismatch: boolean;
+  /** true = Ersatzwert aus der Leistung mit Lücken: die Energie ist ein Mindestwert. */
+  incomplete: boolean;
 }
 export type ModbusSessionAction =
   | { type: "open"; startTime: string; evSocStartPct: number | null; state: ModbusSessionState }
@@ -60,18 +68,24 @@ export function modbusConnected(s: ModbusConnectorSample): boolean {
 export function modbusSessionEnergy(state: ModbusSessionState): ModbusSessionResult {
   const meter = fin(state.lastEnergyKwh);
   const integral = Math.max(0, state.integralKwh);
-  const missing = meter === null || (meter <= 0 && integral > 0.05);
-  if (missing) return { energyKwh: round3(integral), energySource: "power_integral", mismatch: false };
+  const gaps = (state.gapS ?? 0) > 0 || !!state.implausible;
+  // Zähler 0 und die Leistung ließ sich nicht durchgehend auswerten: kein belegter Wert, also Ersatzwert mit Kennzeichnung.
+  const missing = meter === null || (meter <= 0 && (integral > 0.05 || gaps));
+  if (missing) return { energyKwh: round3(integral), energySource: "power_integral", mismatch: false, incomplete: gaps };
   const mismatch = integral > 0 && Math.abs(meter - integral) > Math.max(1, meter * 0.2);
-  return { energyKwh: round3(Math.max(0, meter)), energySource: "meter", mismatch };
+  return { energyKwh: round3(Math.max(0, meter)), energySource: "meter", mismatch, incomplete: false };
 }
 
 function advance(state: ModbusSessionState, sample: ModbusConnectorSample, at: string): ModbusSessionState {
   const dt = (Date.parse(at) - Date.parse(state.lastAt)) / 1000;
   const power = fin(sample.powerKw);
   let integralKwh = state.integralKwh;
+  let gapS = state.gapS ?? 0;
   if (dt > 0 && dt <= MODBUS_GAP_MAX_S && state.lastPowerKw !== null) {
     integralKwh += ((Math.max(0, state.lastPowerKw) + Math.max(0, power ?? state.lastPowerKw)) / 2) * (dt / 3600);
+  } else if (dt > 0) {
+    // Dieser Abschnitt fehlt im Ersatzwert: festhalten statt stillschweigend zu wenig zu zählen.
+    gapS += Math.round(dt);
   }
   const meter = fin(sample.energyKwh);
   return {
@@ -82,6 +96,8 @@ function advance(state: ModbusSessionState, sample: ModbusConnectorSample, at: s
     lastEnergyKwh: meter !== null && (state.lastEnergyKwh === null || meter >= state.lastEnergyKwh) ? meter : state.lastEnergyKwh,
     peakKw: Math.max(state.peakKw, power ?? 0),
     evSocPct: fin(sample.evSocPct) !== null && (fin(sample.evSocPct) as number) > 0 ? fin(sample.evSocPct) : state.evSocPct,
+    ...(gapS > 0 ? { gapS } : {}),
+    ...(state.implausible || sample.powerImplausible ? { implausible: true } : {}),
   };
 }
 
@@ -109,7 +125,7 @@ export function stepModbusSession(i: {
     const soc = fin(i.sample.evSocPct);
     return {
       type: "open", startTime: i.sampleAt, evSocStartPct: soc !== null && soc > 0 ? soc : null,
-      state: { lastAt: i.sampleAt, lastPowerKw: power, integralKwh: 0, lastEnergyKwh: fin(i.sample.energyKwh), peakKw: Math.max(0, power ?? 0), evSocPct: soc !== null && soc > 0 ? soc : null },
+      state: { lastAt: i.sampleAt, lastPowerKw: power, integralKwh: 0, lastEnergyKwh: fin(i.sample.energyKwh), peakKw: Math.max(0, power ?? 0), evSocPct: soc !== null && soc > 0 ? soc : null, ...(i.sample.powerImplausible ? { implausible: true } : {}) },
     };
   }
   // Dieselbe Lieferung ein zweites Mal (Sofort-Lauf): nichts doppelt zählen.

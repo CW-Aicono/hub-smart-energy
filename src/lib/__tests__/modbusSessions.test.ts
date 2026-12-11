@@ -64,7 +64,7 @@ describe("Ladevorgänge aus Modbus", () => {
     ]);
     const close = actions[3] as Extract<ModbusSessionAction, { type: "close" }>;
     // 60 kW über 6 Minuten = 6 kWh, dazu das Abklingen bis zum Abstecken (60 → 0 kW über 3 Minuten = 1,5 kWh).
-    expect(close.result).toEqual({ energyKwh: 7.5, energySource: "power_integral", mismatch: false });
+    expect(close.result).toEqual({ energyKwh: 7.5, energySource: "power_integral", mismatch: false, incomplete: false });
   });
 
   it("Lücken über 3 Minuten zählen nicht zur Leistung über die Zeit", () => {
@@ -99,7 +99,7 @@ describe("Ladevorgänge aus Modbus", () => {
 
   it("deutliche Abweichung zwischen Zähler und Leistung wird nur markiert, der Zähler gilt", () => {
     expect(modbusSessionEnergy({ lastAt: at(0), lastPowerKw: 0, integralKwh: 3, lastEnergyKwh: 10, peakKw: 60, evSocPct: null }))
-      .toEqual({ energyKwh: 10, energySource: "meter", mismatch: true });
+      .toEqual({ energyKwh: 10, energySource: "meter", mismatch: true, incomplete: false });
   });
 
   it("zwei Ladepunkte gleichzeitig laufen unabhängig", () => {
@@ -119,9 +119,36 @@ describe("Werte eines Ladepunkts aus der Lieferung", () => {
     ];
     expect(connectorSampleFromSensors(bindings, sensors, "cp_a")).toEqual({ status: 3, powerKw: 61.5, energyKwh: 12.4, evSocPct: 55 });
   });
-  it("ohne Einheit: Leistung in kW, Energie in Wh", () => {
-    const sensors = [{ id: "st", rawValue: 3 }, { id: "pw", rawValue: 60 }, { id: "en", rawValue: 12400 }];
-    expect(connectorSampleFromSensors(bindings, sensors, "cp_a")).toMatchObject({ powerKw: 60, energyKwh: 12.4, evSocPct: null });
+  it("ohne Einheit: Rohwert in W wird in kW umgerechnet, nie als kW übernommen; Energie in Wh", () => {
+    const sensors = [{ id: "st", rawValue: 3 }, { id: "pw", rawValue: 94200 }, { id: "en", rawValue: 12400 }];
+    expect(connectorSampleFromSensors(bindings, sensors, "cp_a", 360)).toMatchObject({ powerKw: 94.2, energyKwh: 12.4, evSocPct: null });
+    expect(connectorSampleFromSensors(bindings, [{ id: "st", rawValue: 3 }, { id: "pw", rawValue: 94200, unit: "" }], "cp_a", 360)).toMatchObject({ powerKw: 94.2 });
+  });
+  it("Staging-Fall: 942.000 mit Einheit kW liegt über der Nennleistung und wird verworfen", () => {
+    const sensors = [{ id: "st", rawValue: 3 }, { id: "pw", rawValue: 942000, unit: "kW" }, { id: "en", rawValue: 0, unit: "kWh" }];
+    expect(connectorSampleFromSensors(bindings, sensors, "cp_a", 360)).toMatchObject({ status: 3, powerKw: null, powerImplausible: true });
+    // Ohne bekannte Nennleistung gilt die feste Obergrenze
+    expect(connectorSampleFromSensors(bindings, sensors, "cp_a")).toMatchObject({ powerKw: null, powerImplausible: true });
+    // Bis 20 % über der Nennleistung bleibt der Wert gültig
+    expect(connectorSampleFromSensors(bindings, [{ id: "st", rawValue: 3 }, { id: "pw", rawValue: 400, unit: "kW" }], "cp_a", 360)).toMatchObject({ powerKw: 400 });
+  });
+  it("verworfene Leistung: Ladevorgang entsteht aus dem Status, ohne Spitze und ohne Energie aus der Leistung, gekennzeichnet", () => {
+    const bad = sample({ powerKw: null, powerImplausible: true });
+    const { actions } = play([bad, bad, bad, sample({ status: 1, powerKw: 0 })]);
+    expect(actions[0]).toMatchObject({ type: "open", state: { peakKw: 0, implausible: true } });
+    const close = actions[3] as Extract<ModbusSessionAction, { type: "close" }>;
+    expect(close.result).toMatchObject({ energyKwh: 0, incomplete: true });
+    expect(close.state.peakKw).toBe(0);
+  });
+  it("Lieferabstand über 3,5 Minuten: der Abschnitt fehlt im Ersatzwert und wird als Lücke festgehalten", () => {
+    const { actions } = play([sample(), sample(), sample(), sample({ status: 1, powerKw: 0 })], 4);
+    const close = actions[3] as Extract<ModbusSessionAction, { type: "close" }>;
+    expect(close.state.gapS).toBe(720);
+    expect(close.result).toMatchObject({ energySource: "power_integral", energyKwh: 0, incomplete: true });
+    // Im 3-Minuten-Takt ohne Lücke
+    const ok = play([sample(), sample(), sample({ status: 1, powerKw: 0 })]).actions[2] as Extract<ModbusSessionAction, { type: "close" }>;
+    expect(ok.state.gapS).toBeUndefined();
+    expect(ok.result.incomplete).toBe(false);
   });
   it("Leistung in W wird umgerechnet", () => {
     const sensors = [{ id: "st", rawValue: 3 }, { id: "pw", rawValue: 60000, unit: "W" }];

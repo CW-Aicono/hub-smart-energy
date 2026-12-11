@@ -1,5 +1,11 @@
 # Versionshinweise
 
+## v1.69.1 – 11.12.2026
+- Ladevorgänge aus Modbus: Eine falsch skalierte Ladeleistung aus dem Miniserver wird nicht mehr übernommen. Liegt sie über der Nennleistung der Station, wird sie verworfen und der Ladevorgang entsprechend gekennzeichnet.
+- Fehlt der Energiezähler des Ladepunkts und ist die Leistung nur lückenhaft bekannt, ist die Energie als „unvollständig (Mindestwert)“ markiert.
+- Bereits falsch gespeicherte Ladevorgänge sind als „ungültig“ gekennzeichnet, nicht gelöscht.
+- Die Karte zum Messwert-Umzug zeigt, wie viele Anstöße abgebrochen wurden und wann zuletzt.
+
 ## v1.69.0 – 11.12.2026
 - ELMI „Nur OCPP an AICONO“: Im Reiter „Energie“ fasst die Karte „Grenzen über OCPP“ alle Grenzen zu einem Profil für die ganze Station zusammen (Leistungsbegrenzung, statische Grenze, Lastmanagement, Abregelung nach § 14a). Es gilt immer der kleinste Wert.
 - Neu dort: statische Grenze aus Absicherung minus Reserve, ohne Messgerät.

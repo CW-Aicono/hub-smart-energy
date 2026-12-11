@@ -13,9 +13,30 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** Werte eines Ladepunkts aus der Lieferung; null = keiner der Werte ist zugeordnet oder lesbar. */
+/** Ohne bekannte Nennleistung der Station gilt diese Obergrenze für eine glaubwürdige Ladeleistung. */
+export const MODBUS_POWER_FALLBACK_MAX_KW = 1000;
+/** Duldung über der Nennleistung, bevor ein Wert als falsch skaliert verworfen wird. */
+const POWER_TOLERANCE = 1.2;
+
+/**
+ * Ladeleistung in kW: Einheit des Miniservers (W, kW, MW); ohne Einheit gilt W, wie das Register benannt ist.
+ * Ein Rohwert wird nie ungeprüft als kW übernommen.
+ */
+export function connectorPowerKw(sensor: LoxoneSensorValue | undefined): number | null {
+  if (!sensor) return null;
+  const byUnit = sensorPowerKw(sensor);
+  if (byUnit !== null) return byUnit;
+  const raw = num(sensor.rawValue);
+  return raw === null ? null : raw / 1000;
+}
+
+/**
+ * Werte eines Ladepunkts aus der Lieferung; null = keiner der Werte ist zugeordnet oder lesbar.
+ * `maxPowerKw` = Nennleistung der Station: Leistungen darüber (mit Duldung) sind falsch skaliert und werden verworfen.
+ */
 export function connectorSampleFromSensors(
   bindings: Record<string, string | null | undefined> | null | undefined, sensors: LoxoneSensorValue[], key: string,
+  maxPowerKw?: number | null,
 ): ModbusConnectorSample | null {
   const pick = (suffix: string) => {
     const id = bindings?.[`${key}_${suffix}`];
@@ -27,13 +48,16 @@ export function connectorSampleFromSensors(
   const energy = pick("energy_wh");
   const soc = pick("ev_soc_pct");
   if (!status && !power) return null;
+  const limitKw = (typeof maxPowerKw === "number" && maxPowerKw > 0 ? maxPowerKw : MODBUS_POWER_FALLBACK_MAX_KW) * POWER_TOLERANCE;
+  const powerKw = connectorPowerKw(power);
+  const implausible = powerKw !== null && Math.abs(powerKw) > limitKw;
   return {
     status: num(status?.rawValue),
-    // Leistung in der Einheit des Miniservers; ohne Einheit kW (1306/1356), wie im Energiemanagement.
-    powerKw: power ? sensorPowerKw(power) ?? num(power.rawValue) : null,
+    powerKw: implausible ? null : powerKw,
     // Energie in der Einheit des Miniservers; ohne Einheit Wh (1310/1360).
     energyKwh: energy ? sensorEnergyKwh(energy) ?? (num(energy.rawValue) === null ? null : (num(energy.rawValue) as number) / 1000) : null,
     evSocPct: num(soc?.rawValue),
+    ...(implausible ? { powerImplausible: true } : {}),
   };
 }
 
@@ -48,7 +72,7 @@ export async function runModbusSessions(admin: any, now = new Date()): Promise<a
   for (const s of storages ?? []) {
     try {
       const { data: cp, error: cpError } = await admin.from("charge_points")
-        .select("id, tenant_id, data_source, ocpp_link").eq("id", s.charge_point_id).maybeSingle();
+        .select("id, tenant_id, data_source, ocpp_link, max_power_kw").eq("id", s.charge_point_id).maybeSingle();
       if (cpError) throw cpError;
       // Bei OCPP an AICONO zählt OCPP: keine zweiten Ladevorgänge aus Modbus.
       if (!cp || cp.data_source !== "loxone" || cp.ocpp_link === "aicono") continue;
@@ -61,7 +85,7 @@ export async function runModbusSessions(admin: any, now = new Date()): Promise<a
       for (const c of CONNECTORS) {
         // deno-lint-ignore no-explicit-any
         const row = (openRows ?? []).find((r: any) => r.connector_id === c.connectorId);
-        const sample = fresh ? connectorSampleFromSensors(s.register_bindings, snap.sensors, c.key) : null;
+        const sample = fresh ? connectorSampleFromSensors(s.register_bindings, snap.sensors, c.key, num(cp.max_power_kw)) : null;
         const action = stepModbusSession({
           open: row ? { id: row.id, startTime: row.start_time, state: row.modbus_state as ModbusSessionState } : null,
           sample, sampleAt: fresh ? snap.fetchedAt : null, now,
@@ -83,7 +107,7 @@ export async function runModbusSessions(admin: any, now = new Date()): Promise<a
           const { error: e } = await admin.from("charging_sessions").update({
             status: "completed", stop_time: action.stopTime, stop_reason: action.reason === "connection_lost" ? "ConnectionLost" : "EVDisconnected",
             energy_kwh: action.result.energyKwh, energy_source: action.result.energySource, peak_power_kw: action.state.peakKw,
-            ev_soc_end_pct: action.state.evSocPct, modbus_state: { ...action.state, mismatch: action.result.mismatch },
+            ev_soc_end_pct: action.state.evSocPct, modbus_state: { ...action.state, mismatch: action.result.mismatch, incomplete: action.result.incomplete },
           }).eq("id", action.id);
           if (e) throw e;
         }

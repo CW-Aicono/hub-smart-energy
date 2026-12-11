@@ -24,6 +24,8 @@ interface SampleMove {
   pause_reason: string | null;
   expected_total: number; moved_total: number; batch_size: number; step_count: number;
   updated_at: string; finished_at: string | null; failed_steps: number;
+  /** Anstöße, die am Zeitlimit o. Ä. abgebrochen und vollständig zurückgenommen wurden. */
+  aborts?: { available: boolean; count: number; last_at: string | null; last_reason: "timeout" | "lock" | "error" | null } | null;
 }
 
 interface MergePreview {
@@ -186,6 +188,12 @@ export default function StationMergeCard({ targetId, isAdmin }: { targetId: stri
             <p className="text-xs text-muted-foreground tabular-nums">
               {int(move.moved_total)} / {int(move.expected_total)} · {tr("stationMove.steps")}: {int(move.step_count)} · {tr("stationMove.lastStep")}: {when(move.updated_at)}
             </p>
+            {move.aborts?.available && (
+              <p className={`text-xs tabular-nums ${Number(move.aborts.count) > 0 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} data-testid="sample-move-aborts">
+                {tr("stationMove.aborts")}: {int(move.aborts.count)}
+                {Number(move.aborts.count) > 0 && ` · ${tr("stationMove.lastAbort")}: ${when(move.aborts.last_at)} (${tr(`stationMove.abortReason.${move.aborts.last_reason ?? "error"}`)}) · ${tr("stationMove.abortsHint")}`}
+              </p>
+            )}
             {move.status === "paused" && <p className="text-xs text-destructive break-words">{tr("stationMove.pausedHint")} ({move.pause_reason ?? "—"})</p>}
             {moveOpen && <p className="text-xs text-muted-foreground">{tr("stationMove.openHint")}</p>}
           </div>
