@@ -205,11 +205,9 @@ Von dir bestätigt:
 
 ### Ausgangslage
 
-- Ein Ladepunkt ist heute entweder OCPP oder Modbus. Eine ELMI mit beidem muss doppelt angelegt werden.
-- OCPP deckt nur das Laden von Fahrzeugen ab. Akku-Sollwert, Nullregelung, Ladestand des Akkus, Heartbeat und PV-Konto gehen nur über Modbus.
-- Über Modbus liefert die ELMI je Ladepunkt A und B Zustand, Leistung, Strom, Spannung, Ladestand des Autos und Energiezähler. Ladevorgänge entstehen daraus bisher nicht.
-- Wird die ELMI heute zusätzlich per OCPP verbunden, entstehen zwei Ladepunkte mit je eigenem Zähler und eigenen Anschlüssen. Der OCPP-Eintrag gilt als normale Wallbox: Leistungsgrenze, Lastmanagement, PV und Günstig-Laden würden ihm Ladeprofile senden, parallel zur Regelung über 1200. Die Netzbetreiber-Abregelung prüft die Anbindung gar nicht.
-- Die ELMI meldet über OCPP 1.6: höchstens 1 Ladeprofil, Stufe 0, Einheit Leistung, Messwerte alle 30 s, zwei Zähler mit öffentlichem Schlüssel. Zusatzbefehle für den Speicher sind nicht bekannt.
+- Ein Ladepunkt ist heute entweder OCPP oder Modbus; eine ELMI mit beidem entsteht doppelt, und der OCPP-Eintrag bekäme Ladeprofile parallel zur Regelung über 1200.
+- OCPP 1.6 kann den Akku nicht steuern. Die ELMI meldet: höchstens 1 Ladeprofil, Stufe 0, Einheit Leistung.
+- Aus Modbus entstehen bisher keine Ladevorgänge.
 
 ### Vier Anbindungen einer Station
 
@@ -426,5 +424,6 @@ Im Energiemanagement der Station, bewusst zu wählen:
 
 ## Optionale Ideen
 
-- ELMI: die Ladeleistung der beiden Ladepunkte A und B auch für die Fahrzeug-Lademodi nutzen (PV-Überschuss und Min + PV je Ladepunkt über das Energiemanagement der Station).
-- PV-Prognose (Stundenwerte je Standort) einbinden: Grundlage für Zielladen, Anzeige „voraussichtlicher PV-Überschuss heute“ und Netzstrom bei „Min + PV“ nur an sonnenarmen Tagen. Für Start/Stopp im Minutenbereich ist sie zu grob.
+- Lademodus nach Zeitplan oder durch den Fahrer in der Lade-App.
+- PV-Prognose für Zielladen und „Min + PV“ an sonnenarmen Tagen nutzen.
+- ELMI: Fahrzeug-Lademodi je Ladepunkt A und B über das Energiemanagement.
