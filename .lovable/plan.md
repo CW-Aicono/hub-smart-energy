@@ -147,8 +147,6 @@ Die bestehenden Funktionen der ELMI (Energiemanagement, Nullregelung, PV-Laden d
 
 Absicherung: Alle bestehenden ELMI-Tests bleiben unverändert und müssen bestehen. Nach der Umsetzung vergleiche ich in Staging zwei Regelläufe der ELMI vor und nach dem Ausrollen (Sollwert, Begrenzung, Heartbeat) und melde das Ergebnis.
 
-Verbesserung für die ELMI, die sich anbietet: keine in dieser Version. Vorschläge stehen unter „Optionale Ideen“.
-
 ## Festlegungen
 
 Von dir bestätigt:
@@ -343,12 +341,6 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 
 ## Teil C (v1.67.0) – Vorlage und Verbindungsart beim Anlegen
 
-### Ausgangslage
-
-- Beim Anlegen gibt es eine Auswahl „Vorlage“, sie legt nur Stecker, Leistung und Kabel fest.
-- Die ELMI-Oberfläche (Energiemanagement, Register, PV-Konto) erscheint heute, wenn in Hersteller oder Modell „ELMI“ steht. Die bestehende Station ist mit keiner Vorlage verknüpft.
-- Modbus-Stationen werden über einen eigenen Assistenten angelegt, getrennt vom normalen Dialog.
-
 ### Ladepunkt anlegen
 
 Ein gemeinsamer Ablauf in drei Schritten:
@@ -371,11 +363,7 @@ Ein gemeinsamer Ablauf in drei Schritten:
 - Die ELMI wird künftig an der Vorlage erkannt, nicht mehr am Namen.
 - Die bestehende Station wird auf die Vorlage umgestellt. Gelöscht wird nichts; Einstellungen, Regelverlauf und PV-Konto bleiben. Die Regelung ändert sich dadurch nicht.
 
-### Weitere Vorlagen (später, nicht Teil dieser Version)
-
-- Alle Vorlagen sollen dieselben Funktionen bieten, mit anderen Modbus-Registern oder nur über OCPP.
-- Dafür beschreibt jede Vorlage an einer Stelle: mögliche Anbindungen, Registerliste, Schreibregister, was sie regeln kann (Akku, Ladepunkte) und welche Abschnitte die Oberfläche zeigt.
-- Diese Version legt nur diesen Aufbau an und füllt ihn für die ELMI und die Standard-Wallbox. Welche Vorlagen folgen, besprechen wir noch.
+- Weitere Vorlagen folgen später. Sie sollen dieselben Funktionen bieten, mit anderen Modbus-Registern oder nur über OCPP. Diese Version legt den Aufbau dafür an und füllt ihn für die ELMI und die Standard-Wallbox.
 
 ### Technische Details Teil C
 
@@ -400,9 +388,7 @@ Ein gemeinsamer Ablauf in drei Schritten:
 
 ## Teil D (v1.68.0) – Statisches Lastmanagement ohne Messgerät
 
-### Ausgangslage
-
-Heute braucht die Leistungsbegrenzung der ELMI einen Messwert vom Hausanschluss. Fehlt er, regelt die Station auf 0 kW.
+Heute regelt die ELMI ohne Messwert vom Hausanschluss auf 0 kW.
 
 ### Neue Auswahl „Lastmanagement: Dynamisch / Statisch“
 
@@ -444,7 +430,5 @@ Im Energiemanagement der Station, bewusst zu wählen:
 
 ## Optionale Ideen
 
-- Umschalten des Modus durch den Fahrer in der Lade-App.
-- Lademodus nach Zeitplan (z. B. tagsüber PV-Überschuss, nachts Sofortladen).
 - ELMI: die Ladeleistung der beiden Ladepunkte A und B auch für die Fahrzeug-Lademodi nutzen (PV-Überschuss und Min + PV je Ladepunkt über das Energiemanagement der Station).
 - PV-Prognose (Stundenwerte je Standort) einbinden: Grundlage für Zielladen, Anzeige „voraussichtlicher PV-Überschuss heute“ und Netzstrom bei „Min + PV“ nur an sonnenarmen Tagen. Für Start/Stopp im Minutenbereich ist sie zu grob.
