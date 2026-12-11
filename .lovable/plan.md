@@ -195,10 +195,9 @@ Von dir bestätigt:
 
 ## Offen nach der Umsetzung
 
-- Ob die Wallbox des Kunden 0 A als Pause annimmt und Profile je Anschluss unterstützt, lässt sich nur an der echten Wallbox prüfen. In Staging steht dafür nur der Simulator zur Verfügung.
-- „PV-Überschuss“ beim Kunden erst einschalten, wenn die Start-/Stopp-Verzögerung umgesetzt ist. Bis dahin beim Kunden nur „Sofortladen“ und „Min + PV“ verwenden.
+- Ob die Wallbox des Kunden 0 A als Pause annimmt und Profile je Anschluss unterstützt, lässt sich nur an der echten Wallbox prüfen.
+- „PV-Überschuss“ beim Kunden erst einschalten, wenn die Start-/Stopp-Verzögerung umgesetzt ist.
 - Handbuch: Hinweis zu einphasig ladenden Autos. Sie bekommen bei derselben Grenze in A nur ein Drittel der Leistung, also weniger als den Überschuss. Es wird mehr eingespeist, aber kein Netzstrom bezogen.
-- Umsetzung zuerst nur in Staging.
 
 ## Teil B (v1.66.0) – ELMI mit OCPP und Modbus, Reiter „OCPP“
 
@@ -289,7 +288,6 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 - Neu `OcppSettingsCard.tsx`, `OcppValuesTable.tsx` (aus `ocpp_meter_samples`, `charge_point_capabilities.raw_config`, `charge_point_connectors`, `charge_point_active_profile`, offenem Eintrag in `charging_sessions`), `OcppLogViewer` darunter.
 - Passwort: Erzeugen in einer Edge Function mit `resolveCaller`/`canAdminTenant`, Audit-Eintrag; die Spalte `ocpp_password` wird im Browser nicht mehr gelesen. Zu Beginn prüfe ich, wie der OCPP-Server das Passwort vergleicht, und ob sich statt des Klartexts nur ein Prüfwert speichern lässt.
 - Zusammenführen: Funktion `merge_charge_point_into_station` in einer Transaktion (Ladevorgänge, Zählerwerte, Zuordnungen, `linked_meter_id`), mit Audit; `charging_invoices` und ihre Snapshots werden nicht angefasst; danach je bekanntem Profil ein `ClearChargingProfile` und Löschen der Zeilen in `charge_point_active_profile`; der Hetzner-OCPP-Server ordnet die OCPP-ID danach der Station zu.
-- Handbuch, 4 Sprachen, Version 1.66.0, CHANGELOG, RELEASE_NOTES.
 
 ### Tests Teil B
 
@@ -320,6 +318,7 @@ Gilt für alle Ladepunkte mit OCPP, nicht nur für die ELMI. Aufbau von oben nac
 
 ### Ausrollen
 
+- Jeder Teil pflegt Handbuch (4 Sprachen), Version, CHANGELOG und RELEASE_NOTES.
 - Reihenfolge: A umsetzen und prüfen, dann B, dann C, dann D. Alles nur in Staging, Live bleibt unverändert.
 - Nach jedem Teil melde ich das Testergebnis und den Vergleich der ELMI-Regelläufe vorher und nachher.
 - OCPP-Server: Laut den Anleitungen im Projekt laufen zwei getrennte Container, Test/Staging (`ocpp.aicono.org`) und Live (`cp.aicono.org`). Die Änderung an `configurationProbe.ts` wird nur im Test-Container ausgerollt. Vorher prüfen wir gemeinsam mit einem Befehl auf dem Server, dass beide Container wirklich getrennt laufen.
@@ -367,7 +366,6 @@ Ein gemeinsamer Ablauf in drei Schritten:
 - Tabelle `station_templates` (per Migration, wiederholbar) mit den sicherheitsrelevanten Fähigkeiten je Vorlage: erlaubte Anbindungen, Modbus-Regelung, nur ein OCPP-Profil, Einheit und Stufe des Profils. Die Trigger lesen diese Tabelle, weil sie die TypeScript-Datei nicht lesen können. Ein Test prüft die Übereinstimmung mit `_shared/stationTemplates.ts`.
 - Trigger: `station_template` ändert sich nur über `correct_station_template` (Prüfung `can_portal_write(…, 'technical')`, Audit, weg von ELMI nur ohne verknüpften Speicher); die Anbindung muss zur Vorlage passen.
 - Anlegen: ein Dialog in `ChargingPoints.tsx`, der `ModbusWallboxWizard` und das bisherige Formular zusammenführt; `charger_models` (Stecker, Leistung, Kabel) bleibt als Gerätekatalog für Standard-Wallboxen.
-- Handbuch, 4 Sprachen, Version 1.67.0, CHANGELOG, RELEASE_NOTES.
 
 ### Tests Teil C
 
@@ -409,7 +407,7 @@ Im Energiemanagement der Station, bewusst zu wählen:
 - `energy_storages.load_management_mode` (`dynamic`, `static`, Standard `dynamic`); `save_station_energy_setup` verlangt im statischen Betrieb keinen Hausanschlusszähler und lehnt Zeitfenster mit Betriebsarten ab, die einen Messwert brauchen.
 - `_shared/storageEms.ts`: `availableGridKw` bekommt den Modus; statisch rechnet eine eigene reine Funktion mit Stationsleistung bzw. Stationsströmen statt `gridKw` und `housePhases`. Die dynamische Rechnung und `phaseLimit.ts` bleiben unverändert.
 - Sofort-Lauf (`storageEmsTrigger.ts`) und Regellauf (`zeroGrid.ts`) nutzen dieselbe Funktion; Log-Spalte für den Modus.
-- Oberfläche: Auswahl in `StationEnergySetup.tsx`; im statischen Betrieb entfällt der Abschnitt „Messung am Hausanschluss“. Handbuch, 4 Sprachen, Version 1.68.0, CHANGELOG, RELEASE_NOTES.
+- Oberfläche: Auswahl in `StationEnergySetup.tsx`; im statischen Betrieb entfällt der Abschnitt „Messung am Hausanschluss“.
 
 ### Tests Teil D
 
