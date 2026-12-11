@@ -25,6 +25,7 @@ function chainMock(data: any, error: any = null) {
     update: vi.fn(() => obj),
     delete: vi.fn(() => obj),
     eq: vi.fn(() => obj),
+    neq: vi.fn(() => obj),
     in: vi.fn(() => obj),
     order: vi.fn(() => obj),
     single: vi.fn(() => Promise.resolve(resolveValue)),
@@ -54,6 +55,7 @@ describe("useChargePoints", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.chargePoints).toMatchObject(cps);
     expect(chain.eq).toHaveBeenCalledWith("tenant_id", "tenant-test");
+    expect(chain.neq).toHaveBeenCalledWith("status", "archived");
   });
 
   it("sets up realtime subscription", () => {
