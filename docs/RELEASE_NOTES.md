@@ -1,5 +1,10 @@
 # Versionshinweise
 
+## v1.66.0 – 11.12.2026
+- Stationen mit Modbus-Regelung: Im Reiter „Details“ wählst du die Anbindung per OCPP: kein OCPP oder OCPP an ein fremdes Backend.
+- Ladevorgänge aus Modbus: Ohne OCPP an AICONO bildet AICONO die Ladevorgänge selbst aus den Werten der Station (Beginn, Ende, Energie, Spitzenleistung, Ladestand des Autos). Sie dienen der Information, sind nicht eichrechtskonform und werden nie abgerechnet.
+- Abregelung durch den Netzbetreiber (§ 14a): wirkt jetzt auch an Stationen mit Modbus-Regelung und begrenzt den Netzbezug der Station im Energiemanagement.
+
 ## v1.65.1 – 11.12.2026
 - PV-Überschussladen: Früher gespeicherte Mindestleistungen unter 4.140 W wurden auf 4.140 W angehoben. Der Regler hat bereits mit diesem Wert gerechnet, das Ladeverhalten ändert sich nicht. Die Einstellungen lassen sich wieder normal speichern.
 

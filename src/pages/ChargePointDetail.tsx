@@ -51,7 +51,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOcppMeterValue } from "@/hooks/useOcppMeterValue";
 import { useChargePointConnectors } from "@/hooks/useChargePointConnectors";
 import { ConnectorStatusGrid } from "@/components/charging/ConnectorStatusGrid";
-import { visibleChargePointTabs, usesStationEnergyManagement, isElmiChargePoint } from "@/lib/chargePointConnection";
+import { visibleChargePointTabs, usesStationEnergyManagement, isElmiChargePoint, chargePointConnection, sessionsFromModbus } from "@/lib/chargePointConnection";
+import OcppLinkSetting from "@/components/charging/OcppLinkSetting";
 import StationEnergySetup from "@/components/charging/StationEnergySetup";
 import { useChargePointStability } from "@/hooks/useChargePointStability";
 import { useChargePointDailyUptime } from "@/hooks/useChargePointDailyUptime";
@@ -392,7 +393,7 @@ const ChargePointDetail = () => {
   // Verbindungsart: Modbus-/Loxone-Ladepunkte arbeiten ohne OCPP.
   const isLoxone = (cp as any).data_source === "loxone";
   const isPublicUsage = usageTypeOf(cp as any) === "public";
-  const tabs = visibleChargePointTabs((cp as any).data_source);
+  const tabs = visibleChargePointTabs((cp as any).data_source, (cp as any).ocpp_link);
   const showTab = (tab: string) => tabs.includes(tab as any);
 
   // Warnings
@@ -1114,6 +1115,9 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   <CardTitle>Ladevorgänge</CardTitle>
                 </CardHeader>
                 <CardContent>
+                  {(sessionsFromModbus(cp as any) || sessions.some((x) => x.source === "modbus")) && (
+                    <p className="text-xs text-muted-foreground mb-3" data-testid="modbus-sessions-note">{t("modbusSessions.note" as any)}</p>
+                  )}
                   {sessions.length === 0 ? (
                     <p className="text-muted-foreground text-sm">Keine Ladevorgänge vorhanden.</p>
                   ) : (
@@ -1147,6 +1151,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                             Local: "Lokal",
                             Remote: "Fernsteuerung",
                             EVDisconnected: "Kabel getrennt",
+                            ConnectionLost: "Verbindung ausgefallen",
                             PowerLoss: "Stromausfall",
                             Reboot: "Neustart",
                             HardReset: "Hard-Reset",
@@ -1159,7 +1164,14 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                               <TableCell className="text-sm">{format(start, "dd.MM.yyyy HH:mm")}</TableCell>
                               <TableCell className="text-sm">{end ? format(end, "dd.MM.yyyy HH:mm") : "—"}</TableCell>
                               <TableCell className="text-sm">{durationStr}</TableCell>
-                              <TableCell>{fmtKwh(s.energy_kwh)}</TableCell>
+                              <TableCell>
+                                {fmtKwh(s.energy_kwh)}
+                                {s.source === "modbus" && (
+                                  <span className="block text-[10px] text-muted-foreground">
+                                    {t((s.energy_source === "power_integral" ? "modbusSessions.fromPower" : "modbusSessions.fromModbus") as any)}
+                                  </span>
+                                )}
+                              </TableCell>
                               <TableCell className="text-sm">{resolveTag(s.id_tag) ? <span>{resolveTag(s.id_tag)} <span className="text-muted-foreground font-mono text-xs">({s.id_tag})</span></span> : s.id_tag || "—"}</TableCell>
                               <TableCell>
                                 <Badge variant={statusVariant}>{statusLabel}</Badge>
@@ -1168,9 +1180,11 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                                 {s.stop_reason ? (reasonMap[s.stop_reason] || s.stop_reason) : "—"}
                               </TableCell>
                               <TableCell>
+                                {s.source === "modbus" ? <span className="text-muted-foreground">—</span> : (
                                 <Button variant="ghost" size="sm" onClick={() => setOcmfSessionId(s.id)}>
                                   <ShieldCheck className="mr-1 h-3.5 w-3.5" /> OCMF
                                 </Button>
+                                )}
                               </TableCell>
                             </TableRow>
                           );
@@ -1202,6 +1216,9 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   {!editing && (
                     <div className="mb-6 max-w-xl border rounded-lg p-4">
                       <UsageTypeSetting chargePointId={cp.id} usageType={usageTypeOf(cp as any)} isAdmin={isAdmin} />
+                      {chargePointConnection((cp as any).data_source) === "modbus" && (
+                        <div className="mt-4 pt-4 border-t"><OcppLinkSetting chargePoint={cp as any} isAdmin={isAdmin} /></div>
+                      )}
                     </div>
                   )}
                   {editing ? (

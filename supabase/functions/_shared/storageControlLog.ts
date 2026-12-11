@@ -13,7 +13,7 @@ import type { PhaseEvaluation } from "./phaseLimit.ts";
 /** fast = Sofort-Regellauf nach Fahrzeugwechsel oder Grenzüberschreitung. */
 export type ControlLogEvent = "run" | "fast" | "mode_auto" | "mode_manual" | "manual_setpoint";
 export type LimitingFactor = "charge_limit" | "discharge_limit" | "soc_full" | "soc_min" | "soc_unknown" | "min_power" | "grid_export_guard" | "import_guard"
-  | "house_fuse" | "station_limit" | "house_l1" | "house_l2" | "house_l3" | "target_soc" | "pv_min_threshold" | "pv_hold" | "vehicle_no_discharge" | "min_above_limit";
+  | "house_fuse" | "station_limit" | "curtailment" | "house_l1" | "house_l2" | "house_l3" | "target_soc" | "pv_min_threshold" | "pv_hold" | "vehicle_no_discharge" | "min_above_limit";
 /** superseded = durch einen neuen Sollwert ersetzt, bevor eine verwertbare Lieferung kam. */
 export type AckState = "confirmed" | "deviating" | "superseded";
 /** Reaktion der Station laut 1070/1072 in der nächsten Lieferung nach dem Senden. */

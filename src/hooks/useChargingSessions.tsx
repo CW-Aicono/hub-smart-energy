@@ -18,6 +18,12 @@ export interface ChargingSession {
   stop_reason: string | null;
   status: string;
   created_at: string;
+  /** "ocpp" = von der Wallbox gemeldet, "modbus" = von AICONO aus Registerwerten gebildet (nie abgerechnet). */
+  source?: string | null;
+  energy_source?: string | null;
+  peak_power_kw?: number | null;
+  ev_soc_start_pct?: number | null;
+  ev_soc_end_pct?: number | null;
 }
 
 /** Resolves an id_tag to a charging user name (if known). */

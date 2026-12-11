@@ -23,9 +23,38 @@ export function usesStationEnergyManagement(cp: { data_source?: string | null; v
   return chargePointConnection(cp?.data_source) === "modbus" && isElmiChargePoint(cp);
 }
 
-/** OCPP-Ladepunkte zeigen alle Reiter; Modbus-Ladepunkte keine reinen OCPP-Reiter. */
-export function visibleChargePointTabs(dataSource: string | null | undefined): ChargePointTab[] {
-  return chargePointConnection(dataSource) === "ocpp"
+/** OCPP-Verbindung einer Station: keine, an AICONO oder an ein fremdes Backend. */
+export type OcppLink = "none" | "aicono" | "external";
+
+/**
+ * Anbindung der Station. `data_source` bleibt die Quelle der Regelung (Modbus oder OCPP),
+ * `ocpp_link` sagt, wohin die Station per OCPP verbunden ist. Ohne Modbus-Regelung immer „aicono“.
+ */
+export function ocppLinkOf(cp: { data_source?: string | null; ocpp_link?: string | null } | null | undefined): OcppLink {
+  if (chargePointConnection(cp?.data_source) === "ocpp") return "aicono";
+  return cp?.ocpp_link === "aicono" || cp?.ocpp_link === "external" ? cp.ocpp_link : "none";
+}
+
+/** Die vier Anbindungen einer Station. */
+export type StationConnection = "modbus_only" | "modbus_ocpp_aicono" | "modbus_ocpp_external" | "ocpp_only";
+export function stationConnection(cp: { data_source?: string | null; ocpp_link?: string | null } | null | undefined): StationConnection {
+  if (chargePointConnection(cp?.data_source) === "ocpp") return "ocpp_only";
+  const link = ocppLinkOf(cp);
+  return link === "aicono" ? "modbus_ocpp_aicono" : link === "external" ? "modbus_ocpp_external" : "modbus_only";
+}
+
+/** Ladevorgänge bildet AICONO selbst aus Modbus, solange die Station nicht per OCPP an AICONO meldet. */
+export function sessionsFromModbus(cp: { data_source?: string | null; ocpp_link?: string | null } | null | undefined): boolean {
+  const c = stationConnection(cp);
+  return c === "modbus_only" || c === "modbus_ocpp_external";
+}
+
+/**
+ * OCPP-Ladepunkte und Modbus-Stationen mit OCPP an AICONO zeigen alle Reiter;
+ * Modbus-Stationen ohne OCPP an AICONO keine reinen OCPP-Reiter.
+ */
+export function visibleChargePointTabs(dataSource: string | null | undefined, ocppLink?: string | null): ChargePointTab[] {
+  return ocppLinkOf({ data_source: dataSource, ocpp_link: ocppLink }) === "aicono"
     ? [...CHARGE_POINT_TABS]
     : CHARGE_POINT_TABS.filter((tab) => !OCPP_ONLY_TABS.includes(tab));
 }

@@ -347,11 +347,14 @@
 - [x] PV-Mindestleistung unter 4.140 W abgeglichen: gespeicherte Werte angehoben, Standard und feste Untergrenze, Migration 0116 (v1.65.1, Staging)
 - [x] Teil A von Leon geprüft (11.12.)
 - [ ] Simulator-Durchlauf mit angeschlossenem Fahrzeug im PV-Modus in Staging prüfen (Start, Pause, Wiederstart)
-- [ ] Teil B (v1.66.0): OCPP und Modbus an einer Station, Zusammenführen des alten OCPP-Eintrags der ELMI, Reiter „OCPP“
+- [x] Teil B Schritt 1 (v1.66.0, Staging): Anbindung der Station (`ocpp_link`), Ladevorgänge aus Modbus, § 14a über Register 1200, Migration 0117
+- [ ] Teil B Schritt 2: Reiter „OCPP“ mit Einstellungen, Passwort (einmal sichtbar), OCPP-Daten und Verlauf
+- [ ] Teil B Schritt 3: Zusammenführen des alten OCPP-Eintrags der ELMI, `configurationProbe.ts` (nur Abfragen), „Nur OCPP“ mit einem Profil, Wechsel der Anbindung
+- [ ] Ladevorgang aus Modbus an der echten ELMI prüfen, sobald ein Auto lädt (wartet auf Nutzer)
 - [ ] Teil C (v1.67.0): Vorlage „ELMI Power AiO 360“ beim Anlegen wählbar, Tabelle `station_templates`
 - [ ] Teil D (v1.68.0): statisches Lastmanagement ohne Messgerät
 - [ ] „PV-Überschuss“ beim Kunden erst mit Start-/Stopp-Verzögerung einschalten
-- [ ] Live: Migration 0115 und 0116, sieben Funktionen und Oberfläche v1.65.0 einspielen; vorher Liste doppelter Einträge melden (wartet auf Nutzer)
+- [ ] Live: Migration 0115 bis 0117, sieben Funktionen und Oberfläche v1.65.0 einspielen; vorher Liste doppelter Einträge melden (wartet auf Nutzer)
 
 ## ELMI PV-Konto (10.12.)
 - [x] PV-Konto, Betriebsart „Nullregelung nur mit PV-Strom“, Kapazität/Wirkungsgrad in der Einrichtung, Diagramm Tag/Woche/Monat/Jahr, Sperre ELMI in Stromhandel/Lastspitzenkappung, Migration 0114, Handbuch (v1.64.0, Staging)

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { CHARGE_POINT_TABS, chargePointConnection, usesStationEnergyManagement, visibleChargePointTabs } from "../chargePointConnection";
+import { CHARGE_POINT_TABS, chargePointConnection, ocppLinkOf, sessionsFromModbus, stationConnection, usesStationEnergyManagement, visibleChargePointTabs } from "../chargePointConnection";
+import { isOcppControlled } from "../../../supabase/functions/_shared/chargePointControl";
 
 describe("Reiter je Verbindungsart", () => {
   it("zeigt bei OCPP-Ladepunkten alle Reiter", () => {
@@ -20,5 +21,43 @@ describe("Reiter je Verbindungsart", () => {
   it("ordnet die Datenquelle der Verbindungsart zu", () => {
     expect(chargePointConnection("loxone")).toBe("modbus");
     expect(chargePointConnection("ocpp")).toBe("ocpp");
+  });
+});
+
+describe("Vier Anbindungen einer Station", () => {
+  const modbusOnly = { data_source: "loxone", ocpp_link: "none" };
+  const modbusAicono = { data_source: "loxone", ocpp_link: "aicono" };
+  const modbusExternal = { data_source: "loxone", ocpp_link: "external" };
+  const ocppOnly = { data_source: "ocpp", ocpp_link: "aicono" };
+
+  it("ordnet Regelung und OCPP-Verbindung den vier Anbindungen zu", () => {
+    expect(stationConnection(modbusOnly)).toBe("modbus_only");
+    expect(stationConnection(modbusAicono)).toBe("modbus_ocpp_aicono");
+    expect(stationConnection(modbusExternal)).toBe("modbus_ocpp_external");
+    expect(stationConnection(ocppOnly)).toBe("ocpp_only");
+  });
+  it("ohne Modbus-Regelung ist die Verbindung immer OCPP an AICONO, auch bei fehlendem oder falschem Wert", () => {
+    expect(ocppLinkOf({ data_source: "ocpp", ocpp_link: "external" })).toBe("aicono");
+    expect(ocppLinkOf({ data_source: null })).toBe("aicono");
+    expect(ocppLinkOf({ data_source: "loxone" })).toBe("none");
+  });
+  it("OCPP-Reiter nur mit OCPP an AICONO", () => {
+    expect(visibleChargePointTabs("loxone", "aicono")).toEqual([...CHARGE_POINT_TABS]);
+    expect(visibleChargePointTabs("loxone", "external")).not.toContain("ocpp-log");
+    expect(visibleChargePointTabs("loxone", "none")).not.toContain("access");
+    expect(visibleChargePointTabs("ocpp", "aicono")).toEqual([...CHARGE_POINT_TABS]);
+  });
+  it("Ladevorgänge aus Modbus nur ohne OCPP an AICONO", () => {
+    expect(sessionsFromModbus(modbusOnly)).toBe(true);
+    expect(sessionsFromModbus(modbusExternal)).toBe(true);
+    expect(sessionsFromModbus(modbusAicono)).toBe(false);
+    expect(sessionsFromModbus(ocppOnly)).toBe(false);
+  });
+  it("die Regelung bleibt bei Modbus: OCPP-Regler senden in keiner der drei Modbus-Anbindungen", () => {
+    for (const cp of [modbusOnly, modbusAicono, modbusExternal]) expect(isOcppControlled(cp)).toBe(false);
+    expect(isOcppControlled(ocppOnly)).toBe(true);
+  });
+  it("ein markierter Eintrag bleibt auch nach Teil B gesperrt", () => {
+    expect(isOcppControlled({ ...ocppOnly, controlled_by_charge_point_id: "x" })).toBe(false);
   });
 });

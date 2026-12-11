@@ -67,6 +67,7 @@ async function applyEvent(eventId: string) {
 
   // CP-Stammdaten zu device_ref_ids holen
   const cpIds = devices.filter((d) => d.device_type === "charge_point").map((d) => d.device_ref_id);
+  const stationEms = new Set<string>();
   const cpMap = new Map<string, { id: string; ocpp_id: string; ws_connected: boolean; supports_charging_profile: boolean | null; max_power_kw: number }>();
   if (cpIds.length > 0) {
     const { data: cps } = await admin
@@ -76,6 +77,8 @@ async function applyEvent(eventId: string) {
       .in("id", cpIds);
     // Modbus-Stationen und markierte Einträge derselben Station bekommen nie ein OCPP-Ladeprofil.
     for (const cp of (cps ?? []).filter(isOcppControlled)) cpMap.set(cp.id, cp);
+    // Stationen mit Modbus-Regelung: die Abregelung wirkt dort über das Energiemanagement (Register 1200), nicht über OCPP.
+    for (const cp of (cps ?? []).filter((c: any) => !isOcppControlled(c))) stationEms.add(cp.id);
   }
 
   const applied: any[] = [];
@@ -87,6 +90,10 @@ async function applyEvent(eventId: string) {
       continue;
     }
     const cp = cpMap.get(d.device_ref_id);
+    if (!cp && stationEms.has(d.device_ref_id)) {
+      applied.push({ device_id: d.id, handled_by: "station_energy_management" });
+      continue;
+    }
     if (!cp) {
       applied.push({ device_id: d.id, skipped: "cp_not_found" });
       continue;

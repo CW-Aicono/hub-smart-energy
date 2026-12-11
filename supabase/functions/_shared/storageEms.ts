@@ -30,7 +30,7 @@ export const EMS_MAX_WINDOWS = 20;
 
 export type EmsMode = "vehicle_priority" | "zero_grid" | "pv_zero_grid" | "charge_plan" | "pv_surplus" | "idle";
 export type EmsPriority = "storage" | "vehicle";
-export type EmsCapSource = "house_fuse" | "station_limit" | "house_l1" | "house_l2" | "house_l3";
+export type EmsCapSource = "house_fuse" | "station_limit" | "house_l1" | "house_l2" | "house_l3" | "curtailment";
 /**
  * Betriebsart eines Zeitfensters: Batterie aus dem Netz laden, Nullregelung, PV-Überschuss, Ruhe.
  * `grid_max` gibt es nur ohne Speicher: das Fahrzeug bekommt die maximal verfügbare Netzleistung.
@@ -204,6 +204,8 @@ export interface EmsLimitInput {
   stationKw?: number | null;
   /** Einzelphasen-Messung am Hausanschluss: Werte L1–L3 aus der aktuellen Lieferung; undefined = Gesamtleistung. */
   housePhases?: PhaseReading[] | null;
+  /** § 14a: erlaubter Netzbezug der Station während einer Abregelung des Netzbetreibers; null/undefined = keine aktiv. */
+  curtailmentKw?: number | null;
 }
 export interface EmsCap { capKw: number; by: EmsCapSource; /** Phasenrechnung; null = Messung über die Gesamtleistung. */ phase: PhaseEvaluation | null }
 
@@ -212,8 +214,18 @@ export interface EmsCap { capKw: number; by: EmsCapSource; /** Phasenrechnung; n
  * Ohne aktuellen Zählerwert ist nichts verfügbar.
  * Mit Einzelphasen-Messung gilt der kleinere Wert aus Gesamt- und Phasenrechnung; fehlen die Phasenwerte
  * oder passen sie nicht zur Gesamtleistung, bleibt es bei der Gesamtrechnung (phase.status sagt warum).
+ * Eine aktive Abregelung des Netzbetreibers (§ 14a) begrenzt zusätzlich: der kleinere Wert gilt.
  */
 export function availableGridKw(i: EmsLimitInput): EmsCap | null {
+  const base = fuseGridKw(i);
+  const curtailment = i.curtailmentKw;
+  // Ohne eingetragene Sicherungen bleibt es bei „Grenzen fehlen“ (kein Netzbezug in den Betriebsarten, die eine Grenze verlangen).
+  if (!base || curtailment === null || curtailment === undefined || !Number.isFinite(curtailment)) return base;
+  const capKw = Math.max(0, floor1(curtailment));
+  return capKw < base.capKw ? { capKw, by: "curtailment", phase: base.phase } : base;
+}
+
+function fuseGridKw(i: EmsLimitInput): EmsCap | null {
   const total = totalGridKw(i);
   if (!total || i.housePhases === undefined) return total ? { ...total, phase: null } : null;
   const noGrid = i.gridKw === null || !Number.isFinite(i.gridKw);

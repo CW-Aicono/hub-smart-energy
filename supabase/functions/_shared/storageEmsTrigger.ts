@@ -1,4 +1,5 @@
 import { resolveMeterPower } from "./meterPower.ts";
+import { fetchStationCurtailmentKw } from "./gridCurtailment.ts";
 import { availableGridKw, needsFastRun, stationGridKwFromSensors, stationPower, vehicleChargingFromSensors } from "./storageEms.ts";
 import type { LoxoneSensorValue } from "./loxoneChargePointLive.ts";
 import { fetchHouseFuseA, runZeroGridStorages } from "./zeroGrid.ts";
@@ -30,7 +31,9 @@ export async function triggerFastEmsRuns(admin: any, locationIntegrationId: stri
             // Die Sensoren stammen aus der Lieferung, die diesen Lauf ausgelöst hat – nur mit einem Zählerwert aus dem Snapshot vergleichbar.
             stationKw: reference.source === "snapshot" ? stationPower({ measuredKw: stationGridKwFromSensors(s.register_bindings, sensors), lastSetpointKw }).kw : lastSetpointKw,
             // Einzelphasen-Messung: dieselbe Rechnung wie im Regler, mit den Werten dieser Lieferung.
-            housePhases: s.house_measure_mode === "phase" ? housePhasesFromSensors(s.house_phase_bindings, s.register_bindings, sensors) : undefined });
+            housePhases: s.house_measure_mode === "phase" ? housePhasesFromSensors(s.house_phase_bindings, s.register_bindings, sensors) : undefined,
+            // § 14a: dieselbe Grenze wie im Regler.
+            curtailmentKw: await fetchStationCurtailmentKw(admin, s, now) });
         }
       }
       const reason = needsFastRun({ vehicleCharging, storedVehicleCharging: s.ems_vehicle_charging, lastSetpointKw, cap });

@@ -11,6 +11,7 @@ import {
   isConnectorActive, targetAmps, wToAmps, type MeterSample, type PvAllocation, type PvChargingMode,
 } from "../_shared/chargingMode.ts";
 import { runZeroGridStorages } from "../_shared/zeroGrid.ts";
+import { runModbusSessions } from "../_shared/modbusSessionRunner.ts";
 import { runStorageHeartbeats } from "../_shared/storageHeartbeat.ts";
 import { toMiniserverSetpoint } from "../_shared/elmiAio.ts";
 
@@ -121,6 +122,13 @@ Deno.serve(async (req) => {
         zeroGrid = await runZeroGridStorages(admin);
       } catch (e) {
         console.error("[zero-grid]", (e as Error).message);
+      }
+      // Ladevorgänge aus Modbus: erst nach dem Senden der Sollwerte, unabhängig von Betriebsart und Pause.
+      // Ein Fehler hier bricht den Lauf nicht ab.
+      try {
+        await runModbusSessions(admin);
+      } catch (e) {
+        console.error("[modbus-sessions]", (e as Error).message);
       }
     }
 

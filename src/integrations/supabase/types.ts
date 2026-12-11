@@ -1793,6 +1793,7 @@ export type Database = {
           model: string | null
           name: string
           ocpp_id: string | null
+          ocpp_link: string | null
           ocpp_password: string | null
           photo_url: string | null
           power_limit_schedule: Json | null
@@ -1852,6 +1853,7 @@ export type Database = {
           model?: string | null
           name: string
           ocpp_id?: string | null
+          ocpp_link?: string | null
           ocpp_password?: string | null
           photo_url?: string | null
           power_limit_schedule?: Json | null
@@ -1910,6 +1912,7 @@ export type Database = {
           model?: string | null
           name?: string
           ocpp_id?: string | null
+          ocpp_link?: string | null
           ocpp_password?: string | null
           photo_url?: string | null
           power_limit_schedule?: Json | null
@@ -2561,14 +2564,20 @@ export type Database = {
           connector_id: number
           created_at: string
           energy_kwh: number
+          energy_source: string | null
+          ev_soc_end_pct: number | null
+          ev_soc_start_pct: number | null
           id: string
           id_tag: string | null
           meter_start: number | null
           meter_stop: number | null
+          modbus_state: Json | null
           ocmf_finalized_at: string | null
           ocmf_payload: string | null
           ocmf_public_key_fingerprint: string | null
           ocmf_status: string | null
+          peak_power_kw: number | null
+          source: string
           start_time: string
           status: string
           stop_reason: string | null
@@ -2582,14 +2591,20 @@ export type Database = {
           connector_id?: number
           created_at?: string
           energy_kwh?: number
+          energy_source?: string | null
+          ev_soc_end_pct?: number | null
+          ev_soc_start_pct?: number | null
           id?: string
           id_tag?: string | null
           meter_start?: number | null
           meter_stop?: number | null
+          modbus_state?: Json | null
           ocmf_finalized_at?: string | null
           ocmf_payload?: string | null
           ocmf_public_key_fingerprint?: string | null
           ocmf_status?: string | null
+          peak_power_kw?: number | null
+          source?: string
           start_time?: string
           status?: string
           stop_reason?: string | null
@@ -2602,14 +2617,20 @@ export type Database = {
           connector_id?: number
           created_at?: string
           energy_kwh?: number
+          energy_source?: string | null
+          ev_soc_end_pct?: number | null
+          ev_soc_start_pct?: number | null
           id?: string
           id_tag?: string | null
           meter_start?: number | null
           meter_stop?: number | null
+          modbus_state?: Json | null
           ocmf_finalized_at?: string | null
           ocmf_payload?: string | null
           ocmf_public_key_fingerprint?: string | null
           ocmf_status?: string | null
+          peak_power_kw?: number | null
+          source?: string
           start_time?: string
           status?: string
           stop_reason?: string | null

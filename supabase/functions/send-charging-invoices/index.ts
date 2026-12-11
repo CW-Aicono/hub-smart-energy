@@ -483,6 +483,8 @@ serve(async (req) => {
           .select("*")
           .eq("tenant_id", tenantId)
           .eq("status", "completed")
+          // Ladevorgänge aus Modbus sind Information und werden nie abgerechnet.
+          .eq("source", "ocpp")
           .gte("start_time", period.from + "T00:00:00Z")
           .lte("start_time", period.to + "T23:59:59Z")
           .order("start_time", { ascending: true });

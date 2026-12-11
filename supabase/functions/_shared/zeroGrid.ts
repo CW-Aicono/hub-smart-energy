@@ -8,6 +8,7 @@ import { bookingNote, creditDeltaKwh, debitDeltaKwh, parseBooking, socCapKwh, ty
 import { sendSetpointWithRetry } from "./heartbeatReliability.ts";
 import { sendLoxoneValue } from "./loxoneCommand.ts";
 import { housePhasesFromSensors, stationCurrentDeviationA } from "./phaseLimit.ts";
+import { fetchStationCurtailmentKw } from "./gridCurtailment.ts";
 
 const STORAGE_COLUMNS = "id, tenant_id, location_id, charge_point_id, device_template, register_bindings, min_setpoint_kw, setpoint_send_factor, heartbeat_mode, max_charge_kw, max_discharge_kw, current_soc_pct, soc_updated_at, last_setpoint_kw, setpoint_integration_id, setpoint_control_uuid, zero_ref_meter_id, zero_grid_enabled, zero_schedule_mode, zero_window_start, zero_window_end, zero_buffer_kw, min_soc_pct, heartbeat_enabled, heartbeat_control_uuid, has_battery, ems_charge_plan, ems_pv_surplus, ems_priority, station_limit_a, ems_margin_kw, ems_schedule, ems_pv_min_kw, ems_pv_buffer_kw, ems_pv_low_since, ems_last_mode, min_setpoint_guard_since, min_setpoint_confirmed_at, house_measure_mode, house_phase_bindings, ems_vehicle_charging, capacity_kwh, efficiency_pct, pv_credit_enabled, pv_credit_deduct_vehicle, pv_credit_last_booked_at";
 
@@ -173,6 +174,8 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
       const snapshotFresh = !!before.fetchedAt && now.getTime() - new Date(before.fetchedAt).getTime() <= EMS_VEHICLE_MAX_AGE_MS;
       const vehicleCharging = snapshotFresh && vehicleChargingFromSensors(s.register_bindings, before.sensors);
       const houseFuseA = await fetchHouseFuseA(admin, s);
+      // § 14a: eine aktive Abregelung des Netzbetreibers begrenzt den Netzbezug der Station.
+      const curtailmentKw = await fetchStationCurtailmentKw(admin, s, now);
       // Gemessene Stationsleistung (1070/1072) nur aus derselben Lieferung wie der Hausanschluss; sonst rechnet der Regler mit dem letzten Sollwert.
       const sameDelivery = snapshotFresh && reference?.source === "snapshot" && !!reference.measuredAt
         && Math.abs(new Date(reference.measuredAt).getTime() - new Date(before.fetchedAt as string).getTime()) <= SAME_DELIVERY_MS;
@@ -227,6 +230,7 @@ export async function runZeroGridStorages(admin: any, now = new Date(), opts: { 
         houseFuseA,
         stationLimitA: num(s.station_limit_a),
         marginKw: Number(s.ems_margin_kw ?? 2),
+        curtailmentKw,
         pvCreditKwh: pv ? pv.balanceKwh : null,
       });
       const { setpointKw, state } = decision;

@@ -820,6 +820,13 @@
       "when": 1796970526181,
       "tag": "0116_solar_min_charge_power_floor",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1796971057408,
+      "tag": "0117_station_ocpp_link_modbus_sessions",
+      "breakpoints": true
     }
   ]
 }
