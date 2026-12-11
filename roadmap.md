@@ -363,16 +363,18 @@
 - [ ] Stand 11.12. 12:20 UTC: Umzug bei 372.625 von 628.659; zwischen 12:10 und 12:16 UTC drei Anstöße am Zeitlimit abgebrochen und vollständig zurückgenommen, seitdem kleinere Teilschritte (625–1.250) und deutlich langsamer; Ursache nicht bestätigt (aktuelle Datenbank-Messwerte nicht abrufbar). Nichts geändert, Umzug läuft weiter.
 - [x] Abgebrochene Anstöße des Umzugs in der Karte sichtbar (v1.69.1, Migration 0129: Anzahl, letzter Abbruch, Art); Schritt- und Anstoßfunktion des laufenden Umzugs unverändert
 - [ ] Nach dem Umzug: Anhalten nach wiederholtem Abbruch am Zeitlimit prüfen (heute nur Anzeige)
-- [ ] Datenbankgröße bis zum Abschluss des Umzugs nicht ändern (Leon, 11.12.); danach neu messen und berichten
+- [x] Datenbankgröße bis zum Abschluss nicht geändert (Leon, 11.12.); Umzug beendet und Daten bereinigt
 - [ ] Stand 11.12. 13:00 UTC: Umzug auf Wunsch von Leon angehalten (12:56 UTC, `paused`/`manual`) bei 415.125 von 628.659; 213.534 Messwerte liegen noch am alten Eintrag. Staging-Datenbank seit 12:38 UTC überlastet (Anwendung 504/522), 6 Minuten nach dem Anhalten nicht erholt; Ursache nicht bestätigt
 - [x] Neustart des Staging-Backends 11.12. 13:08 UTC (von Leon freigegeben): ab 13:22 UTC fehlerfrei, ELMI-Regellauf 13:24 UTC ohne Sendefehler; Ursache der Störung (12:33–13:21 UTC) nicht bestätigt
-- [ ] Staging-Datenbank im Normalbetrieb neu messen und berichten (Speicher, Verbindungen, langsame Abfragen), bevor über die Größe entschieden wird
+- [x] (ersetzt durch die Messung nach 24 h, siehe unten) Staging-Datenbank im Normalbetrieb neu messen
 - [x] Entscheidung Leon 11.12.: Umzug nicht fortsetzen. Zusammenführen zieht keine Rohmesswerte mehr um (v1.69.2, Migration 0130, 12 SQL-Tests), Karte/Bericht/Handbuch angepasst
-- [ ] Wartet auf Nutzer: ELMI-Zusammenführung in Staging ausführen (ohne Messwerte: 11 Ladevorgänge, Zählerstände, Protokolle) – erst nach Leons Rückmeldung zur Erklärung
+- [x] (entfällt) ELMI-Zusammenführung in Staging – Entscheidung Leon 11.12.: alter OCPP-Eintrag wird nicht mehr gebraucht
+- [x] Einmalige Bereinigung in Staging 11.12. 13:49–14:16 UTC (keine Migration): alter OCPP-Eintrag samt Zähler gelöscht, 628.659 Messwerte (213.534 am alten Eintrag, 415.125 an der ELMI über die Umzugsschritte bestimmt) und 46.357 Zählerstände in Paketen entfernt; vorher CSV-Sicherung (11 Ladevorgänge / 351,163 kWh), keine Rechnungsverweise; Umzugs-Job weg; Anzahlen im CHANGELOG
+- [ ] Wartet auf Zeit/Leon: Staging-Datenbank nach 24 h Normalbetrieb neu messen (ab 12.12. 14:20 UTC; Ausgangswert 14:17 UTC: Speicher 68 %, Datenträger 48 %, 19/60 Verbindungen, 5,23 GB), erst dann über die Größe entscheiden; dabei klären, ob der frei gewordene Platz in `ocpp_meter_samples` (958 MB) zurückgegeben werden soll
 - [ ] Vorschlag (Entscheidung Leon): Aufbewahrungsfrist für OCPP-Rohmesswerte, z. B. 90 Tage, entlastet die Datenbank dauerhaft, löscht aber Daten
 - [x] Erklärt, warum Daten umziehen und welche anderen Wege es gibt (11.12.)
 - [x] (überholt) Messwert-Umzug bis zum Abschluss beobachten – Umzug wird nicht fortgesetzt
-- [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download), sobald die Zusammenführung durch ist
+- [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download) – erst möglich, wenn es wieder einen Doppel-Eintrag gibt; in Staging gibt es keinen mehr
 - [x] Teil B Schritt 3b (v1.69.0, Staging): „Nur OCPP“ mit einem gemeinsamen Profil (`singleProfileLimit.ts`, Migration 0128), Wechsel der Anbindung in fester Reihenfolge (`station-ocpp-control`), OCPP-/Modbus-Werte nebeneinander, `configurationProbe.ts` nur Abfragen (Code)
 - [ ] Extern (wartet auf Leon): Test-Container des OCPP-Servers auf Hetzner neu ausrollen, damit die Konfigurationsabfrage an ELMI-Stationen nur noch abfragt; Live-Container unverändert lassen
 - [ ] Wartet auf Nutzer: echten Wechsel der Anbindung und das eine OCPP-Profil an einer Station prüfen (in Staging gibt es keine ELMI mit OCPP an AICONO); Antwort der ELMI auf `ChargePointMaxProfile` in W melden
