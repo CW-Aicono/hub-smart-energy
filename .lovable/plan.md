@@ -50,7 +50,6 @@ Die Auswahl allein reicht nicht. Diese Version behebt die Lücken des PV-Reglers
 - Beim Wechsel auf Sofortladen wird die PV-Begrenzung sofort entfernt.
 - Einmalig je Wallbox wird die alte PV-Begrenzung für die ganze Wallbox gelöscht, bevor die neue je Anschluss gilt. Es bleibt kein Restprofil zurück.
 - Die Begrenzung wird je Anschluss gesendet. Kann eine Wallbox nur als Ganzes begrenzt werden, gilt der höhere Wert; die Oberfläche weist darauf hin.
-- „Nacheinander laden“ und „Gleichmäßig“ bleiben wie heute in der Gruppen-Einstellung wählbar.
 - Leistungsgrenze, Lastmanagement am Standort und Günstig-Laden bleiben unverändert und haben weiter Vorrang vor dem Lademodus.
 - Ohne Verzögerung kann der Modus „PV-Überschuss“ bei wechselnder Bewölkung bei jedem Lauf (alle 3 Minuten) schalten. Die Verzögerungen sind der nächste Schritt.
 
