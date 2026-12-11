@@ -1,5 +1,12 @@
 # Roadmap
 
+## Zähler-Sichtbarkeit je Benutzer (11.12., Leon) – angehalten vor der Umsetzung
+- [x] Konzept v3 mit vier Ergänzungen freigegeben (RESTRICTIVE-Policy für SELECT/INSERT/UPDATE/DELETE; `valid_to IS NULL OR now() <= valid_to`, ebenso `move_out_date`; `readable_meter_windows()` mit Zeitraum, Teil-Wochen/-Monate aus 5-Minuten-Werten; Guard-Test prüft Policy- und Funktionstext, Endpunkte von `loxone-api`, `shelly-api`, `schneider-api`, `pv-forecast`). Leon 11.12.: in Staging jetzt einspielen, trotz laufender 24-h-Messung.
+- [x] Nur gelesen, nichts geändert (weder Code noch Datenbank): 140 Zähler in 2 Tenants, 2 Nutzer mit Rolle `user`, 1 verknüpfter Mieterstrom-Nutzer; alle Zählertabellen haben nur permissive Tenant-Policies; 32 für angemeldete Nutzer aufrufbare SECURITY-DEFINER-Funktionen lesen Zählerdaten, 18 davon sind auch ohne Anmeldung aufrufbar (u. a. `get_power_series_auto`, `latest_meter_cumulative`, `get_meter_totals_auto`, `merge_duplicate_meter`, `refresh_meter_*`); `meter_data_quality_v` läuft mit `security_invoker`.
+- [ ] Offen, noch nicht begonnen: Migration (in `drizzle/migrations` und `supabase/migrations`), `can_read_meter`, `readable_meter_windows`, `user_meter_access` mit Trigger/Audit/RPC, Policies je Tabelle, Prüfung in jeder Funktion, Edge Functions, Oberfläche, Handbuch in 4 Sprachen, Tests, CHANGELOG, Version.
+- [ ] Offen: EXPLAIN (ANALYZE, BUFFERS) vorher/nachher als Mieter und als Admin. Der lesende Datenbankzugang kann nicht als Benutzer abfragen; dafür ist ein eigener Weg nötig (noch nicht festgelegt). Vorher-Messung fehlt noch.
+- [ ] Wartet auf Leon: Fortsetzen (Hinweis vom 11.12.: Guthaben des Workspace reicht bei weiterer Arbeit möglicherweise nicht bis zur nächsten Aufladung).
+
 ## ELMI: Heartbeat-Senden und verzögerte Rückmeldung (10.12., Leon)
 - [x] v1.62.1: getrennte Anzeige, fünf Minuten ohne passende Rückmeldung, keine Regelpause; 137 Tests grün, echte ELMI auf Desktop/Mobil geprüft (nichts gespeichert), drei Funktionen in Staging eingespielt.
 - [ ] Extern: Live-Deploy der betroffenen Funktionen und Oberfläche.
