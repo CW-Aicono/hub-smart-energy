@@ -349,7 +349,7 @@ Ein gemeinsamer Ablauf in drei Schritten:
 
 - Die Vorlage bestimmt, was die Ladepunkt-Seite zeigt. Mit „ELMI Power AiO 360“ erscheint alles Bisherige: Einrichtung der Station, Energiemanagement mit Wochenplan, Nullregelung, PV-Laden, PV-Konto, Einzelphasen, Registertabelle, Regelverlauf, Heartbeat.
 - Mit einer anderen Vorlage ändert sich die Oberfläche entsprechend, z. B. die OCPP-Karten für Lademodi, Leistungsgrenze und Lastmanagement.
-- Vorlage und Anbindung stehen sichtbar auf der Ladepunkt-Seite. Die Anbindung lässt sich später ändern (wie in Teil B). Die Vorlage können nur Portal-Admins korrigieren, über eine eigene Funktion mit Rückfrage und Protokoll; weg von der ELMI nur, wenn kein Speicher verknüpft ist.
+- Die Anbindung lässt sich später ändern (wie in Teil B). Die Vorlage können nur Portal-Admins korrigieren, über eine eigene Funktion mit Rückfrage und Protokoll; weg von der ELMI nur, wenn kein Speicher verknüpft ist.
 
 ### Vorlage „ELMI Power AiO 360“
 
@@ -380,10 +380,6 @@ Ein gemeinsamer Ablauf in drei Schritten:
 - Datenbank: direktes Ändern der Vorlage wird abgelehnt; Anbindung, die die Vorlage nicht kann, wird abgelehnt.
 - Browser: Station neu anlegen mit jeder der vier Anbindungen, Desktop und schmal.
 
-### Offen für Teil C
-
-- Nach der Umsetzung legst du eine Station von Hand neu an und meldest, ob alles so erscheint wie gedacht.
-
 ## Teil D (v1.68.0) – Statisches Lastmanagement ohne Messgerät
 
 Heute regelt die ELMI ohne Messwert vom Hausanschluss auf 0 kW.
@@ -407,7 +403,6 @@ Im Energiemanagement der Station, bewusst zu wählen:
 - Beim Umschalten auf „Statisch“ erscheint eine Rückfrage: „Nur wählen, wenn an diesem Anschluss ausschließlich die Station hängt.“
 - Nullregelung, PV-Überschuss und PV-Konto brauchen weiter einen Messwert am Hausanschluss. Im statischen Betrieb sind diese Betriebsarten ausgegraut, mit Hinweis. Batterie laden und Entladen nach Zeitplan bleiben nutzbar.
 - „Dynamisch“ bleibt Standard und rechnet unverändert; bestehende Stationen ändern sich nicht.
-- Der Regelverlauf zeigt die Art des Lastmanagements und die begrenzende Größe.
 
 ### Technische Details Teil D
 
@@ -428,9 +423,3 @@ Im Energiemanagement der Station, bewusst zu wählen:
 ### Festlegung für Teil D (von dir bestätigt)
 
 1. Im statischen Betrieb sind Nullregelung, PV-Überschuss und PV-Konto nicht wählbar, weil sie ohne Messwert am Hausanschluss nicht rechnen können.
-
-## Optionale Ideen
-
-- Lademodus nach Zeitplan oder durch den Fahrer in der Lade-App.
-- PV-Prognose für Zielladen und „Min + PV“ an sonnenarmen Tagen nutzen.
-- ELMI: Fahrzeug-Lademodi je Ladepunkt A und B über das Energiemanagement.
