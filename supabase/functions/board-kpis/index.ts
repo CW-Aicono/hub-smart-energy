@@ -1,3 +1,4 @@
+import { meterDataClient } from "../_shared/meterAccess.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
@@ -32,6 +33,8 @@ serve(async (req) => {
     if (userErr || !userData?.user) return json({ error: "Nicht authentifiziert" }, 401, corsHeaders);
 
     const db = createClient(supabaseUrl, serviceKey);
+    // Zählerdaten mit den Rechten des Aufrufers lesen (Zähler-Sichtbarkeit).
+    const mdb = await meterDataClient(req, db);
     const { data: profile } = await db.from("profiles").select("tenant_id").eq("user_id", userData.user.id).single();
     const tenantId = profile?.tenant_id as string | undefined;
     if (!tenantId) return json({ error: "Kein Mandant zugeordnet" }, 403, corsHeaders);
@@ -66,7 +69,7 @@ serve(async (req) => {
     const gateways = (gwRes.data ?? []) as Array<{ id: string; last_heartbeat_at: string | null }>;
 
     // ── Meter-Lookup für location/energy-Auflösung
-    const { data: metersData } = await db
+    const { data: metersData } = await mdb
       .from("meters")
       .select("id, location_id, energy_type")
       .eq("tenant_id", tenantId)
@@ -76,13 +79,13 @@ serve(async (req) => {
 
     // ── meter_period_totals aktuelles Jahr + Vorjahr parallel
     const [ytdRes, lastYtdRes] = await Promise.all([
-      db.from("meter_period_totals")
+      mdb.from("meter_period_totals")
         .select("meter_id, period_type, period_start, total_value, energy_type")
         .eq("tenant_id", tenantId)
         .eq("period_type", "day")
         .gte("period_start", firstOfYearStr)
         .lte("period_start", todayStr),
-      db.from("meter_period_totals")
+      mdb.from("meter_period_totals")
         .select("meter_id, period_type, period_start, total_value, energy_type")
         .eq("tenant_id", tenantId)
         .eq("period_type", "day")
@@ -148,8 +151,8 @@ serve(async (req) => {
 
     // ── PV-Ertrag
     const [pvMonthRes, pvYtdRes] = await Promise.all([
-      db.from("pv_actual_hourly").select("actual_kwh").eq("tenant_id", tenantId).gte("hour_start", firstOfMonthIso),
-      db.from("pv_actual_hourly").select("actual_kwh").eq("tenant_id", tenantId).gte("hour_start", firstOfYearIso),
+      mdb.from("pv_actual_hourly").select("actual_kwh").eq("tenant_id", tenantId).gte("hour_start", firstOfMonthIso),
+      mdb.from("pv_actual_hourly").select("actual_kwh").eq("tenant_id", tenantId).gte("hour_start", firstOfYearIso),
     ]);
     const pv_yield_month = sum(pvMonthRes.data, "actual_kwh");
     const pv_yield_ytd = sum(pvYtdRes.data, "actual_kwh");

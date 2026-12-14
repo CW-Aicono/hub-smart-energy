@@ -1,5 +1,6 @@
 import { triggerFastEmsRuns } from "../_shared/storageEmsTrigger.ts";
 import { isInternalCaller } from "../_shared/internalAuth.ts";
+import { withSensorEgressFilter } from "../_shared/meterAccess.ts";
 import { socSyncPlans } from "../_shared/storageSoc.ts";
 import { saveLoxoneChargePointOnline } from "../_shared/loxoneChargePointOnline.ts";
 import { isWriteOnlyControlType, shouldSkipStateRead } from "../_shared/loxoneReadGuard.ts";
@@ -922,7 +923,8 @@ async function syncBatterySoc(
   }
 }
 
-serve(async (req) => {
+// Jede Antwort mit Sensorliste wird für den Aufrufer gefiltert (Zähler-Sichtbarkeit).
+serve(withSensorEgressFilter(async (req) => {
   const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -2898,4 +2900,4 @@ serve(async (req) => {
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
-});
+}));

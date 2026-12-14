@@ -918,6 +918,34 @@
       "when": 1796995591579,
       "tag": "0130_merge_without_samples",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1797224993983,
+      "tag": "0131_meter_visibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797225319339,
+      "tag": "0132_meter_visibility_selftest",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1797225398910,
+      "tag": "0133_meter_visibility_fast_windows",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1797225836535,
+      "tag": "0134_meter_visibility_sensor_snapshots",
+      "breakpoints": true
     }
   ]
 }

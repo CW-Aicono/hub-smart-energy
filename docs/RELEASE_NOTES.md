@@ -1,5 +1,13 @@
 # Versionshinweise
 
+## v1.70.0 – 14.12.2026
+- Zähler-Sichtbarkeit je Benutzer: Tenant-Admins legen im Zähler unter „Bearbeiten“ → „Sichtbarkeit & Zugriff“ fest, ob alle Benutzer des Tenants oder nur ausgewählte Benutzer einen Zähler sehen.
+- Freigaben haben „Gültig ab“ und „Gültig bis“. Ein Benutzer sieht nur Werte aus diesem Zeitraum – ein neuer Mieter also keine Werte des Vormieters. Leeres „Gültig bis“ heißt unbefristet.
+- Die Einschränkung gilt überall: Zählerliste, Messwerte, Summen, Live-Werte, Alarme, Exporte, Kennzahlen, Copilot und automatische Berichte. Tenant-Admins sehen weiterhin alle Zähler ihres Tenants.
+- Ein virtueller Zähler ist für einen Benutzer nur sichtbar, wenn er alle Quellen sehen darf. Mieterstrom-Nutzer sehen ihren Zähler nur innerhalb der Vertragslaufzeit.
+- Jede Änderung der Sichtbarkeit und jeder Freigabe wird protokolliert.
+- Behoben: Die Zählerübersicht konnte beim ersten Öffnen mit einer Fehlermeldung stehen bleiben.
+
 ## v1.69.2 – 11.12.2026
 - Zusammenführen eines OCPP-Doppeleintrags mit einer Station: Die alten Rohmesswerte (Leistung, Strom, Spannung im Minutentakt) ziehen nicht mehr um und bleiben am archivierten alten Eintrag erhalten. Ladevorgänge, Zählerstände und Zuordnungen ziehen wie bisher um.
 - Ein begonnener Umzug der Messwerte lässt sich beenden; der Abschlussbericht weist ihn aus.

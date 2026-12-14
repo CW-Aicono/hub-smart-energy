@@ -1,3 +1,4 @@
+import { meterDataClient } from "../_shared/meterAccess.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -41,7 +42,9 @@ async function resolveAuth(req: Request) {
   const { data: profile } = await db.from("profiles").select("tenant_id").eq("user_id", userId).single();
   if (!profile?.tenant_id) throw { status: 403, message: "Kein Mandant zugeordnet" };
 
-  return { userId, tenantId: profile.tenant_id, db };
+  // Zählerdaten mit den Rechten des Aufrufers lesen (Zähler-Sichtbarkeit).
+  const mdb = await meterDataClient(req, db);
+  return { userId, tenantId: profile.tenant_id, db, mdb };
 }
 
 // ── AI Gateway call helper ─────────────────────────────────────────────
@@ -89,7 +92,7 @@ async function callAI(messages: any[], tools: any[], toolName: string) {
 
 // ── Investment Analysis handler ────────────────────────────────────────
 async function handleInvestmentAnalysis(
-  db: any, tenantId: string, userId: string,
+  db: any, mdb: any, tenantId: string, userId: string,
   targetLocationIds: string[], input_params: any, analysisType: string
 ) {
   const { data: locations, error: locError } = await db
@@ -106,7 +109,7 @@ async function handleInvestmentAnalysis(
       db.from("pv_forecast_settings").select("*").eq("location_id", loc.id).eq("is_active", true),
       db.from("energy_storages").select("*").eq("tenant_id", tenantId).eq("location_id", loc.id),
       db.from("energy_prices").select("*").eq("tenant_id", tenantId).eq("location_id", loc.id).order("valid_from", { ascending: false }).limit(5),
-      db.from("meters").select("id, name, energy_type, is_main_meter").eq("tenant_id", tenantId).eq("location_id", loc.id),
+      mdb.from("meters").select("id, name, energy_type, is_main_meter").eq("tenant_id", tenantId).eq("location_id", loc.id),
       db.from("spot_prices").select("price_eur_mwh, hour_start").order("hour_start", { ascending: false }).limit(48),
     ]);
     locationData.push({ location: loc, pvSettings: pvSettings || [], storages: storages || [], prices: prices || [], meters: meters || [], recentSpotPrices: spotPrices || [] });
@@ -259,7 +262,7 @@ Erstelle eine vollständige Investitionsanalyse mit Empfehlungen, ROI-Szenarien 
 
 // ── Savings Potential Analysis handler ──────────────────────────────────
 async function handleSavingsPotential(
-  db: any, tenantId: string, userId: string,
+  db: any, mdb: any, tenantId: string, userId: string,
   locationId: string, periodDays: number
 ) {
   // Verify location
@@ -271,7 +274,7 @@ async function handleSavingsPotential(
   if (!location) return jsonError("Standort nicht gefunden", 404);
 
   // Get meters for this location
-  const { data: meters, error: metersError } = await db
+  const { data: meters, error: metersError } = await mdb
     .from("meters")
     .select("id, name, energy_type, is_main_meter")
     .eq("tenant_id", tenantId).eq("location_id", locationId);
@@ -302,7 +305,7 @@ async function handleSavingsPotential(
   const toDateStr = now.toISOString().slice(0, 10);
 
   // ── 1. Hourly profiles via 5-min data (aggregated to hourly averages) ──
-  const { data: hourlyRaw } = await db.rpc("get_power_readings_5min", {
+  const { data: hourlyRaw } = await mdb.rpc("get_power_readings_5min", {
     p_meter_ids: meterIds,
     p_start: fromStr,
     p_end: toStr,
@@ -354,7 +357,7 @@ async function handleSavingsPotential(
   }));
 
   // ── 2. Daily totals for weekday vs weekend comparison ──
-  const { data: dailyTotals } = await db.rpc("get_meter_daily_totals", {
+  const { data: dailyTotals } = await mdb.rpc("get_meter_daily_totals", {
     p_meter_ids: meterIds,
     p_from_date: fromDateStr,
     p_to_date: toDateStr,
@@ -391,7 +394,7 @@ async function handleSavingsPotential(
 
   if (pvSettings && pvSettings.length > 0 && pvSettings[0].pv_meter_id) {
     const pvMeterId = pvSettings[0].pv_meter_id;
-    const { data: pvDaily } = await db.rpc("get_meter_period_sums", {
+    const { data: pvDaily } = await mdb.rpc("get_meter_period_sums", {
       p_meter_ids: [pvMeterId],
       p_from_date: fromDateStr,
       p_to_date: toDateStr,
@@ -401,7 +404,7 @@ async function handleSavingsPotential(
     // Main meter consumption
     const mainMeter = meters.find((m: any) => m.is_main_meter);
     if (mainMeter && totalPvKwh > 0) {
-      const { data: mainDaily } = await db.rpc("get_meter_period_sums", {
+      const { data: mainDaily } = await mdb.rpc("get_meter_period_sums", {
         p_meter_ids: [mainMeter.id],
         p_from_date: fromDateStr,
         p_to_date: toDateStr,
@@ -562,7 +565,7 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { userId, tenantId, db } = await resolveAuth(req);
+    const { userId, tenantId, db, mdb } = await resolveAuth(req);
     const body = await req.json();
     const { location_id, location_ids, input_params = {}, analysis_mode } = body;
 
@@ -570,7 +573,7 @@ serve(async (req) => {
     if (analysis_mode === "savings_potential") {
       if (!location_id) return jsonError("Standort erforderlich", 400);
       const periodDays = body.period_days || 30;
-      return await handleSavingsPotential(db, tenantId, userId, location_id, periodDays);
+      return await handleSavingsPotential(db, mdb, tenantId, userId, location_id, periodDays);
     }
 
     // Default: investment analysis
@@ -578,7 +581,7 @@ serve(async (req) => {
     const targetLocationIds: string[] = location_ids || (location_id ? [location_id] : []);
     if (targetLocationIds.length === 0) return jsonError("Mindestens ein Standort erforderlich", 400);
 
-    return await handleInvestmentAnalysis(db, tenantId, userId, targetLocationIds, input_params, analysisType);
+    return await handleInvestmentAnalysis(db, mdb, tenantId, userId, targetLocationIds, input_params, analysisType);
   } catch (e: any) {
     if (e.status && e.message) return jsonError(e.message, e.status, e.detail);
     console.error("copilot-analysis error:", e);

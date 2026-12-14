@@ -26,6 +26,7 @@ import { requireInternalOrUser } from "../_shared/internalAuth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { resolveCaller, canAccessTenant } from "../_shared/authz.ts";
+import { filterSensorsForCaller } from "../_shared/meterAccess.ts";
 
 let corsHeaders: Record<string, string> = getCorsHeaders();
 
@@ -561,7 +562,9 @@ Deno.serve(async (req) => {
     switch (action) {
       case "getSensors": {
         const sensors = await handleGetSensors(apiUrl, tokenUrl, config.client_id, config.client_secret, config.site_id);
-        return json({ success: true, sensors });
+        const visible = await filterSensorsForCaller(req, integrationId ?? "", sensors as unknown[]);
+        if (visible.denied) return json({ error: "Forbidden" }, 403);
+        return json({ success: true, sensors: visible.sensors });
       }
 
       case "history": {

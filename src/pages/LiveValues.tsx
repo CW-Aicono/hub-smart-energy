@@ -378,13 +378,11 @@ const LiveValues = () => {
         .in("period_start", [today, firstOfMonth, firstOfYear]),
       supabase.rpc("latest_meter_cumulative" as any, { _meter_ids: meterIds }),
       liIds.length > 0
-        ? supabase
-            .from("gateway_sensor_snapshots")
-            .select("location_integration_id, sensors, fetched_at")
-            .in("location_integration_id", liIds)
-            .gte("fetched_at", new Date(Date.now() - 30 * 60 * 1000).toISOString())
-            .order("fetched_at", { ascending: false })
-            .limit(liIds.length * 3)
+        ? // Gefilterte Abfrage: Nutzer ohne Admin-Recht bekommen nur Sensoren ihrer sichtbaren Zähler.
+          supabase.rpc("readable_sensor_snapshots", {
+            _ids: liIds,
+            _since: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+          })
         : Promise.resolve({ data: [] as any[] } as any),
       supabase
         .from("sensor_readings_raw")

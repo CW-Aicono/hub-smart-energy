@@ -28,6 +28,8 @@ import type { MeterOffsetReason } from "@/lib/meterOffset";
 import { ArrowRightLeft } from "lucide-react";
 import { useLocationChargePoints } from "@/hooks/useLocationChargePoints";
 import { useChargePointGroups } from "@/hooks/useChargePointGroups";
+import { MeterAccessSection } from "./MeterAccessSection";
+import { useUserRole } from "@/hooks/useUserRole";
 
 interface Floor {
   id: string;
@@ -56,6 +58,7 @@ export const EditMeterDialog = ({ meter, open, onOpenChange, onSave }: EditMeter
   const { locationIntegrations, loading: integrationsLoading } = useLocationIntegrations(meter.location_id);
   const { t } = useTranslation();
   const T = (key: string) => t(key as any);
+  const { isAdmin, role } = useUserRole();
   const { meters: allMeters } = useMeters(meter.location_id);
   const { data: locationChargePoints = [] } = useLocationChargePoints(meter.location_id);
   const { groups: allCpGroups = [] } = useChargePointGroups();
@@ -872,6 +875,7 @@ export const EditMeterDialog = ({ meter, open, onOpenChange, onSave }: EditMeter
             <Label>Notizen</Label>
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
           </div>
+          {(isAdmin || role === "super_admin") && <MeterAccessSection meterId={meter.id} />}
         </div>
         <DialogFooter className="flex-col sm:flex-row sm:justify-between gap-2">
           <Button

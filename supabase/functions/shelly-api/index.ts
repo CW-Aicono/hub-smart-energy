@@ -1,4 +1,5 @@
 import { isInternalCaller } from "../_shared/internalAuth.ts";
+import { withSensorEgressFilter } from "../_shared/meterAccess.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
@@ -146,7 +147,8 @@ async function readSensorSnapshot(supabase: any, locationIntegrationId: string) 
   return data;
 }
 
-serve(async (req) => {
+// Jede Antwort mit Sensorliste wird für den Aufrufer gefiltert (Zähler-Sichtbarkeit).
+serve(withSensorEgressFilter(async (req) => {
   const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -580,4 +582,4 @@ serve(async (req) => {
     console.error("Shelly API error:", error);
     return new Response(JSON.stringify({ success: false, error: error instanceof Error ? error.message : "Unbekannter Fehler" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
-});
+}));

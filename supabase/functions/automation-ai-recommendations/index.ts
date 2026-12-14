@@ -1,3 +1,4 @@
+import { meterDataClient } from "../_shared/meterAccess.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -44,11 +45,13 @@ serve(async (req) => {
       });
     }
 
+    // Zählerdaten mit den Rechten des Aufrufers lesen (Zähler-Sichtbarkeit).
+    const mdb = await meterDataClient(req, supabase);
     // Fetch context data for AI analysis
     const [automationsRes, locationsRes, metersRes] = await Promise.all([
       supabase.from("location_automations").select("name, category, conditions, actions, is_active, estimated_savings_kwh").eq("tenant_id", tenantId),
       supabase.from("locations").select("id, name, type").eq("tenant_id", tenantId).eq("is_archived", false),
-      supabase.from("meters").select("id, name, energy_type, meter_type").eq("tenant_id", tenantId).limit(50),
+      mdb.from("meters").select("id, name, energy_type, meter_type").eq("tenant_id", tenantId).limit(50),
     ]);
 
     const existingRules = automationsRes.data || [];

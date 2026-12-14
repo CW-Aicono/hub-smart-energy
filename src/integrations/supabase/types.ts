@@ -9775,6 +9775,25 @@ export type Database = {
           },
         ]
       }
+      meter_visibility_guard_exemptions: {
+        Row: {
+          kind: string
+          name: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          kind: string
+          name: string
+          reason: string
+        }
+        Update: {
+          kind?: string
+          name?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       meter_weekly_totals: {
         Row: {
           bucket_start: string
@@ -9901,6 +9920,7 @@ export type Database = {
           tenant_id: string
           unit: string
           updated_at: string
+          visibility_mode: string
           volume_per_pulse: number | null
           zustandszahl: number | null
         }
@@ -9966,6 +9986,7 @@ export type Database = {
           tenant_id: string
           unit?: string
           updated_at?: string
+          visibility_mode?: string
           volume_per_pulse?: number | null
           zustandszahl?: number | null
         }
@@ -10030,6 +10051,7 @@ export type Database = {
           tenant_id?: string
           unit?: string
           updated_at?: string
+          visibility_mode?: string
           volume_per_pulse?: number | null
           zustandszahl?: number | null
         }
@@ -16936,6 +16958,65 @@ export type Database = {
           },
         ]
       }
+      user_meter_access: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          meter_id: string
+          tenant_id: string
+          updated_at: string
+          user_id: string
+          valid_from: string | null
+          valid_to: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          meter_id: string
+          tenant_id: string
+          updated_at?: string
+          user_id: string
+          valid_from?: string | null
+          valid_to?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          meter_id?: string
+          tenant_id?: string
+          updated_at?: string
+          user_id?: string
+          valid_from?: string | null
+          valid_to?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_meter_access_meter_id_fkey"
+            columns: ["meter_id"]
+            isOneToOne: false
+            referencedRelation: "meters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_meter_access_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_meter_access_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       user_preferences: {
         Row: {
           color_scheme: string
@@ -17423,6 +17504,14 @@ export type Database = {
         Args: { _by: string; _reason: string; _tenant_id: string }
         Returns: boolean
       }
+      _meter_windows: {
+        Args: { _ids: string[] }
+        Returns: {
+          from_date: string
+          meter_id: string
+          to_date: string
+        }[]
+      }
       _move_floor_to: {
         Args: { p_floor: string; p_target: string }
         Returns: undefined
@@ -17520,6 +17609,10 @@ export type Database = {
         Args: { p_tenant_id: string }
         Returns: boolean
       }
+      can_manage_meter_access: {
+        Args: { _tenant_id: string }
+        Returns: boolean
+      }
       can_manage_partner_billing: {
         Args: { p_partner: string }
         Returns: boolean
@@ -17530,6 +17623,10 @@ export type Database = {
       }
       can_portal_write: {
         Args: { _area: string; _uid: string }
+        Returns: boolean
+      }
+      can_read_meter: {
+        Args: { _at?: string; _meter_id: string }
         Returns: boolean
       }
       can_read_price_catalog: { Args: { _uid: string }; Returns: boolean }
@@ -17927,6 +18024,18 @@ export type Database = {
           status: string
         }[]
       }
+      diagnose_meter_daily_values__unscoped: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          archived_kwh: number
+          archived_source: string
+          day: string
+          five_min_kwh: number
+          live_kwh: number
+          meter_id: string
+          status: string
+        }[]
+      }
       effective_tenant_modules: {
         Args: { p_tenant: string }
         Returns: {
@@ -18093,6 +18202,10 @@ export type Database = {
         Args: { p_location_id: string }
         Returns: string
       }
+      get_location_main_meter__unscoped: {
+        Args: { p_location_id: string }
+        Returns: string
+      }
       get_meter_daily_status: {
         Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
         Returns: {
@@ -18108,7 +18221,30 @@ export type Database = {
           status: string
         }[]
       }
+      get_meter_daily_status__unscoped: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          day: string
+          delta_kwh: number
+          delta_pct: number
+          five_min_coverage_ratio: number
+          five_min_kwh: number
+          five_min_last_bucket: string
+          loxone_kwh: number
+          loxone_source: string
+          meter_id: string
+          status: string
+        }[]
+      }
       get_meter_daily_totals: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          day: string
+          meter_id: string
+          total_value: number
+        }[]
+      }
+      get_meter_daily_totals__unscoped: {
         Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
         Returns: {
           day: string
@@ -18135,7 +18271,25 @@ export type Database = {
           source: string
         }[]
       }
+      get_meter_daily_totals_split_with_fallback__unscoped: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          bezug: number
+          day: string
+          einspeisung: number
+          meter_id: string
+          source: string
+        }[]
+      }
       get_meter_daily_totals_with_fallback: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          day: string
+          meter_id: string
+          total_value: number
+        }[]
+      }
+      get_meter_daily_totals_with_fallback__unscoped: {
         Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
         Returns: {
           day: string
@@ -18150,7 +18304,21 @@ export type Database = {
           total_value: number
         }[]
       }
+      get_meter_period_sums__unscoped: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          meter_id: string
+          total_value: number
+        }[]
+      }
       get_meter_period_sums_with_fallback: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          meter_id: string
+          total_value: number
+        }[]
+      }
+      get_meter_period_sums_with_fallback__unscoped: {
         Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
         Returns: {
           meter_id: string
@@ -18182,6 +18350,17 @@ export type Database = {
           meter_id: string
         }[]
       }
+      get_meter_totals_auto__unscoped: {
+        Args: { p_from: string; p_meter_ids: string[]; p_to: string }
+        Returns: {
+          bucket_start: string
+          consumption_kwh: number
+          coverage_ratio: number
+          export_kwh: number
+          granularity: string
+          meter_id: string
+        }[]
+      }
       get_my_permission_codes: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -18191,6 +18370,14 @@ export type Database = {
         Returns: Json
       }
       get_power_readings_5min: {
+        Args: { p_end: string; p_meter_ids: string[]; p_start: string }
+        Returns: {
+          bucket: string
+          meter_id: string
+          power_avg: number
+        }[]
+      }
+      get_power_readings_5min__unscoped: {
         Args: { p_end: string; p_meter_ids: string[]; p_start: string }
         Returns: {
           bucket: string
@@ -18213,7 +18400,37 @@ export type Database = {
           resolution_minutes: number
         }[]
       }
+      get_power_series_auto__unscoped: {
+        Args: {
+          p_end: string
+          p_max_points?: number
+          p_meter_ids: string[]
+          p_start: string
+        }
+        Returns: {
+          bucket: string
+          meter_id: string
+          power_avg: number
+          power_max: number
+          resolution_minutes: number
+        }[]
+      }
       get_power_series_step: {
+        Args: {
+          p_end: string
+          p_meter_ids: string[]
+          p_start: string
+          p_step_minutes: number
+        }
+        Returns: {
+          bucket: string
+          meter_id: string
+          power_avg: number
+          power_max: number
+          resolution_minutes: number
+        }[]
+      }
+      get_power_series_step__unscoped: {
         Args: {
           p_end: string
           p_meter_ids: string[]
@@ -18454,6 +18671,14 @@ export type Database = {
           reading_at: string
         }[]
       }
+      latest_meter_cumulative__unscoped: {
+        Args: { _meter_ids: string[] }
+        Returns: {
+          kwh_total: number
+          meter_id: string
+          reading_at: string
+        }[]
+      }
       license_discount_period_amount: {
         Args: {
           p_cadence: string
@@ -18499,6 +18724,42 @@ export type Database = {
           _duplicate_id: string
           _master_id: string
         }
+        Returns: Json
+      }
+      meter_access_level: { Args: Record<PropertyKey, never>; Returns: string }
+      meter_is_virtual: { Args: { _meter_id: string }; Returns: boolean }
+      meter_read_scope_dates: {
+        Args: { _from: string; _ids: string[]; _to: string }
+        Returns: {
+          scope_bounded: boolean
+          scope_from: string
+          scope_ids: string[]
+          scope_to: string
+        }[]
+      }
+      meter_read_scope_ts: {
+        Args: { _from: string; _ids: string[]; _to: string }
+        Returns: {
+          scope_bounded: boolean
+          scope_from: string
+          scope_ids: string[]
+          scope_to: string
+        }[]
+      }
+      meter_scope_internal: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      meter_visibility_guard: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          kind: string
+          name: string
+          problem: string
+        }[]
+      }
+      meter_visibility_selftest: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       move_floor_to_building: {
@@ -18613,6 +18874,49 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      readable_meter_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      readable_meter_windows: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          bounded: boolean
+          from_date: string
+          meter_id: string
+          to_date: string
+          valid_from: string
+          valid_to: string
+        }[]
+      }
+      readable_meter_windows_bounded: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      readable_meter_windows_limited: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          from_date: string
+          meter_id: string
+          to_date: string
+          valid_from: string
+          valid_to: string
+        }[]
+      }
+      readable_meter_windows_unlimited: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          meter_id: string
+        }[]
+      }
+      readable_sensor_snapshots: {
+        Args: { _ids: string[]; _since?: string }
+        Returns: {
+          fetched_at: string
+          location_integration_id: string
+          sensors: Json
+        }[]
+      }
       refresh_meter_daily_totals: {
         Args: {
           p_from: string
@@ -18654,6 +18958,10 @@ export type Database = {
       }
       resolve_partner_branding_by_host: {
         Args: { _host: string }
+        Returns: Json
+      }
+      revoke_user_meter_access: {
+        Args: { p_meter_id: string; p_user_id: string }
         Returns: Json
       }
       rollup_meter_power_hourly: {
@@ -18700,6 +19008,10 @@ export type Database = {
         Args: { p_auto_renew: boolean; p_sale: string; p_term_months: number }
         Returns: undefined
       }
+      set_meter_visibility: {
+        Args: { p_meter_id: string; p_mode: string }
+        Returns: Json
+      }
       set_partner_invoice_status: {
         Args: { p_invoice: string; p_status: string }
         Returns: undefined
@@ -18711,6 +19023,15 @@ export type Database = {
       set_tenant_package_billing: {
         Args: { p_enabled: boolean; p_individual: string[]; p_tenant: string }
         Returns: string
+      }
+      set_user_meter_access: {
+        Args: {
+          p_meter_id: string
+          p_user_id: string
+          p_valid_from?: string
+          p_valid_to?: string
+        }
+        Returns: Json
       }
       snapshot_charge_point_uptime: {
         Args: Record<PropertyKey, never>
