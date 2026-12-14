@@ -18726,6 +18726,10 @@ export type Database = {
         }
         Returns: Json
       }
+      meter_access_bulk_selftest: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       meter_access_level: { Args: Record<PropertyKey, never>; Returns: string }
       meter_is_virtual: { Args: { _meter_id: string }; Returns: boolean }
       meter_read_scope_dates: {
@@ -19031,6 +19035,10 @@ export type Database = {
           p_valid_from?: string
           p_valid_to?: string
         }
+        Returns: Json
+      }
+      set_user_meter_access_bulk: {
+        Args: { p_changes: Json; p_user_id: string }
         Returns: Json
       }
       snapshot_charge_point_uptime: {

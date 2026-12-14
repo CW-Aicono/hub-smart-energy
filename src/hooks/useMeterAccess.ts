@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { MeterAccessGrant, MeterVisibilityMode } from "@/lib/meterAccess";
+import { isMeterAccessQuery } from "@/hooks/useUserMeterAccess";
 
 /** Sichtbarkeit eines Zählers und seine Freigaben. Änderungen laufen nur über die geprüften Datenbank-Funktionen. */
 export function useMeterAccess(meterId: string | undefined, enabled = true) {
@@ -29,8 +30,9 @@ export function useMeterAccess(meterId: string | undefined, enabled = true) {
   });
 
   const refresh = async () => {
+    // Auch die Ansichten je Benutzer (Benutzerverwaltung) zeigen danach denselben Stand.
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: key }),
+      queryClient.invalidateQueries({ predicate: (q) => isMeterAccessQuery(q.queryKey) }),
       queryClient.invalidateQueries({ queryKey: ["meters"] }),
     ]);
   };

@@ -409,6 +409,7 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
               <li>{T("manual.meter.accessItem2")}</li>
               <li>{T("manual.meter.accessItem3")}</li>
               <li>{T("manual.meter.accessItem4")}</li>
+              <li>{T("manual.meter.accessItem5")}</li>
             </ul>
           </section>
 

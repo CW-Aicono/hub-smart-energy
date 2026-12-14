@@ -946,6 +946,20 @@
       "when": 1797225836535,
       "tag": "0134_meter_visibility_sensor_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797232910753,
+      "tag": "0135_meter_access_bulk",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797232931169,
+      "tag": "0136_meter_access_bulk_selftest",
+      "breakpoints": true
     }
   ]
 }

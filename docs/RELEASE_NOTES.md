@@ -1,5 +1,11 @@
 # Versionshinweise
 
+## v1.71.0 – 14.12.2026
+- Benutzerverwaltung: Die neue Spalte „Zähler“ zeigt je Benutzer, wie viele Zähler freigegeben sind (mit den Namen beim Darüberfahren). Bei Tenant-Admins steht „Admin – sieht alle Zähler“.
+- Über „Zähler-Freigaben verwalten“ (Zeilenmenü oder Klick auf das Badge) haken Sie die Zähler eines Benutzers nach Standort an – auch alle Zähler eines Standorts auf einmal – und speichern alles in einem Schritt. Wird eine Änderung abgelehnt, wird nichts gespeichert.
+- Je Zähler ist sichtbar, worüber der Benutzer ihn sieht: „Alle Benutzer“, „Freigabe“ mit Zeitraum oder „Mieterstrom-Vertrag“ mit Ein- und Auszug. Abgelaufene Freigaben stehen ausgegraut mit Datum.
+- Das Enddatum einer Freigabe heißt jetzt überall „Gültig bis einschließlich“.
+
 ## v1.70.0 – 14.12.2026
 - Zähler-Sichtbarkeit je Benutzer: Tenant-Admins legen im Zähler unter „Bearbeiten“ → „Sichtbarkeit & Zugriff“ fest, ob alle Benutzer des Tenants oder nur ausgewählte Benutzer einen Zähler sehen.
 - Freigaben haben „Gültig ab“ und „Gültig bis“. Ein Benutzer sieht nur Werte aus diesem Zeitraum – ein neuer Mieter also keine Werte des Vormieters. Leeres „Gültig bis“ heißt unbefristet.
