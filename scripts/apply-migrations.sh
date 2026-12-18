@@ -162,6 +162,10 @@ fi
 # zirkulaeren Referenzen (real unwahrscheinlich, aber Sicherheitsnetz).
 AUTOHEAL_DEPTH=0
 AUTOHEAL_MAX_DEPTH=5
+# AUTOHEAL ist standardmaessig AUS: Ein Fehler bricht den Deploy sauber ab
+# (App-Rollback in deploy.sh), statt eigenmaechtig aeltere Migrationen erneut
+# auszufuehren. Nur fuer bewusste Reparaturlaeufe: AUTOHEAL=1 setzen.
+AUTOHEAL_ENABLED="${AUTOHEAL:-0}"
 
 # mark_applied <file>
 mark_applied() {
@@ -337,6 +341,11 @@ run_migration_with_autoheal() {
     # err bleibt unfiltered fuer das error-pattern-matching unten; gefilterte Variante geht raus
     printf '%s\n' "$err" | filter_psql_noise
 
+    if [ "$AUTOHEAL_ENABLED" != "1" ]; then
+      log "FEHLER in $(basename "$file"); AUTOHEAL ist aus (AUTOHEAL=1 nur fuer bewusste Reparatur). Abbruch."
+      return 1
+    fi
+
     # Fall 1: Tabelle fehlt
     local missing_table
     missing_table="$(echo "$err" | grep -oE 'relation "public\.[a-zA-Z_][a-zA-Z0-9_]*" does not exist' | head -1 | sed -E 's/relation "public\.([^"]+)" does not exist/\1/')"
@@ -428,9 +437,37 @@ run_migration_with_autoheal() {
   return 1
 }
 
+# Lovable legt manche Migrationen zusaetzlich als Kopie in supabase/migrations ab
+# (damit Lovable Cloud sie bekommt). Auf Live laufen sie ueber drizzle/ in der
+# richtigen Reihenfolge. Eine byte-identische supabase-Kopie wird daher nur als
+# erledigt markiert und nie selbst ausgefuehrt (sonst liefe sie vor ihren
+# Voraussetzungen, z.B. 0114 vor 0113).
+declare -A drizzle_by_hash=()
+if [ -d "$DRIZZLE_MIG_DIR" ]; then
+  for f in "${migration_files[@]}"; do
+    if [[ "$f" == "$DRIZZLE_MIG_DIR/"* ]]; then
+      drizzle_by_hash["$(sha256sum "$f" | cut -d ' ' -f 1)"]="$(basename "$f")"
+    fi
+  done
+fi
+duplicate_count=0
+
 for file in "${migration_files[@]}"; do
   filename="$(migration_key "$file")"
   escaped="$(printf '%s' "$filename" | sed "s/'/''/g")"
+
+  if [[ "$file" == "$MIG_DIR/"* ]]; then
+    file_hash="$(sha256sum "$file" | cut -d ' ' -f 1)"
+    if [ -n "${drizzle_by_hash[$file_hash]:-}" ]; then
+      already="$(psql_exec -At -c "SELECT 1 FROM public._deploy_migrations WHERE filename = '$escaped'")"
+      if [ "$already" != "1" ]; then
+        log "Kopie: $filename = drizzle/${drizzle_by_hash[$file_hash]} -> laeuft ueber drizzle, hier nur markiert"
+        mark_applied "$file"
+        duplicate_count=$((duplicate_count + 1))
+      fi
+      continue
+    fi
+  fi
 
   # Base catalogs/ELMI seeds have run by 0072. Repair here, before a pending
   # 0073/0082 can fail on falsely tracked 0072. Always finish with FC 0x04.
@@ -571,4 +608,4 @@ if [ -f "$REPO_ROOT/supabase/deploy/verify-live-release.sh" ]; then
   fi
   psql_exec -c "NOTIFY pgrst, 'reload schema';" > /dev/null
 fi
-log "Fertig: $applied_count neue, $skipped_count bereits appliziert, $autoheal_count per Auto-Heal geheilt."
+log "Fertig: $applied_count neue, $skipped_count bereits appliziert, $duplicate_count Kopien uebersprungen, $autoheal_count per Auto-Heal geheilt."
