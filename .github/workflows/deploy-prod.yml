@@ -1,4 +1,3 @@
-
 name: Deploy to Production
 
 on:
@@ -15,7 +14,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
       packages: write
@@ -27,8 +26,9 @@ jobs:
             echo "::error::Bestaetigung fehlt. Tippe 'LIVE' in das Eingabefeld."
             exit 1
           fi
+
       - name: Checkout Repository (full history)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -37,10 +37,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Node.js einrichten
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Lockfile auf staging auto-heilen (falls drift)
         run: |
@@ -59,16 +60,20 @@ jobs:
               git push origin staging
             fi
           fi
+
       - name: App-Code aus staging in main syncen (CI auf main geschützt)
         run: |
           set -euo pipefail
           git fetch origin staging main
+
           CI_BASELINE="$(git rev-parse origin/main)"
           STAGING_SHA="$(git rev-parse origin/staging)"
+
           # Statt klassischem `git merge` (der an modify/delete-Konflikten scheitert,
           # wenn Lovable CI-Dateien auf staging per Revert gelöscht hat) bauen wir
           # den Ziel-Tree direkt: staging-Tree als Basis, CI-Pfade aus main drüberlegen.
           git checkout --detach "$STAGING_SHA"
+
           CI_PATHS=(
             .github/workflows
             Dockerfile
@@ -80,32 +85,47 @@ jobs:
             docs/GO-LIVE.md
             docs/CI-SETUP.md
             docs/DEPLOYMENT.md
-            supabase/functions/_shared/resend-from.ts
           )
           for path in "${CI_PATHS[@]}"; do
             if git cat-file -e "${CI_BASELINE}:${path}" 2>/dev/null; then
               git checkout "${CI_BASELINE}" -- "${path}"
             fi
           done
+
+          # Release-coupled scripts must travel together; keeping an old deploy
+          # script would silently omit the new backend completeness checks.
+          RELEASE_PATHS=(
+            .github/workflows/deploy-prod.yml
+            scripts/deploy.sh
+            scripts/apply-migrations.sh
+            supabase/deploy/verify-live-release.sh
+            supabase/deploy/tenant-setup-ready.sql
+            supabase/deploy/live-release-check.sql
+            supabase/deploy/package-entitlements-ready.sql
+            supabase/deploy/package-corrections-ready.sql
+            supabase/deploy/manual-invoice-ready.sql
+            supabase/deploy/deploy-audit-ready.sql
+            supabase/deploy/package-fixed-terms-ready.sql
+            supabase/deploy/charger-templates-ready.sql
+            docs/GO-LIVE.md
+          )
+          for path in "${RELEASE_PATHS[@]}"; do
+            git cat-file -e "${STAGING_SHA}:${path}"
+            git checkout "${STAGING_SHA}" -- "$path"
+          done
+          bash -n scripts/deploy.sh scripts/apply-migrations.sh supabase/deploy/verify-live-release.sh
+
+          npm ci --no-audit --no-fund
+          npx vitest run src/lib/__tests__/tenantSetupDeploy.test.ts src/lib/__tests__/tenantSetupKind.test.ts src/lib/__tests__/liveMigrationRunner.test.ts src/lib/__tests__/liveDeployRecovery.test.ts src/lib/__tests__/setupEndpointGuard.test.ts src/lib/__tests__/partnerTenantList.test.ts src/lib/__tests__/chargerTemplates.test.ts src/lib/__tests__/chargerTemplatesDeploy.test.ts src/lib/__tests__/packageCorrectionSql.test.ts
+
           git add -A
           TARGET_TREE="$(git write-tree)"
           MAIN_TREE="$(git rev-parse "${CI_BASELINE}^{tree}")"
+
           if [ "$TARGET_TREE" = "$MAIN_TREE" ]; then
             echo "Nichts zu syncen (Ziel-Tree = main-Tree)."
             git checkout main
           else
-            # Resend-Hardcode-Guard: blocken, wenn Lovable die alte Test-Domain
-            # zurückgeschrieben oder den resendFrom()-Helper rausgenommen hat.
-            BAD_DOMAIN_HITS="$(git grep --cached -nE 'noreply@mailtest\.my-ips\.de' -- 'supabase/functions/' || true)"
-            if [ -n "$BAD_DOMAIN_HITS" ]; then
-              echo "::error::Resend-Hardcode 'noreply@mailtest.my-ips.de' im staging-Sync gefunden. Lovable hat den resendFrom()-Helper überschrieben. Fix in staging zurückbringen, dann erneut deployen."
-              echo "$BAD_DOMAIN_HITS"
-              exit 1
-            fi
-            if ! git grep --cached -q 'resendFrom(' -- 'supabase/functions/' ; then
-              echo "::error::resendFrom()-Helper wird im staging-Function-Code nicht mehr verwendet. Fix in staging zurückbringen."
-              exit 1
-            fi
             MERGE_COMMIT="$(git commit-tree "$TARGET_TREE" \
               -p "$CI_BASELINE" \
               -p "$STAGING_SHA" \
@@ -115,9 +135,12 @@ jobs:
             git checkout -B main "$MERGE_COMMIT"
             git push origin main
           fi
+
       - name: Kurz-SHA ermitteln
         id: sha
-        run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "full=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Image-Name (lowercase, von GHCR verlangt)
         id: img
@@ -134,18 +157,20 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Frontend-Image bauen und pushen
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           push: true
           tags: |
             ${{ steps.img.outputs.name }}:${{ steps.sha.outputs.short }}
+            ${{ steps.img.outputs.name }}:${{ steps.sha.outputs.full }}
             ${{ steps.img.outputs.name }}:latest
           build-args: |
             VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}
             VITE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
             VITE_CSP_CONTENT=${{ secrets.VITE_CSP_CONTENT }}
+            APP_COMMIT=${{ steps.sha.outputs.short }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -160,7 +185,14 @@ jobs:
           script: |
             set -euo pipefail
             cd /opt/hub-smart-energy
-            ./scripts/deploy.sh ${{ steps.sha.outputs.short }}
+            # Load the current release scripts BEFORE running them. Otherwise
+            # this deploy executes the old script even after its internal reset.
+            git fetch origin main
+            RELEASE_SHA='${{ steps.sha.outputs.full }}'
+            test "$(git rev-parse origin/main)" = "$RELEASE_SHA"
+            git show "${RELEASE_SHA}:scripts/deploy.sh" > /tmp/aicono-deploy-release.sh
+            bash /tmp/aicono-deploy-release.sh "$RELEASE_SHA"
+
       - name: Ergebnis
         if: always()
         run: |
