@@ -143,6 +143,9 @@ export interface OcppCapabilities {
 export function useOcppCapabilities(chargePointPk: string | undefined) {
   const [caps, setCaps] = useState<OcppCapabilities | null>(null);
   const [loading, setLoading] = useState(true);
+  // Für welchen Ladepunkt die Abfrage beantwortet ist. Solange das nicht der aktuelle ist, gilt „lädt“ –
+  // auch in dem Durchlauf, in dem die ID gerade erst bekannt wird (sonst startet die Seite eine unnötige Abfrage an der Wallbox).
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!chargePointPk) { setLoading(false); return; }
@@ -157,6 +160,7 @@ export function useOcppCapabilities(chargePointPk: string | undefined) {
       .then(({ data }) => {
         if (cancelled) return;
         setCaps((data ?? null) as unknown as OcppCapabilities | null);
+        setLoadedFor(chargePointPk);
         setLoading(false);
       });
 
@@ -181,5 +185,5 @@ export function useOcppCapabilities(chargePointPk: string | undefined) {
     };
   }, [chargePointPk]);
 
-  return { capabilities: caps, loading };
+  return { capabilities: caps, loading: loading || (!!chargePointPk && loadedFor !== chargePointPk) };
 }

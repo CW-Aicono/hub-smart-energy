@@ -60,7 +60,8 @@ export function useLocationChargePoints(locationId?: string) {
         .select(
           "id, name, ocpp_id, status, ws_connected, last_heartbeat, max_power_kw, connector_count, vendor, model, location_id, group_id",
         )
-        .eq("tenant_id", tenant!.id);
+        .eq("tenant_id", tenant!.id)
+        .neq("status", "archived");
 
       if (groupIds.length > 0) {
         q = q.or(

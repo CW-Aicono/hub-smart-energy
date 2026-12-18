@@ -22,6 +22,9 @@ export function useEnergyStorages() {
     },
   });
 
+  /** Speicher für Stromhandel und Lastspitzenkappung: ELMI-Stationen regelt nur das Stations-Energiemanagement. */
+  const externalStorages = storages.filter((s) => s.device_template !== "elmi_aio");
+
   const createStorage = useMutation({
     mutationFn: async (values: {
       name: string;
@@ -71,5 +74,5 @@ export function useEnergyStorages() {
     onError: (e: Error) => toast({ title: "Fehler", description: e.message, variant: "destructive" }),
   });
 
-  return { storages, isLoading, createStorage, updateStorage, deleteStorage };
+  return { storages, externalStorages, isLoading, createStorage, updateStorage, deleteStorage };
 }

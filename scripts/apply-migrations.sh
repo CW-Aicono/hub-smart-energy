@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Spielt alle neuen Migrations aus supabase/migrations/ gegen den self-hosted Postgres.
+# Spielt alle neuen Migrations aus supabase/migrations/ und drizzle/migrations/
+# gegen den self-hosted Postgres.
 # Bereits applyte Migrations werden in der Tabelle _deploy_migrations getrackt und uebersprungen.
 # Eine fehlschlagende Migration bricht ab und gibt Exit-Code 1 zurueck.
 set -euo pipefail
 
 REPO_ROOT="${REPO_ROOT:-/opt/hub-smart-energy}"
+export REPO_ROOT
 MIG_DIR="${REPO_ROOT}/supabase/migrations"
+DRIZZLE_MIG_DIR="${REPO_ROOT}/drizzle/migrations"
 DB_CONTAINER="${DB_CONTAINER:-supabase-db}"
 DB_USER="${DB_USER:-supabase_admin}"
 DB_NAME="${DB_NAME:-postgres}"
@@ -25,10 +28,12 @@ filter_psql_noise() {
   grep -vE '^(ALTER|CREATE|DROP|GRANT|REVOKE|COMMENT|COPY|SET|CALL|TRUNCATE|INSERT|UPDATE|DELETE|VALUES|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|REINDEX|VACUUM|ANALYZE|CLUSTER|LOCK|LISTEN|NOTIFY|SELECT|FETCH|MOVE|CLOSE|DECLARE|PREPARE|EXECUTE|DEALLOCATE|EXPLAIN|REASSIGN|SECURITY|REFRESH|IMPORT|LOAD|CHECKPOINT|DISCARD|SHOW|RESET) ?[A-Z0-9_-]*$|^[[:space:]]*setval[[:space:]]*$|^[[:space:]]*-+[[:space:]]*$|^[[:space:]]*[0-9]+[[:space:]]*$|^\([0-9]+ rows?\)$|^[[:space:]]*$' || true
 }
 
-if [ ! -d "$MIG_DIR" ]; then
-  log "Kein Migrations-Verzeichnis unter $MIG_DIR - skipping."
-  exit 0
-fi
+for required in supabase/deploy/verify-live-release.sh supabase/deploy/charger-templates-ready.sql drizzle/migrations/0072_charger_templates_variants.sql drizzle/migrations/0073_vestel_modbus_registers.sql drizzle/migrations/0082_vestel_modbus_spec_v115.sql supabase/deploy/tenant-setup-ready.sql supabase/deploy/live-release-check.sql drizzle/migrations/0070_tenant_setup_phase.sql drizzle/migrations/0071_tenant_setup_phase_audit_fix.sql drizzle/migrations/0079_tenant_setup_deploy_contract.sql drizzle/migrations/0093_restore_package_mistake_reversal.sql supabase/deploy/package-corrections-ready.sql; do
+  if [ ! -s "$REPO_ROOT/$required" ]; then
+    log "FEHLER: Pflichtdatei fehlt: $required"
+    exit 1
+  fi
+done
 
 log "Stelle Tracking-Tabelle _deploy_migrations sicher"
 psql_exec <<'SQL' 2>&1 | filter_psql_noise
@@ -43,9 +48,28 @@ SQL
 # sonst konsumiert `docker exec -i` innerhalb der Schleife den Pipe-stdin und die Iteration bricht
 # nach der ersten Datei ab.
 migration_files=()
-while IFS= read -r -d '' file; do
-  migration_files+=("$file")
-done < <(find "$MIG_DIR" -maxdepth 1 -type f -name '*.sql' -print0 | sort -z)
+if [ -d "$MIG_DIR" ]; then
+  while IFS= read -r -d '' file; do
+    migration_files+=("$file")
+  done < <(find "$MIG_DIR" -maxdepth 1 -type f -name '*.sql' -print0 | sort -z)
+fi
+if [ -d "$DRIZZLE_MIG_DIR" ]; then
+  while IFS= read -r -d '' file; do
+    migration_files+=("$file")
+  done < <(find "$DRIZZLE_MIG_DIR" -maxdepth 1 -type f -name '*.sql' -print0 | sort -z)
+fi
+
+# Existing Supabase migrations keep their historic filename key. Drizzle
+# migrations use a namespaced key so generic names such as 0000_*.sql cannot
+# collide with another migration source.
+migration_key() {
+  local file="$1"
+  if [[ "$file" == "$DRIZZLE_MIG_DIR/"* ]]; then
+    printf 'drizzle/%s' "$(basename "$file")"
+  else
+    basename "$file"
+  fi
+}
 
 # Bootstrap: auf einem bestehenden Server, wo bereits alle Migrations appliziert sind,
 # einmalig mit BOOTSTRAP=1 aufrufen. Markiert alle vorhandenen .sql als applied, ohne sie auszufuehren.
@@ -54,7 +78,7 @@ if [ "${BOOTSTRAP:-0}" = "1" ]; then
   {
     echo "BEGIN;"
     for file in "${migration_files[@]}"; do
-      filename="$(basename "$file")"
+      filename="$(migration_key "$file")"
       escaped="$(printf '%s' "$filename" | sed "s/'/''/g")"
       echo "INSERT INTO public._deploy_migrations (filename) VALUES ('$escaped') ON CONFLICT DO NOTHING;"
     done
@@ -138,12 +162,16 @@ fi
 # zirkulaeren Referenzen (real unwahrscheinlich, aber Sicherheitsnetz).
 AUTOHEAL_DEPTH=0
 AUTOHEAL_MAX_DEPTH=5
+# AUTOHEAL ist standardmaessig AUS: Ein Fehler bricht den Deploy sauber ab
+# (App-Rollback in deploy.sh), statt eigenmaechtig aeltere Migrationen erneut
+# auszufuehren. Nur fuer bewusste Reparaturlaeufe: AUTOHEAL=1 setzen.
+AUTOHEAL_ENABLED="${AUTOHEAL:-0}"
 
 # mark_applied <file>
 mark_applied() {
   local f="$1"
   local fn escaped
-  fn="$(basename "$f")"
+  fn="$(migration_key "$f")"
   escaped="$(printf '%s' "$fn" | sed "s/'/''/g")"
   psql_exec -c "INSERT INTO public._deploy_migrations (filename) VALUES ('$escaped') ON CONFLICT DO NOTHING" > /dev/null
 }
@@ -313,6 +341,11 @@ run_migration_with_autoheal() {
     # err bleibt unfiltered fuer das error-pattern-matching unten; gefilterte Variante geht raus
     printf '%s\n' "$err" | filter_psql_noise
 
+    if [ "$AUTOHEAL_ENABLED" != "1" ]; then
+      log "FEHLER in $(basename "$file"); AUTOHEAL ist aus (AUTOHEAL=1 nur fuer bewusste Reparatur). Abbruch."
+      return 1
+    fi
+
     # Fall 1: Tabelle fehlt
     local missing_table
     missing_table="$(echo "$err" | grep -oE 'relation "public\.[a-zA-Z_][a-zA-Z0-9_]*" does not exist' | head -1 | sed -E 's/relation "public\.([^"]+)" does not exist/\1/')"
@@ -404,9 +437,74 @@ run_migration_with_autoheal() {
   return 1
 }
 
+# Lovable legt manche Migrationen zusaetzlich als Kopie in supabase/migrations ab
+# (damit Lovable Cloud sie bekommt). Auf Live laufen sie ueber drizzle/ in der
+# richtigen Reihenfolge. Eine byte-identische supabase-Kopie wird daher nur als
+# erledigt markiert und nie selbst ausgefuehrt (sonst liefe sie vor ihren
+# Voraussetzungen, z.B. 0114 vor 0113).
+declare -A drizzle_by_hash=()
+if [ -d "$DRIZZLE_MIG_DIR" ]; then
+  for f in "${migration_files[@]}"; do
+    if [[ "$f" == "$DRIZZLE_MIG_DIR/"* ]]; then
+      drizzle_by_hash["$(sha256sum "$f" | cut -d ' ' -f 1)"]="$(basename "$f")"
+    fi
+  done
+fi
+duplicate_count=0
+
 for file in "${migration_files[@]}"; do
-  filename="$(basename "$file")"
+  filename="$(migration_key "$file")"
   escaped="$(printf '%s' "$filename" | sed "s/'/''/g")"
+
+  if [[ "$file" == "$MIG_DIR/"* ]]; then
+    file_hash="$(sha256sum "$file" | cut -d ' ' -f 1)"
+    if [ -n "${drizzle_by_hash[$file_hash]:-}" ]; then
+      already="$(psql_exec -At -c "SELECT 1 FROM public._deploy_migrations WHERE filename = '$escaped'")"
+      if [ "$already" != "1" ]; then
+        log "Kopie: $filename = drizzle/${drizzle_by_hash[$file_hash]} -> laeuft ueber drizzle, hier nur markiert"
+        mark_applied "$file"
+        duplicate_count=$((duplicate_count + 1))
+      fi
+      continue
+    fi
+  fi
+
+  # Base catalogs/ELMI seeds have run by 0072. Repair here, before a pending
+  # 0073/0082 can fail on falsely tracked 0072. Always finish with FC 0x04.
+  if [ "$filename" = "drizzle/0072_charger_templates_variants.sql" ]; then
+    charger_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/charger-templates-ready.sql" | tail -n 1)"
+    if [ "$charger_ready" != 't' ]; then
+      log "Reparatur: Ladevorlagen/Spalten/Register unvollstaendig trotz Migrationsstand"
+      for charger_file in 0072_charger_templates_variants.sql 0073_vestel_modbus_registers.sql 0082_vestel_modbus_spec_v115.sql; do
+        if ! run_migration_with_autoheal "$DRIZZLE_MIG_DIR/$charger_file"; then
+          log "FEHLER: Ladevorlagen nicht installierbar ($charger_file)"
+          exit 1
+        fi
+      done
+      charger_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/charger-templates-ready.sql" | tail -n 1)"
+      if [ "$charger_ready" != 't' ]; then
+        log "FEHLER: Ladevorlagen bleiben unvollstaendig; keine Frontend-Aktivierung"
+        exit 1
+      fi
+      for charger_file in 0072_charger_templates_variants.sql 0073_vestel_modbus_registers.sql 0082_vestel_modbus_spec_v115.sql; do
+        mark_applied "$DRIZZLE_MIG_DIR/$charger_file"
+      done
+    fi
+  fi
+
+  # 0079 needs the setup columns. Repair a falsely tracked 0070 first, rather
+  # than failing on 0079 before the post-loop readiness repair can run.
+  if [ "$filename" = "drizzle/0079_tenant_setup_deploy_contract.sql" ]; then
+    setup_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/tenant-setup-ready.sql")"
+    if [ "$setup_ready" != 't' ]; then
+      for prerequisite in 0070_tenant_setup_phase.sql 0071_tenant_setup_phase_audit_fix.sql; do
+        if ! run_migration_with_autoheal "$DRIZZLE_MIG_DIR/$prerequisite"; then
+          log "FEHLER: Einrichtungs-Voraussetzung fehlt"
+          exit 1
+        fi
+      done
+    fi
+  fi
 
   already="$(psql_exec -At -c "SELECT 1 FROM public._deploy_migrations WHERE filename = '$escaped'")"
   if [ "$already" = "1" ]; then
@@ -424,4 +522,90 @@ for file in "${migration_files[@]}"; do
   applied_count=$((applied_count + 1))
 done
 
-log "Fertig: $applied_count neue, $skipped_count bereits appliziert, $autoheal_count per Auto-Heal geheilt."
+# A manual column repair or bootstrap marker is not proof of a complete setup
+# release. Replay only the two idempotent setup migrations when their actual
+# schema/default/triggers are missing; never reset existing tenants to setup.
+if [ -f "$DRIZZLE_MIG_DIR/0070_tenant_setup_phase.sql" ]; then
+  setup_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/tenant-setup-ready.sql")"
+  if [ "$setup_ready" != 't' ]; then
+    log "Reparatur: Einrichtungsphase unvollstaendig trotz Migrationsstand"
+    for setup_file in 0070_tenant_setup_phase.sql 0071_tenant_setup_phase_audit_fix.sql 0079_tenant_setup_deploy_contract.sql; do
+      if ! run_migration_with_autoheal "$DRIZZLE_MIG_DIR/$setup_file"; then
+        log "FEHLER: Einrichtungsphase konnte nicht vervollstaendigt werden"
+        exit 1
+      fi
+      mark_applied "$DRIZZLE_MIG_DIR/$setup_file"
+    done
+    setup_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/tenant-setup-ready.sql")"
+    if [ "$setup_ready" != 't' ]; then
+      log "FEHLER: Einrichtungsphase bleibt unvollstaendig"
+      exit 1
+    fi
+  fi
+fi
+# Tracking rows are not proof that package corrections exist (bootstrap/manual
+# markers skipped them before). Replay the idempotent correction migrations
+# whenever the real functions/table are missing or outdated.
+if [ -f "$REPO_ROOT/supabase/deploy/package-corrections-ready.sql" ]; then
+  corrections_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/package-corrections-ready.sql")"
+  if [ "$corrections_ready" != 't' ]; then
+    log "Reparatur: Paketkorrekturen/Fehlbuchung fehlen trotz Migrationsstand"
+    for correction_file in 0074_package_sale_corrections_yearly.sql 0075_package_effective_entitlements.sql 0076_package_correction_security_guard.sql 0077_package_correction_collective_invoice_guard.sql 0078_package_correction_fail_closed_auth.sql 0083_effective_modules_auth_fix.sql 0093_restore_package_mistake_reversal.sql; do
+      if ! run_migration_with_autoheal "$DRIZZLE_MIG_DIR/$correction_file"; then
+        log "FEHLER: Paketkorrekturen konnten nicht installiert werden ($correction_file)"
+        exit 1
+      fi
+      mark_applied "$DRIZZLE_MIG_DIR/$correction_file"
+    done
+    corrections_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/package-corrections-ready.sql")"
+    if [ "$corrections_ready" != 't' ]; then
+      log "FEHLER: Paketkorrekturen bleiben unvollstaendig"
+      exit 1
+    fi
+  fi
+fi
+if [ -f "$REPO_ROOT/supabase/deploy/manual-invoice-ready.sql" ]; then
+  invoice_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/manual-invoice-ready.sql")"
+  if [ "$invoice_ready" != 't' ]; then
+    log "Reparatur: Neue Rechnung mit Buchungsoptionen fehlt trotz Migrationsstand"
+    if ! run_migration_with_autoheal "$DRIZZLE_MIG_DIR/0088_manual_invoice_booking_options.sql"; then
+      log "FEHLER: Rechnungserstellung konnte nicht installiert werden"
+      exit 1
+    fi
+    mark_applied "$DRIZZLE_MIG_DIR/0088_manual_invoice_booking_options.sql"
+    invoice_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/manual-invoice-ready.sql")"
+    if [ "$invoice_ready" != 't' ]; then
+      log "FEHLER: Rechnungserstellung bleibt unvollstaendig"
+      exit 1
+    fi
+  fi
+fi
+if [ -f "$REPO_ROOT/supabase/deploy/deploy-audit-ready.sql" ]; then
+  audit_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/deploy-audit-ready.sql")"
+  if [ "$audit_ready" != 't' ]; then
+    log "Reparatur: Abrechnungs-/Sicherheitskorrekturen unvollstaendig"
+    if ! run_migration_with_autoheal "$DRIZZLE_MIG_DIR/0089_deploy_audit_billing_security.sql"; then
+      log "FEHLER: Abrechnungs-/Sicherheitskorrekturen nicht installierbar"
+      exit 1
+    fi
+    mark_applied "$DRIZZLE_MIG_DIR/0089_deploy_audit_billing_security.sql"
+  fi
+fi
+if [ -f "$REPO_ROOT/supabase/deploy/package-fixed-terms-ready.sql" ]; then
+  fixed_ready="$(psql_exec -At < "$REPO_ROOT/supabase/deploy/package-fixed-terms-ready.sql")"
+  if [ "$fixed_ready" != 't' ]; then
+    log "Reparatur: feste Paketlaufzeiten/Gesamtpreis unvollstaendig"
+    run_migration_with_autoheal "$DRIZZLE_MIG_DIR/0090_package_fixed_terms_total_price.sql" || exit 1
+    mark_applied "$DRIZZLE_MIG_DIR/0090_package_fixed_terms_total_price.sql"
+  fi
+fi
+if [ -f "$REPO_ROOT/supabase/deploy/verify-live-release.sh" ]; then
+  # Existing protected main workflow already imports this runner from staging.
+  # Keep the mandatory gate here so older deploy.sh versions cannot bypass it.
+  if ! bash "$REPO_ROOT/supabase/deploy/verify-live-release.sh"; then
+    log "FEHLER: Release unvollstaendig; Frontend darf nicht aktiviert werden"
+    exit 1
+  fi
+  psql_exec -c "NOTIFY pgrst, 'reload schema';" > /dev/null
+fi
+log "Fertig: $applied_count neue, $skipped_count bereits appliziert, $duplicate_count Kopien uebersprungen, $autoheal_count per Auto-Heal geheilt."

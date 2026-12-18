@@ -6,6 +6,7 @@
 // Verbrauch: community_member_readings_15min (direction=consumption).
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { meterAccessLevel, mayReturnTenantTotals } from "../_shared/meterAccess.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -198,11 +199,15 @@ Deno.serve(async (req) => {
         completed_at: new Date().toISOString(),
       }).eq("id", run.id);
 
+      // Summen nur an Aufrufer, die alle Zähler des Tenants sehen (Zähler-Sichtbarkeit).
+      const showTotals = mayReturnTenantTotals(await meterAccessLevel(req));
       return new Response(JSON.stringify({
         ok: true, run_id: run.id,
-        total_generated_kwh: totalGen,
-        total_allocated_kwh: totalAlloc,
-        total_surplus_kwh: totalSurplus,
+        ...(showTotals ? {
+          total_generated_kwh: totalGen,
+          total_allocated_kwh: totalAlloc,
+          total_surplus_kwh: totalSurplus,
+        } : {}),
       }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     } catch (e) {
       await admin.from("community_allocation_runs").update({

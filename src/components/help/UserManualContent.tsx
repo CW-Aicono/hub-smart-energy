@@ -402,6 +402,18 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
           </section>
 
           <section>
+            <h4 className="font-semibold mb-2">{T("manual.meter.accessTitle")}</h4>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.meter.accessText")}</p>
+            <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-4">
+              <li>{T("manual.meter.accessItem1")}</li>
+              <li>{T("manual.meter.accessItem2")}</li>
+              <li>{T("manual.meter.accessItem3")}</li>
+              <li>{T("manual.meter.accessItem4")}</li>
+              <li>{T("manual.meter.accessItem5")}</li>
+            </ul>
+          </section>
+
+          <section>
             <h4 className="font-semibold mb-2">{T("manual.meter.archiveTitle")}</h4>
             <p className="text-sm text-muted-foreground mb-2">{T("manual.meter.archiveText")}</p>
             <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 ml-4">
@@ -570,6 +582,22 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
             <p className="text-sm text-muted-foreground mb-4">{T("manual.menuPackages1392")}</p>
             <p className="text-sm text-muted-foreground mb-4">{T("manual.ocppLive1384")}</p>
             <p className="text-sm text-muted-foreground mb-4">{T("manual.pvSurplus1390")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.modes1")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.modes2")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.usage1")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.link1")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.link2")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.ocpp1")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.ocpp2")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.ocpp3")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.merge")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.mergeReport")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.sampleMove")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.modbusPlausibility")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.staticLoad")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.stationTemplates")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.connectionChange")}</p>
+            <p className="text-sm text-muted-foreground mb-4">{T("manual.ev.singleProfile")}</p>
           </section>
 
           <Separator />
@@ -582,6 +610,15 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
               <li>{T("manual.ev.createStep3")}</li>
               <li>{T("manual.ev.createStep4")}</li>
             </ol>
+          </section>
+
+          <section>
+            <h4 className="font-semibold mb-2">{T("manual.ev.modbusTitle")}</h4>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.ev.modbusSetup")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("modbusW.hostHint")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("modbusW.loxoneHint")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.ev.loxoneSetup")}</p>
+            <p className="text-sm text-muted-foreground mb-2">{T("manual.ev.loxoneStates")}</p>
           </section>
 
           <section>
@@ -755,6 +792,37 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
               <li>{T("manual.elmi.step5")}</li>
               <li>{T("manual.elmi.step6")}</li>
               <li>{T("manual.elmi.step7")}</li>
+              <li>{T("manual.elmi.step8")}</li>
+              <li>{T("manual.elmi.step9")}</li>
+              <li>{T("manual.elmi.step10")}</li>
+              <li>{T("manual.elmi.step11")}</li>
+              <li>{T("manual.elmi.heartbeatFeedback")}</li>
+              <li>{T("manual.elmi.step12")}</li>
+              <li>{T("manual.elmi.step13")}</li>
+              <li>{T("manual.elmi.step14")}</li>
+              <li>{T("manual.elmi.step15")}</li>
+              <li>{T("manual.elmi.step16")}</li>
+              <li>{T("manual.elmi.step17")}</li>
+              <li>{T("manual.elmi.step18")}</li>
+              <li>{T("manual.elmi.step19")}</li>
+              <li>{T("manual.elmi.step20")}</li>
+              <li>{T("manual.elmi.step21")}</li>
+              <li>{T("manual.elmi.step22")}</li>
+              <li>{T("manual.elmi.step23")}</li>
+              <li>{T("manual.elmi.step24")}</li>
+              <li>{T("manual.elmi.step25")}</li>
+              <li>{T("manual.elmi.step26")}</li>
+              <li>{T("manual.elmi.step27")}</li>
+              <li>{T("manual.elmi.step28")}</li>
+              <li>{T("manual.elmi.step29")}</li>
+              <li>{T("manual.elmi.step30")}</li>
+              <li>{T("manual.elmi.step31")}</li>
+              <li>{T("manual.elmi.step32")}</li>
+              <li>{T("manual.elmi.step33")}</li>
+              <li>{T("manual.elmi.step34")}</li>
+              <li>{T("manual.elmi.step35")}</li>
+              <li>{T("manual.elmi.step36")}</li>
+              <li>{T("manual.elmi.step37")}</li>
             </ol>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.elmi.safety")}</p>
           </section>

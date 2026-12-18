@@ -1,5 +1,122 @@
 # Roadmap
 
+## Zähler-Sichtbarkeit je Benutzer (Konzept v3, Leon)
+- [x] v1.70.0 in Staging (14.12.): Migrationen 0131–0134, zentrale Prüfung `can_read_meter`/`readable_meter_windows`, RESTRICTIVE-Regeln auf 30 Tabellen und `meters`, Wrapper für 13 Funktionen, Freigaben nur über RPC mit Audit, Zeitraum „gültig ab/bis“, Mieterstrom nur in der Vertragslaufzeit, virtuelle Zähler, Live-Werte, zwölf Server-Funktionen, Bereich „Sichtbarkeit & Zugriff“ im Zähler-Dialog, Handbuch in 4 Sprachen.
+- [x] Geprüft: Selbsttest 26/26, 1.345 Tests grün, Messung vorher/nachher als Admin und Nutzer (siehe CHANGELOG), angemeldete Prüfung in Staging, ELMI-Regellauf nach dem Einspielen ohne Sendefehler.
+- [x] v1.71.0 in Staging (14.12.): Zähler-Freigaben in der Benutzerverwaltung – Badge mit Anzahl, Dialog nach Standort mit Zugriffsweg je Zähler, Speichern in einem Schritt über `set_user_meter_access_bulk` (Migrationen 0135/0136), „Gültig bis einschließlich“. Selbsttest 15/15, angemeldete Prüfung in Staging.
+- [ ] Offen: Prüfung in der Oberfläche, angemeldet als Benutzer ohne Admin-Recht. Seit 14.12. gibt es dafür in Staging „Leon Wigger Mieter Test“ (eine Freigabe); die Anmeldung als dieser Benutzer braucht Leons Zustimmung.
+- [ ] Offen (Vorschlag, eigener Auftrag): gespeicherte PPA-/Community-Abrechnungen enthalten abgeleitete Summen und folgen nicht der Zählerregel.
+- [ ] Extern: Live-Deploy v1.70.0/v1.71.0 (Migrationen 0131–0136 außerhalb der Spitzenzeiten, dann zwölf Funktionen, dann Oberfläche; danach `meter_visibility_guard()` leer und `meter_visibility_selftest()`).
+- Hauptzähler bleibt außen vor (wird über Rollen/Zugriffsrechte gelöst).
+
+## ELMI: Heartbeat-Senden und verzögerte Rückmeldung (10.12., Leon)
+- [x] v1.62.1: getrennte Anzeige, fünf Minuten ohne passende Rückmeldung, keine Regelpause; 137 Tests grün, echte ELMI auf Desktop/Mobil geprüft (nichts gespeichert), drei Funktionen in Staging eingespielt.
+- [ ] Extern: Live-Deploy der betroffenen Funktionen und Oberfläche.
+
+## ELMI: Ruhe als Grundeinstellung, Wochenübersicht, Mindestleistung, Rückmeldung (10.12., Leon)
+- [x] v1.62.0: Grundeinstellung fest „Ruhe“ mit Speicher (Lücken der bisherigen Grundeinstellung als Zeitfenster gefüllt, Migration 0112); Wochenübersicht und Tagesübersicht mit wählbarem Tag; Mindestleistung 2 kW bis min(1074, 1076) mit Bestätigung unter 5 kW; Rückmeldung 1078 dem gültigen Eintrag zugeordnet, „ersetzt vor Rückmeldung“; Reaktion der Station (1070/1072) je Eintrag; Schutz bei wiederholter Abweichung; Entladen mit gemessener Stationsleistung (1072 bestätigt).
+- [ ] Wartet auf Leon („Auswertung“ am 11.12.): Anteil „keine eindeutige Rückmeldung“ nach einem Tag (vorher 45 von 404) und Hausanschluss in der ersten Nacht mit Nullregelung (Verlauf, kleinster Wert, Einspeisung, Hinweise „nicht reagiert“/„weicht ab“).
+- [ ] Vorschlag, eigener Auftrag: Regellauf ohne `loxone-api`-Lieferung (WebSocket-Worker schreibt die Snapshot-Zeile oder Miniserver antwortet mit 503) sendet 0 kW – 6 von 416 Läufen in 24 h; prüfen, ob die Lieferung des WebSocket-Workers mitgenutzt werden kann (dort fehlen derzeit 1074/1076).
+- [ ] Extern: Live-Deploy v1.62.0 (Migration 0112 zuerst, dann `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log`).
+
+## Cloud database pressure re-check (11.12., Leon)
+- [x] Second read-only check 11.12. 14:26 UTC after restart and cleanup: Tiny, memory 68%, disk 48%, connections 27/60, no new alert, no log errors since 13:21 UTC; statistics cover only 65 minutes (reset by restart); task list still 4.3 s per load; report `database-check-2026-12-11_v2.md`. Nothing changed, no resize requested (decision after the 24-hour measurement).
+- [x] Read-only check: Tiny, memory 58%, disk 48%, connections 31/60; new Disk IO alert 10.12. 12:59 UTC (budget 46%); report `database-check-2026-12-11.md`. Nothing changed.
+- [ ] Waiting for Leon: approve fixes (bridge log indexes 1.1 GB for 45 MB data, `tasks` table 43 MB for 2 rows with 5 s list load, daily partition check) and/or Mini (+0.0258 credits per active hour).
+
+## Cloud database pressure review (10.12., Leon)
+- [x] Read-only diagnosis: Tiny, memory 69%, data disk 48%, connections 24/60, no exhaustion alerts in the past 48 hours; current CPU/IO unmeasured.
+- [x] Investigated cumulative query/read statistics, existing indexes, bridge error events and cleanup plan; cost trade-off and proposed follow-up documented in the database-check report. Application stays v1.61.0.
+- [x] v1.61.1: `latest_meter_cumulative` reads only the latest row per authorized meter (migration 0111); 53.4 s → about 5.5 ms on the same three meters.
+- [ ] Follow-up, each needs its own approval: bridge reconnect/error logging and oversized bridge-log indexes; restricting `latest_meter_cumulative` to signed-in callers; request the load report again a few days after rollout before deciding on instance size.
+- [ ] Extern: Live-Deploy Migration 0111.
+- [x] Mini cost comparison presented; resize declined. Instance remains Tiny; do not retry a resize unless requested.
+
+## ELMI: gemeinsamer Wochenplan (09.12., Leon)
+- [x] v1.61.0: Wochenplan mit Betriebsart je Zeitfenster (Batterie laden, Nullregelung, PV-Überschuss, Ruhe) und Grundeinstellung; PV-Mindest-Überschuss mit Duldung 2,5 Minuten; Fahrzeugregeln je Betriebsart; gemessene Stationsleistung 1070 für den Bezug; Übernahme der bisherigen Einstellungen (Migration 0110); Vergleichstest gegen den Regler bis v1.60.0.
+- [x] Geprüft: Tests und Typprüfung grün; drei Funktionen in Staging; Regelläufe 14:51/14:54 UTC mit neuem Regler (Ziel-Ladestand 70 % erreicht, 0 kW, Stationsleistung „gemessen“); Wochenplan an der ELMI auf Desktop und Mobil (nichts gespeichert).
+- [ ] Wartet auf Nutzer: eine Nacht Nullregelung mit Entladen, um Register 1072 zu bestätigen; danach Messung auch fürs Entladen einschalten (`EMS_MEASURED_EXPORT`).
+- [ ] Wartet auf Nutzer: PV-Fenster im Wochenplan mit echter Einspeisung testen; Station ohne Speicher; Fahrzeugtest an A und B.
+- [ ] Extern: Live-Deploy v1.61.0 (Migration 0110 zuerst, dann `storage-control`, `solar-charging-scheduler`, `loxone-api`).
+
+## ELMI: Energiemanagement-Seite als Abfolge (09.12., Leon)
+- [x] v1.58.0: Abfolge Datenquelle → Miniserver → Sensoren → Leistungsbegrenzung → Speicher ja/nein → PV → Vorrang → Regelung → Energiemanagement Speicher → Register → Regelverlauf; ein Speichern (Transaktion, Migration 0108), Akkuschutz-Sperre am Speicher-Schalter, Audit-Eintrag, Steuerungs-Eintrag wird automatisch angelegt.
+- [x] v1.58.1: Mindest-Ladestand der Batterie nur von 10 % bis 100 % einstellbar (Oberfläche und Server).
+- [x] v1.59.0: Nullregelung abschaltbar – Schalter Automatik/Manuell im Bereich „Energiemanagement Speicher“, Felder je nach Betriebsart.
+- [x] v1.60.0: Eigener Ein/Aus-Schalter für die Nullregelung (wie beim Ladeplan); Ladeplan und PV laufen ausgeschaltet weiter.
+- [x] v1.61.0: Ist-Leistung der Station (1070) statt letztem Sollwert für die Reserve am Hausanschluss (Bezug); Entladen (1072) folgt nach Bestätigung.
+- [ ] Wartet auf Nutzer: schriftliche ELMI-Bestätigung zu Register 1200 bei Fahrzeugladung; Schutz je Phase im Miniserver; 1074 in der ELMI-Weboberfläche (derzeit 10 kW) begrenzt auch den Netzbezug fürs Fahrzeug.
+- [ ] Extern: Live-Deploy v1.58.0 (Migration 0108 zuerst, dann `storage-control`, dann Oberfläche).
+
+## ELMI: gemeinsames Energiemanagement (09.12., Leon)
+- [x] v1.57.1: Modbus-Registertabelle je Obergruppe auf-/zuklappbar, alle Gruppen starten eingeklappt; Zuordnungen und Regelung unverändert.
+- [x] v1.57.0: ein Regler für Register 1200 (Leistungsbegrenzung → Fahrzeugvorrang → Nullregelung → Ladeplan → PV-Überschuss), Karte „Energiemanagement Speicher und Station“ mit Pflichtangaben je Bereich und Tagesübersicht, Option „ohne Speicher“, Laufsperre, Sollwert-Wiederholversuch, Sofort-Regellauf, Regelverlauf mit Betriebsart/Fahrzeug/Grenze. Vier OCPP-Karten bei ELMI über Modbus ausgeblendet, OCPP-Dienste überspringen Modbus-Ladepunkte. Migration 0107.
+- [x] Geprüft: 591 Tests grün; angemeldete Ansicht der ELMI auf Desktop und Mobil (Karte, Sperren, Pflichtangaben; nichts gespeichert). Station stand auf „Manuell“, daher kein automatischer Regellauf mit dem neuen Regler beobachtet.
+- [ ] Wartet auf Nutzer: Sicherungen eintragen, Ladeplan und PV-Überschussladen ohne Fahrzeug testen; danach Vorrang mit echtem Fahrzeug an A und B.
+- [ ] Wartet auf Nutzer: Station ohne Speicher für den ersten Test nennen (Verhalten von Register 1200 dort ungeprüft).
+- [ ] Wartet auf Nutzer: § 14a-Vorgabe des Netzbetreibers und dynamischer Stromtarif (Voraussetzung für Günstig-Laden).
+- [ ] Offen (Vorschlag): Günstig-Laden als Variante des Ladeplans; Schutz je Phase im Miniserver; OCPP-Variante erst nach Nachweis.
+- [ ] Extern: Live-Deploy v1.57.0 (Migration 0107 zuerst, dann acht Funktionen); bisher nur Staging.
+
+## ELMI: SOC-Korrektur, Akkuschutz und Regelverlauf (09.12., Leon)
+- [x] v1.56.0 Teil B: SOC nur aus Register 1004, Höchstalter 15 Minuten, Zustand „Pausiert (SOC unbekannt)“; Datenannahme und Miniserver-Synchronisation überschreiben keine Zuordnung mehr; Ersatzsuche nur bei genau einem Speicher. Migrationen 0104/0105.
+- [x] Ergänzungen: Ladesperre bei Netzbezug, Akkuschutz auch im Handbetrieb, Herkunft/Abrufzeit von 1024 im Verlauf (Migration 0106); zweiter Speicher „Speicher Zentrale ESB“ in Staging gelöscht.
+- [x] Teil C: Regelverlauf mit Zeitraum-Filter, Details und CSV; Aufbewahrung 90 Tage.
+- [ ] Wartet auf Nutzer: SOC-Zeitstempel eine Stunde beobachten (nie älter als 15 Minuten); Handtests mit Entladen erst danach.
+- [x] Teil A in v1.57.0 gebaut (siehe oben); frühere Notiz: Bedeutung von Register 1200 bei Fahrzeugladung von ELMI bestätigen lassen; danach neuer Plan mit Prüfung je Phase, Pflicht-Ist-Leistung 1024, Live-Werten ≤ 60 s und Laufsperre. Vorgaben: Vorsicherungen pro Standort in Ampere (dreiphasig 400 V), PV-Überschuss ohne Netzstrom, sonst feste oder maximal verfügbare Ladeleistung, Fahrzeug hat Vorrang und Akku unterstützt.
+- [ ] Extern: Live-Deploy v1.56.0 (Migrationen 0104–0106 zuerst, dann Funktionen); bisher nur Staging.
+
+## Referenzzähler: aktuelle Datenbasis (09.12., Leon)
+- [x] Lösung 1: frischen Loxone-Snapshot bevorzugen, Historienfenster auf 12 Minuten erweitern; keine Sollwert-Haltefunktion und kein neuer Abfragetakt.
+- [x] 62 Regressionstests bestanden; solar-charging-scheduler, storage-control und beide DLM-Funktionen in Cloud ausgerollt. Angemeldete ELMI-Prüfung: automatischer Regellauf 08:18:01, „Aktiv (regelt)“, -30 kW, kein Sendefehler; Handbuch vier Sprachen und v1.54.1.
+- [ ] Extern: separate Live-/Hetzner-Umgebung auf v1.54.1 aktualisieren; kein Serverzugriff vorhanden. Keine neue Migration erforderlich.
+
+## Heartbeat und Live-Ladeleistung je Anschluss (09.12., Leon)
+- [x] Sofort-Retry nach 500 ms, Fehlermeldung erst nach zwei fehlgeschlagenen Takten; keine Änderung der Online-Sicherheitsregel.
+- [x] Echte Ladeleistung je Anschluss in Übersicht und Detail, OCPP und Loxone; Netzleistung bleibt getrennt.
+- [x] Tests, angemeldete Kontrolle, Handbuch in vier Sprachen und v1.54.0.
+- [x] Bestätigte Loxone-Ausgangseinheit kW (1306/1356) sichtbar separat speichern (Migration 0103); keine erneute Skalierung.
+
+- [ ] Extern: Live-Deploy v1.54.0 einschließlich Migrationen 0102/0103 und Funktionen; Zugriff auf den Live-Server fehlt.
+- Prüfumfang: 71 Tests, angemeldete ELMI-/OCPP-Ansichten Desktop/Mobil, Einheit kW aus Datenbank. Reale aktive Fahrzeugladung und echte Netzunterbrechung nicht ausgelöst. Aktuelle ELMI-Statusregister A/B liefern 0 (Unknown).
+
+## Modbus-Ladepunkt von OCPP trennen (09.12., Leon)
+- [x] v1.53.0: Ein Knopf „Ladepunkt hinzufügen“ mit Verbindungsart OCPP/Modbus; Modbus-Ladepunkte ohne OCPP-Reiter und -Felder; Statistik und Warnungen nach Heartbeat; Zählerstand Bezug (MrC) und Lieferung (MrD); Register 1002, 1048, 1050, 1054, 1056, 1064, 1080, 1082, 1202 samt Zuordnungen entfernt. Migration 0101.
+- [ ] Extern: Live-Deploy (Migration 0101 zuerst, dann `loxone-api`).
+- [ ] Offen (Vorschlag): Reiter „Ladevorgänge“ bei Modbus-Ladepunkten ausblenden, solange Ladevorgänge nur über OCPP erfasst werden.
+
+## ELMI Automatik-Umschaltung (09.12., Leon)
+- [x] v1.52.1: Veraltete Speicher-Schutzregel repariert (Migration 0100), gespeicherte Betriebsart geprüft; SQL- und Regler-Tests, angemeldete Ansicht und isolierter inaktiver Testspeicher verifiziert. Echte Station nicht umgeschaltet.
+
+## Loxone-Station: Online per Heartbeat-Rückmeldung, „Lädt“ nur mit Fahrzeug (08.12., Leon)
+- [x] v1.52.0: Registertabelle gilt automatisch für die Ladestation (1052, 1308/1358, 1306/1356); Online-Regel je Heartbeat-Signal (Zähler 0 → sofort offline, Impuls → nach 60 s). Test mit echter Station durch Leon offen.
+- [x] v1.51.1: Heartbeat ausschalten setzt den Eingang sofort auf 0 (auch beim Zählerwert).
+- [x] v1.51.0: ELMI-Speicher – Betriebsart Automatik/Manuell, Heartbeat-Impuls mit Rücksetzen, vollständige Registertabelle (Anleitung v1.4).
+- [x] v1.50.0: Netzleistung statt Ladeleistung bei Stationen mit Speicher; „Lädt“ nur laut Fahrzeugstatus bzw. Leistung ins Fahrzeug; „Online“ nur mit passender Heartbeat-Rückmeldung (Zählerwert).
+- [ ] Wartet auf Nutzer: in Loxone Fahrzeug-/Ladestatus und Ladeleistung je Ladepunkt aus der ELMI-Registerliste einpflegen und zuordnen; Heartbeat-Eingang analog anlegen, Signal „Zählerwert“ wählen, Rückmeldung zuordnen.
+
+## ELMI: Sollwert-Umrechnung, Heartbeat-Takt, „all“-Fix (08.12., Leon)
+- [x] v1.49.0: AICONO rechnet kW × Faktor (ELMI 10000); Heartbeat alle 10 s als Impuls/Zähler aus AICONO; keine „all“-Abfrage mehr an Texteingänge und Heartbeat-Eingang. Migration 0098.
+- [ ] Wartet auf Nutzer: Heartbeat-Eingang im Miniserver als digitalen (Impuls) oder analogen (Zähler) virtuellen Eingang anlegen – aktuell ist er ein Texteingang; danach Test mit echter ELMI.
+- [ ] Extern: Live-Deploy (Migration 0098 zuerst).
+
+## Modbus-Wallbox über Loxone Miniserver (08.12., Leon)
+- [x] v1.48.0: Anbindungsart „Loxone Miniserver“ im Assistenten (ohne Gateway/IP); Ladeleistung, Zählerstand und Zustand aus Miniserver-Sensoren in Liste und Detailansicht; Datenquelle im Energiemanagement umstellbar. Migration 0097, Handbuch vier Sprachen.
+- [ ] Wartet auf Nutzer: ELMI neu über den Assistenten anlegen oder bei der bestehenden Station die Datenquelle umstellen und Sensoren zuordnen.
+- [ ] Extern: Live-Deploy (Migration 0097 zuerst).
+- [ ] Offen (Vorschlag): Werte je Anschluss, Ladevorgänge aus Miniserver-Daten, Karte/Lade-App/öffentlicher Statuslink.
+
+## Modbus-Wallbox: System und Anschlüsse (08.12., Leon)
+- [x] v1.47.0: AC/DC-Auswahl und 1, 2 oder mehr physische Anschlüsse beim Anlegen speichern und verknüpfen; Migration 0096, bestehende Stationen unverändert.
+- [x] Host-IP eindeutig erklärt: direktes Gateway → Ladestation; Loxone → separate Miniserver-Anbindung.
+- [x] 16 Tests bestanden, einschließlich SQL-Speicherung und Connector-Verknüpfung; Handbuch vier Sprachen und Versionshinweise aktualisiert. Angemeldete Anzeige mit DC und 3 Anschlüssen auf Desktop/Mobil geprüft.
+- [ ] Extern: Live-Deploy (0096 vor der Backend-Funktion) und echter Speichervorgang mit Gateway; Testzugang nicht freigegeben, keine echte Station angelegt.
+
+## ELMI AiO 360: Nullregelung über Miniserver (08.12., Leon)
+- [x] v1.46.0: Bereich „Integrierter Speicher – Nullregelung“ im Ladepunkt (Energiemanagement): Referenzzähler, Leistungsgrenzen, Zeitfenster, Heartbeat-Schalter, Registertabelle mit Sollwert von Hand. Migration 0095, Regelung im 3-Minuten-Lauf, Handbuch vier Sprachen.
+- [ ] Wartet auf Nutzer: im Miniserver virtuelle Eingänge „Sollwert kW“ und „Heartbeat-Freigabe“ anlegen und deren UUIDs eintragen; Test an der echten Station steht aus (Miniserver muss für AICONO erreichbar sein).
+- [ ] Extern: Live-Deploy mit Migration 0095.
+
 ## Chat-Zusammenfassung als Datei (27.11., Hendrik)
 - [x] Zusammenfassung des gesamten Verlaufs (Februar–November 2026) als Markdown in Files abgelegt; ältere Monate per Stichprobe, keine Softwareänderung/keine neue Version (weiter v1.45.4).
 
@@ -230,8 +347,68 @@
 - [x] Vestel Gemini Lastmanagement-Register (v1.37.1)
 - [ ] HA-Add-on (ha-addons-Repo): Bridge-Änderungen übernehmen (dlm_only, Failsafe, Alive)
 
+## ELMI automatische Registereinstellungen (09.12.)
+- [x] Register 1074/1076 als automatische Leistungsgrenzen; Einheit kW und Sollwertfaktor 10000 fest; optionale Quellen ausgeblendet, Registerautomatik erhalten; 91 Tests und Handbuch DE/EN/ES/NL, angemeldete ELMI und Regellauf geprüft (v1.55.0). Separate Live-Installation nicht ausgerollt.
+
 ## OCPP Verbindungsabbrüche MENNEKES (07.12.)
 - [x] StopTransaction immer bestätigen, Session-Abfrage tolerant gegen Doppelzeilen (v1.45.6)
 - [ ] Live: Ladeserver `ocpp-live` neu bauen + App-Deploy v1.45.6, danach Stationslog prüfen (wartet auf Nutzer)
 - [ ] Live: doppelte/hängende Lade-Sessions prüfen (Prüfbefehl im Chat), Transaktion 1794990506 (wartet auf Nutzer)
 - [ ] RFID `f348d4ce` am 30.11. als ungültig abgewiesen – Zuordnung/Lesemodus prüfen (wartet auf Nutzer)
+
+## Lademodi je Anschluss, Teil A (11.12.)
+- [x] Lademodus je Anschluss, Nutzung privat/öffentlich, Markierung „geregelt durch Station“, PV-Regelung je Anschluss mit gemessener Ladeleistung, Migration 0115, Handbuch (v1.65.0, Staging)
+- [x] PV-Mindestleistung unter 4.140 W abgeglichen: gespeicherte Werte angehoben, Standard und feste Untergrenze, Migration 0116 (v1.65.1, Staging)
+- [x] Teil A von Leon geprüft (11.12.)
+- [ ] Simulator-Durchlauf mit angeschlossenem Fahrzeug im PV-Modus in Staging prüfen (Start, Pause, Wiederstart)
+- [x] Teil B Schritt 1 (v1.66.0, Staging): Anbindung der Station (`ocpp_link`), Ladevorgänge aus Modbus, § 14a über Register 1200, Migration 0117
+- [x] Teil B Schritt 2 (v1.66.1, Staging): Reiter „OCPP“ mit Verbindung, Passwort (nur „Neu erzeugen“, einmal sichtbar, gespeichert nur als Prüfwert, Migration 0118), OCPP-Daten und Verlauf; Liste der Ladevorgänge mit Anschluss und Spitzenleistung
+- [x] Teil B: OCPP- und Modbus-Werte nebeneinander mit Abweichungsmarkierung (v1.69.0: Zustand und Ladeleistung je Anschluss)
+- [ ] Vorschlag: Energie des laufenden Ladevorgangs je Anschluss im Vergleich OCPP/Modbus ergänzen (Register 1310/1360 gegen OCPP-Zählerstand)
+- [ ] Extern: Live-Deploy v1.66.1 – zuerst `ocpp-persistent-api` und `ocpp-password-rotate`, dann Migration 0118, dann Oberfläche
+- [x] Teil B Schritt 3a (v1.66.2, Staging): Vorschau der ELMI-Zusammenführung in der Anwendung und abgesicherte Transaktion, Migrationen 0119–0123, 8 SQL-Tests; reale Vorschau 11 Vorgänge / 351,163 kWh, keine Rechnungen/Profile/Konflikte; erste Ausführung nach 2 min vollständig zurückgerollt, keine Teilübernahme
+- [x] Vorschau von Leon am 11.12. um 09:35 UTC freigegeben; nach erfolgreicher Browserprüfung `merge_charge_point_into_station` in Staging ausführen und Ergebnis nachlesen
+- [x] Abschlussbericht der Zusammenführung (v1.66.3, Staging): Bestand vorher/nachher, übertragene Datensätze, 18 Prüfungen, Export PDF/CSV; fehlgeschlagene Prüfung rollt alles zurück
+- [x] Messwert-Umzug in Teilschritten gebaut (v1.66.4, Migration 0125, 10 SQL-Tests) und am 11.12. in Staging gestartet (von Leon freigegeben, 628.659 Messwerte, minütlicher Anstoß, schaltet sich selbst ab)
+- [ ] Stand 11.12. 12:20 UTC: Umzug bei 372.625 von 628.659; zwischen 12:10 und 12:16 UTC drei Anstöße am Zeitlimit abgebrochen und vollständig zurückgenommen, seitdem kleinere Teilschritte (625–1.250) und deutlich langsamer; Ursache nicht bestätigt (aktuelle Datenbank-Messwerte nicht abrufbar). Nichts geändert, Umzug läuft weiter.
+- [x] Abgebrochene Anstöße des Umzugs in der Karte sichtbar (v1.69.1, Migration 0129: Anzahl, letzter Abbruch, Art); Schritt- und Anstoßfunktion des laufenden Umzugs unverändert
+- [ ] Nach dem Umzug: Anhalten nach wiederholtem Abbruch am Zeitlimit prüfen (heute nur Anzeige)
+- [x] Datenbankgröße bis zum Abschluss nicht geändert (Leon, 11.12.); Umzug beendet und Daten bereinigt
+- [ ] Stand 11.12. 13:00 UTC: Umzug auf Wunsch von Leon angehalten (12:56 UTC, `paused`/`manual`) bei 415.125 von 628.659; 213.534 Messwerte liegen noch am alten Eintrag. Staging-Datenbank seit 12:38 UTC überlastet (Anwendung 504/522), 6 Minuten nach dem Anhalten nicht erholt; Ursache nicht bestätigt
+- [x] Neustart des Staging-Backends 11.12. 13:08 UTC (von Leon freigegeben): ab 13:22 UTC fehlerfrei, ELMI-Regellauf 13:24 UTC ohne Sendefehler; Ursache der Störung (12:33–13:21 UTC) nicht bestätigt
+- [x] (ersetzt durch die Messung nach 24 h, siehe unten) Staging-Datenbank im Normalbetrieb neu messen
+- [x] Entscheidung Leon 11.12.: Umzug nicht fortsetzen. Zusammenführen zieht keine Rohmesswerte mehr um (v1.69.2, Migration 0130, 12 SQL-Tests), Karte/Bericht/Handbuch angepasst
+- [x] (entfällt) ELMI-Zusammenführung in Staging – Entscheidung Leon 11.12.: alter OCPP-Eintrag wird nicht mehr gebraucht
+- [x] Einmalige Bereinigung in Staging 11.12. 13:49–14:16 UTC (keine Migration): alter OCPP-Eintrag samt Zähler gelöscht, 628.659 Messwerte (213.534 am alten Eintrag, 415.125 an der ELMI über die Umzugsschritte bestimmt) und 46.357 Zählerstände in Paketen entfernt; vorher CSV-Sicherung (11 Ladevorgänge / 351,163 kWh), keine Rechnungsverweise; Umzugs-Job weg; Anzahlen im CHANGELOG
+- [ ] Wartet auf Zeit/Leon: Staging-Datenbank nach 24 h Normalbetrieb neu messen (ab 12.12. 14:20 UTC; Ausgangswert 14:17 UTC: Speicher 68 %, Datenträger 48 %, 19/60 Verbindungen, 5,23 GB), erst dann über die Größe entscheiden; dabei klären, ob der frei gewordene Platz in `ocpp_meter_samples` (958 MB) zurückgegeben werden soll
+- [ ] Vorschlag (Entscheidung Leon): Aufbewahrungsfrist für OCPP-Rohmesswerte, z. B. 90 Tage, entlastet die Datenbank dauerhaft, löscht aber Daten
+- [x] Erklärt, warum Daten umziehen und welche anderen Wege es gibt (11.12.)
+- [x] (überholt) Messwert-Umzug bis zum Abschluss beobachten – Umzug wird nicht fortgesetzt
+- [ ] Abschlussbericht in der Anwendung mit echtem Eintrag prüfen (PDF/CSV-Download) – erst möglich, wenn es wieder einen Doppel-Eintrag gibt; in Staging gibt es keinen mehr
+- [x] Teil B Schritt 3b (v1.69.0, Staging): „Nur OCPP“ mit einem gemeinsamen Profil (`singleProfileLimit.ts`, Migration 0128), Wechsel der Anbindung in fester Reihenfolge (`station-ocpp-control`), OCPP-/Modbus-Werte nebeneinander, `configurationProbe.ts` nur Abfragen (Code)
+- [ ] Extern (wartet auf Leon): Test-Container des OCPP-Servers auf Hetzner neu ausrollen, damit die Konfigurationsabfrage an ELMI-Stationen nur noch abfragt; Live-Container unverändert lassen
+- [ ] Wartet auf Nutzer: echten Wechsel der Anbindung und das eine OCPP-Profil an einer Station prüfen (in Staging gibt es keine ELMI mit OCPP an AICONO); Antwort der ELMI auf `ChargePointMaxProfile` in W melden
+- [x] Modbus-Ladevorgang der ELMI mit 60.773,322 kWh / 942.000 kW: Fehler aus v1.66.0, in v1.69.1 korrigiert (Einheit, Plausibilitätsprüfung gegen Nennleistung, Lücken gekennzeichnet); Eintrag per Migration 0129 als ungültig markiert, mit Audit, nicht gelöscht
+- [ ] Wartet auf Nutzer: Skalierung von 1306/1356 im Miniserver korrigieren (lieferte 942.000 „kW“ bei ca. 94 kW, Faktor 10.000) und 1310/1360 prüfen (lieferte während des Ladens durchgehend 0)
+- [ ] Wartet auf Nutzer: Leon prüft den Server, bevor der Test-Container des OCPP-Servers neu gebaut wird (beide Container im selben Ordner, docker-compose.yml lokal angepasst, kein stop vor build); meine Befehle vom 11.12. nicht verwenden
+- [ ] Für Live vormerken (nicht ausführen): 0116 hebt Kundenwerte der PV-Mindestleistung an (vorher Liste melden); Passwort-Reihenfolge ocpp-persistent-api → 0118 → Oberfläche; 0129 nach 0128, danach solar-charging-scheduler
+- [ ] Ladevorgang aus Modbus an der echten ELMI prüfen, sobald ein Auto lädt (wartet auf Nutzer)
+- [x] Teil C (v1.67.0, Staging): Vorlage „ELMI Power AiO 360“ beim Anlegen wählbar (Vorlage → Anbindung → Angaben), Tabelle `station_templates`, Migration 0127, Korrektur nur durch Portal-Admins; Rückfüllung ELMi AiO360 → ELMI, alter OCPP-Eintrag ohne Vorlage
+- [ ] Teil C: neue ELMI einmal in Staging anlegen und prüfen (wartet auf Nutzer)
+- [x] Teil C/B: „Modbus + OCPP an AICONO“ beim Anlegen und im Reiter „Details“ wählbar (v1.69.0)
+- [x] Teil D (v1.68.0, Staging): statisches Lastmanagement ohne Messgerät (Auswahl Dynamisch/Statisch, kW oder L1/L2/L3, Migration 0126)
+- [x] Teil D: statische Grenze im einen OCPP-Profil bei „Nur OCPP an AICONO“ (v1.69.0, Karte „Grenzen über OCPP“)
+- [ ] Live: Migration 0128 nach 0127, danach die neun Funktionen aus v1.69.0 und die Oberfläche; `ocpp-persistent-api` lehnt danach Modbus-Stationen ohne OCPP an AICONO ab
+- [ ] Live: Migration 0126 und 0127 vor den Funktionen `storage-control`, `solar-charging-scheduler`, `loxone-api`, `storage-control-log`, `wallbox-template-control` und der Oberfläche v1.68.0 einspielen; vorher Liste der ELMI-Einträge ohne Vorlage melden (wartet auf Nutzer)
+- [ ] „PV-Überschuss“ beim Kunden erst mit Start-/Stopp-Verzögerung einschalten
+- [ ] Live: Migration 0115 bis 0117, sieben Funktionen und Oberfläche v1.65.0 einspielen; vorher Liste doppelter Einträge melden (wartet auf Nutzer)
+
+## ELMI PV-Konto (10.12.)
+- [x] PV-Konto, Betriebsart „Nullregelung nur mit PV-Strom“, Kapazität/Wirkungsgrad in der Einrichtung, Diagramm Tag/Woche/Monat/Jahr, Sperre ELMI in Stromhandel/Lastspitzenkappung, Migration 0114, Handbuch (v1.64.0, Staging)
+- [ ] Akkukapazität der ELMI eintragen, PV-Konto einschalten und ein Zeitfenster „Nullregelung nur mit PV-Strom“ anlegen; danach Einzahlung und Entnahme im Regelverlauf prüfen (wartet auf Nutzer)
+- [ ] Live: Migration 0114, dann acht Funktionen und Oberfläche v1.64.0 einspielen (wartet auf Nutzer)
+
+## ELMI Hausanschluss-Grenze je Phase (10.12.)
+- [x] Einzelphasen-Messung L1/L2/L3 am Hausanschluss über Wirkleistung mit Vorzeichen, Rückfall auf Gesamtleistung, Anzeige, Regelverlauf, Sofort-Lauf, Migration 0113, Handbuch (v1.63.0)
+- [ ] Loxone-Bausteine mit Wirkleistung L1/L2/L3 des Shelly Pro3EM anlegen (optional Strom/Spannung), danach in Staging auf „Einzelphasen“ stellen und einen geplanten sowie einen Sofort-Lauf prüfen (wartet auf Nutzer)
+- [ ] Live: Migration 0113, dann Funktionen und Oberfläche v1.63.0 einspielen (wartet auf Nutzer)

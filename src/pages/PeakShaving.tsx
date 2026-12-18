@@ -33,7 +33,7 @@ export default function PeakShaving() {
   const { data: events = [] } = usePeakShavingEvents(100);
   const { data: monthly = [] } = usePeakShavingMonthly();
   const { locations } = useLocations();
-  const { storages } = useEnergyStorages();
+  const { externalStorages: storages } = useEnergyStorages();
 
   const now = new Date();
   const currentMonth = monthly.find((m) => m.year === now.getFullYear() && m.month === now.getMonth() + 1);

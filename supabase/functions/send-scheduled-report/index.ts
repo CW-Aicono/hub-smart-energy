@@ -1,4 +1,5 @@
 import { rejectIfNotInternal } from "../_shared/internalAuth.ts";
+import { metersForReportCreator } from "../_shared/meterAccess.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Resend } from "npm:resend@2.0.0";
@@ -524,7 +525,9 @@ serve(async (req) => {
         if (schedule.energy_types && schedule.energy_types.length > 0) {
           meterQuery = meterQuery.in("energy_type", schedule.energy_types);
         }
-        const { data: meters } = await meterQuery;
+        const { data: allMeters } = await meterQuery;
+        // Zähler-Sichtbarkeit: ein Bericht enthält nur, was sein Ersteller sehen darf.
+        const meters = await metersForReportCreator(supabase, schedule.tenant_id, schedule.created_by, (allMeters ?? []) as any[]);
         const meterIds = (meters ?? []).map((m: any) => m.id);
 
         // Get locations

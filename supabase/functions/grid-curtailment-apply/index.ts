@@ -1,3 +1,5 @@
+import { isOcppControlled, isProfileControlled, usesSingleOcppProfile } from "../_shared/chargePointControl.ts";
+import { applySingleProfile } from "../_shared/singleProfileRunner.ts";
 import { resolveCaller, canAdminTenant } from "../_shared/authz.ts";
 // K2 §14a EnWG — Wendet ein Curtailment-Event auf alle SteuVE-Geräte einer Connection an.
 //
@@ -66,14 +68,21 @@ async function applyEvent(eventId: string) {
 
   // CP-Stammdaten zu device_ref_ids holen
   const cpIds = devices.filter((d) => d.device_type === "charge_point").map((d) => d.device_ref_id);
+  const stationEms = new Set<string>();
+  const singleProfile = new Set<string>();
   const cpMap = new Map<string, { id: string; ocpp_id: string; ws_connected: boolean; supports_charging_profile: boolean | null; max_power_kw: number }>();
   if (cpIds.length > 0) {
     const { data: cps } = await admin
       .from("charge_points")
-      .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw")
+      .select("id, ocpp_id, ws_connected, supports_charging_profile, max_power_kw, data_source, controlled_by_charge_point_id, station_template, ocpp_link")
       .eq("tenant_id", ev.tenant_id)
       .in("id", cpIds);
-    for (const cp of cps ?? []) cpMap.set(cp.id, cp);
+    // Modbus-Stationen und markierte Einträge derselben Station bekommen nie ein OCPP-Ladeprofil.
+    for (const cp of (cps ?? []).filter(isProfileControlled)) cpMap.set(cp.id, cp);
+    // Ein-Profil-Stationen (ELMI nur mit OCPP): die Abregelung geht als Grenze in das eine gemeinsame Profil.
+    for (const cp of (cps ?? []).filter(usesSingleOcppProfile)) singleProfile.add(cp.id);
+    // Stationen mit Modbus-Regelung: die Abregelung wirkt dort über das Energiemanagement (Register 1200), nicht über OCPP.
+    for (const cp of (cps ?? []).filter((c: any) => !isOcppControlled(c))) stationEms.add(cp.id);
   }
 
   const applied: any[] = [];
@@ -85,6 +94,15 @@ async function applyEvent(eventId: string) {
       continue;
     }
     const cp = cpMap.get(d.device_ref_id);
+    if (!cp && stationEms.has(d.device_ref_id)) {
+      applied.push({ device_id: d.id, handled_by: "station_energy_management" });
+      continue;
+    }
+    if (!cp && singleProfile.has(d.device_ref_id)) {
+      const r = await applySingleProfile(admin, d.device_ref_id);
+      applied.push({ device_id: d.id, handled_by: "single_ocpp_profile", result: r.action, limit_w: r.limit_w, by: r.by });
+      continue;
+    }
     if (!cp) {
       applied.push({ device_id: d.id, skipped: "cp_not_found" });
       continue;
@@ -148,7 +166,7 @@ async function applyEvent(eventId: string) {
         applied_at: new Date().toISOString(),
         metadata: { command, event_id: ev.id, curtailment_percent: percent, valid_until: ev.valid_until },
       },
-      { onConflict: "charge_point_id,connector_id,profile_purpose" },
+      { onConflict: "charge_point_id,connector_id,profile_purpose,source" },
     );
 
     applied.push({ cp: cp.ocpp_id, target_kw: Number(targetKw.toFixed(2)), amps: targetAmps });

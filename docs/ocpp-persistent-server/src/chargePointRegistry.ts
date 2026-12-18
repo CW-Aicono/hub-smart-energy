@@ -26,6 +26,8 @@ export interface Session {
   vendor?: string | null;
   model?: string | null;
   firmwareVersion?: string | null;
+  /** Konfigurationsabfrage nur lesend (GetConfiguration), kein ChangeConfiguration. */
+  configReadOnly?: boolean;
 }
 
 const sessions = new Map<string, Session>(); // key = chargePointId

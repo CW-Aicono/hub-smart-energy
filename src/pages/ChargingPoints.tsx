@@ -1,3 +1,5 @@
+import { UsageTypeBadge } from "@/components/charging/UsageTypeSetting";
+import { useChargePointLivePower } from "@/hooks/useChargePointLivePower";
 import { CHARGE_POINT_STATUS_META } from "@/lib/chargePointStatusPresentation";
 import { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,7 +40,10 @@ import { fmtKwh, fmtKw, normalizeConnectorStatus } from "@/lib/formatCharging";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import ChargingOverviewStats from "@/components/charging/ChargingOverviewStats";
 import ModbusWallboxWizard from "@/components/charging/ModbusWallboxWizard";
+import AddStationDialog from "@/components/charging/AddStationDialog";
 import { StatusLiveDataHover } from "@/components/charging/StatusLiveDataHover";
+import { connectorStateSource } from "@/lib/chargePointConnection";
+import { useLoxoneChargePointLive } from "@/hooks/useLoxoneChargePointLive";
 import { useLocations } from "@/hooks/useLocations";
 
 const LazyChargePointsMap = lazy(() => import("@/components/charging/ChargePointsMap"));
@@ -93,6 +98,9 @@ const ChargingPoints = () => {
 
 
   const [addOpen, setAddOpen] = useState(false);
+  const [modbusOpen, setModbusOpen] = useState(false);
+  // „Ladepunkt hinzufügen“ beginnt mit Vorlage und Anbindung; Standard-Wallboxen gehen danach in die bisherigen Masken.
+  const [stationOpen, setStationOpen] = useState(false);
   const [publicLinkOpen, setPublicLinkOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [duplicateSource, setDuplicateSource] = useState<ChargePoint | null>(null);
@@ -145,10 +153,19 @@ const ChargingPoints = () => {
     [sessions],
   );
 
-  const getActiveSession = (cpId: string) => activeSessions.find((s) => s.charge_point_id === cpId);
+  const loxoneLive = useLoxoneChargePointLive(chargePoints as any);
+  const livePower = useChargePointLivePower(chargePoints);
+
+
 
   // Liefert pro Stecker den aufbereiteten Status (inkl. aktiver Sessions pro connector_id)
   const getConnectorStatuses = (cp: ChargePoint): { connectorId: number; status: string }[] => {
+    // Über Loxone angebundene Station: Zustand kommt aus den Miniserver-Sensoren, nicht aus OCPP.
+    // Bei Modbus + OCPP an AICONO gilt OCPP, solange die Station per OCPP verbunden ist.
+    const lx = connectorStateSource(cp as any, cp.ws_connected === true) === "modbus" ? loxoneLive.get(cp.id) : undefined;
+    if (lx) {
+      return Array.from({ length: Math.max(1, cp.connector_count || 1) }, (_, i) => ({ connectorId: i + 1, status: !lx.online ? lx.status : lx.connectors?.[i + 1]?.status ?? (cp.connector_count === 1 ? lx.status : "unknown") }));
+    }
     const wsOnline = cp.ws_connected !== false;
     const connectors = connectorsByChargePoint.get(cp.id) ?? [];
 
@@ -238,7 +255,10 @@ const ChargingPoints = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chargePoints, statusFilter, sortKey, sortDir, connectorsByChargePoint]);
 
-  const effectiveChargePoints = chargePoints.map((cp) => ({ ...cp, status: getEffectiveStatus(cp) }));
+  const effectiveChargePoints = chargePoints.map((cp) => {
+    const lx = connectorStateSource(cp as any, cp.ws_connected === true) === "modbus" ? loxoneLive.get(cp.id) : undefined;
+    return { ...cp, status: getEffectiveStatus(cp), ...(lx ? { ws_connected: lx.online } : {}) };
+  });
   const effectiveFilteredChargePoints = filteredChargePoints.map((cp) => ({ ...cp, status: getEffectiveStatus(cp) }));
 
   if (authLoading) return null;
@@ -678,16 +698,22 @@ const ChargingPoints = () => {
                             <span className="hidden sm:inline">Im Dashboard anzeigen</span>
                           </Button>
                           <ModbusWallboxWizard
-                            triggerLabel="Modbus-Wallbox"
+                            open={modbusOpen}
+                            onOpenChange={setModbusOpen}
                             onCreated={() => queryClient.invalidateQueries({ queryKey: ["charge-points"] })}
                           />
+                          <AddStationDialog
+                            open={stationOpen}
+                            onOpenChange={setStationOpen}
+                            onStandardOcpp={() => { setDuplicateSource(null); resetForm(); setAddOpen(true); }}
+                            onStandardModbus={() => setModbusOpen(true)}
+                            onCreated={(id) => navigate(demoPath(`/charging/points/${id}`))}
+                          />
+                          <Button size="sm" onClick={() => setStationOpen(true)}>
+                            <Plus className="h-4 w-4 sm:mr-2" />
+                            <span className="hidden sm:inline">{t("charging.addChargePoint" as any)}</span>
+                          </Button>
                           <Dialog open={addOpen} onOpenChange={(open) => { setAddOpen(open); if (!open) setDuplicateSource(null); }}>
-                            <DialogTrigger asChild>
-                              <Button size="sm" onClick={() => { setDuplicateSource(null); resetForm(); }}>
-                                <Plus className="h-4 w-4 sm:mr-2" />
-                                <span className="hidden sm:inline">{t("charging.addChargePoint" as any)}</span>
-                              </Button>
-                            </DialogTrigger>
                             <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
                               <DialogHeader>
                                 <DialogTitle>
@@ -755,13 +781,16 @@ const ChargingPoints = () => {
                         {filteredChargePoints.map((cp) => {
                           const effectiveStatus = getEffectiveStatus(cp);
                           const cfg = statusConfig[effectiveStatus as keyof typeof statusConfig] || statusConfig.offline;
-                          const activeSession = getActiveSession(cp.id);
+
                           const perConnectorStatuses = getConnectorStatuses(cp);
                           const occupiedCount = perConnectorStatuses.filter((c) => c.status === "charging").length;
                           const totalConnectors = perConnectorStatuses.length;
+                          const lx = loxoneLive.get(cp.id);
                           return (
                             <TableRow key={cp.id}>
-                              <TableCell className="font-medium cursor-pointer hover:text-primary transition-colors" onClick={() => navigate(demoPath(`/charging/points/${cp.id}`))}>{cp.name}</TableCell>
+                              <TableCell className="font-medium cursor-pointer hover:text-primary transition-colors" onClick={() => navigate(demoPath(`/charging/points/${cp.id}`))}>
+                                <span className="inline-flex items-center gap-2 flex-wrap">{cp.name}{(cp as any).usage_type === "public" && <UsageTypeBadge usageType="public" />}</span>
+                              </TableCell>
                               <TableCell>
                                 <ConnectorTypeIcons
                                   connectorType={cp.connector_type}
@@ -770,22 +799,26 @@ const ChargingPoints = () => {
                                 />
                               </TableCell>
                               <TableCell>
-                                <StatusLiveDataHover chargePointId={cp.id}>
-                                  <Badge variant={cfg.variant} className="cursor-help">
-                                    {t(cfg.labelKey as any)}
-                                  </Badge>
-                                </StatusLiveDataHover>
-                                {activeSession && effectiveStatus !== "available" && (
-                                  <span className="ml-2 text-xs text-muted-foreground">
-                                    {fmtKwh(activeSession.energy_kwh, 1)}
-                                  </span>
-                                )}
+                                <div className="space-y-1.5 min-w-[150px]">
+                                  {perConnectorStatuses.map(({ connectorId, status }) => {
+                                    const meta = statusConfig[status as keyof typeof statusConfig] || statusConfig.unknown;
+                                    const reading = lx ? lx.connectors?.[connectorId] : livePower[cp.id]?.[connectorId];
+                                    const kw = reading?.powerKw ?? (lx && totalConnectors === 1 ? lx.powerKw : null);
+                                    const online = lx ? lx.online : cp.ws_connected !== false;
+                                    return <div key={connectorId} className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-xs font-medium">#{connectorId}</span>
+                                      <Badge variant={meta.variant}>{t(meta.labelKey as any)}</Badge>
+                                      <span className="text-xs font-semibold">{!lx && reading && "estimated" in reading && reading.estimated ? "≈ " : ""}{online && kw !== null ? fmtKw(kw) : "— kW"}</span>
+                                    </div>;
+                                  })}
+                                  {lx?.gridKw !== null && lx?.gridKw !== undefined && <p className="text-xs text-muted-foreground">{t("lxCp.gridShort" as any)} {fmtKw(lx.gridKw)}</p>}
+                                </div>
                               </TableCell>
 
                               <TableCell>{cp.address || "—"}</TableCell>
                               <TableCell>{fmtKw(cp.max_power_kw)}</TableCell>
                               <TableCell className="text-sm text-muted-foreground">
-                                {cp.last_heartbeat ? format(new Date(cp.last_heartbeat), "dd.MM.yyyy HH:mm") : "—"}
+                                {(lx?.updatedAt ?? cp.last_heartbeat) ? format(new Date((lx?.updatedAt ?? cp.last_heartbeat)!), "dd.MM.yyyy HH:mm") : "—"}
                               </TableCell>
                               <TableCell>
                                 <ChargePointQrCode ocppId={cp.ocpp_id ?? ""} name={cp.name} address={cp.address} />

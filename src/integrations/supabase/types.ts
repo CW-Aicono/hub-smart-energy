@@ -1663,6 +1663,178 @@ export type Database = {
           },
         ]
       }
+      charge_point_ocpp_credentials: {
+        Row: {
+          charge_point_id: string
+          password_hash: string
+          rotated_at: string
+          rotated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          charge_point_id: string
+          password_hash: string
+          rotated_at?: string
+          rotated_by?: string | null
+        }
+        Update: {
+          charge_point_id?: string
+          password_hash?: string
+          rotated_at?: string
+          rotated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "charge_point_ocpp_credentials_charge_point_id_fkey"
+            columns: ["charge_point_id"]
+            isOneToOne: true
+            referencedRelation: "charge_points"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      charge_point_sample_move_steps: {
+        Row: {
+          created_at: string
+          direction: string
+          duration_ms: number
+          fingerprint: string | null
+          first_sampled_at: string | null
+          id: number
+          last_sampled_at: string | null
+          move_id: string
+          moved_total_after: number
+          note: string | null
+          ok: boolean
+          rows_moved: number
+          source_remaining_checked: number | null
+          step_no: number
+          value_sum: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          direction: string
+          duration_ms?: number
+          fingerprint?: string | null
+          first_sampled_at?: string | null
+          id?: number
+          last_sampled_at?: string | null
+          move_id: string
+          moved_total_after: number
+          note?: string | null
+          ok: boolean
+          rows_moved?: number
+          source_remaining_checked?: number | null
+          step_no: number
+          value_sum?: number | null
+        }
+        Update: {
+          created_at?: string
+          direction?: string
+          duration_ms?: number
+          fingerprint?: string | null
+          first_sampled_at?: string | null
+          id?: number
+          last_sampled_at?: string | null
+          move_id?: string
+          moved_total_after?: number
+          note?: string | null
+          ok?: boolean
+          rows_moved?: number
+          source_remaining_checked?: number | null
+          step_no?: number
+          value_sum?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "charge_point_sample_move_steps_move_id_fkey"
+            columns: ["move_id"]
+            isOneToOne: false
+            referencedRelation: "charge_point_sample_moves"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      charge_point_sample_moves: {
+        Row: {
+          batch_size: number
+          created_at: string
+          db_size_start: number
+          direction: string
+          expected_total: number
+          finished_at: string | null
+          id: string
+          moved_total: number
+          pause_reason: string | null
+          sample_first_at: string | null
+          sample_last_at: string | null
+          source_charge_point_id: string
+          status: string
+          step_count: number
+          target_before: number
+          target_charge_point_id: string
+          tenant_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          batch_size?: number
+          created_at?: string
+          db_size_start?: number
+          direction?: string
+          expected_total: number
+          finished_at?: string | null
+          id?: string
+          moved_total?: number
+          pause_reason?: string | null
+          sample_first_at?: string | null
+          sample_last_at?: string | null
+          source_charge_point_id: string
+          status?: string
+          step_count?: number
+          target_before?: number
+          target_charge_point_id: string
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          batch_size?: number
+          created_at?: string
+          db_size_start?: number
+          direction?: string
+          expected_total?: number
+          finished_at?: string | null
+          id?: string
+          moved_total?: number
+          pause_reason?: string | null
+          sample_first_at?: string | null
+          sample_last_at?: string | null
+          source_charge_point_id?: string
+          status?: string
+          step_count?: number
+          target_before?: number
+          target_charge_point_id?: string
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "charge_point_sample_moves_source_charge_point_id_fkey"
+            columns: ["source_charge_point_id"]
+            isOneToOne: false
+            referencedRelation: "charge_points"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charge_point_sample_moves_target_charge_point_id_fkey"
+            columns: ["target_charge_point_id"]
+            isOneToOne: false
+            referencedRelation: "charge_points"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       charge_point_terminals: {
         Row: {
           charge_point_id: string
@@ -1764,11 +1936,14 @@ export type Database = {
           certificate_type: string | null
           charger_model_id: string | null
           charger_variant: string | null
+          charging_type: string | null
           cheap_charging_schedule: Json | null
           connection_protocol: string
           connector_count: number
           connector_type: string
+          controlled_by_charge_point_id: string | null
           created_at: string
+          data_source: string
           eichrecht_enabled: boolean
           energy_settings: NonNullable<Json>
           firmware_version: string | null
@@ -1780,22 +1955,31 @@ export type Database = {
           linked_meter_id: string | null
           location_id: string | null
           longitude: number | null
+          loxone_bindings: NonNullable<Json>
+          loxone_integration_id: string | null
+          loxone_online: boolean | null
+          loxone_online_checked_at: string | null
           max_power_kw: number
           meter_format: string
           meter_public_key: string | null
           model: string | null
           name: string
           ocpp_id: string | null
+          ocpp_link: string | null
           ocpp_password: string | null
+          ocpp_password_set: boolean
+          ocpp_static_limit: Json | null
           photo_url: string | null
           power_limit_schedule: Json | null
           rfid_read_mode: string
+          station_template: string | null
           status: string
           supports_change_configuration: boolean | null
           supports_charging_profile: boolean | null
           supports_connector_lock: boolean | null
           tenant_id: string
           updated_at: string
+          usage_type: string
           vendor: string | null
           ws_connected: boolean
           ws_connected_since: string | null
@@ -1815,11 +1999,14 @@ export type Database = {
           certificate_type?: string | null
           charger_model_id?: string | null
           charger_variant?: string | null
+          charging_type?: string | null
           cheap_charging_schedule?: Json | null
           connection_protocol?: string
           connector_count?: number
           connector_type?: string
+          controlled_by_charge_point_id?: string | null
           created_at?: string
+          data_source?: string
           eichrecht_enabled?: boolean
           energy_settings?: NonNullable<Json>
           firmware_version?: string | null
@@ -1831,22 +2018,31 @@ export type Database = {
           linked_meter_id?: string | null
           location_id?: string | null
           longitude?: number | null
+          loxone_bindings?: NonNullable<Json>
+          loxone_integration_id?: string | null
+          loxone_online?: boolean | null
+          loxone_online_checked_at?: string | null
           max_power_kw?: number
           meter_format?: string
           meter_public_key?: string | null
           model?: string | null
           name: string
           ocpp_id?: string | null
+          ocpp_link?: string | null
           ocpp_password?: string | null
+          ocpp_password_set?: boolean
+          ocpp_static_limit?: Json | null
           photo_url?: string | null
           power_limit_schedule?: Json | null
           rfid_read_mode?: string
+          station_template?: string | null
           status?: string
           supports_change_configuration?: boolean | null
           supports_charging_profile?: boolean | null
           supports_connector_lock?: boolean | null
           tenant_id: string
           updated_at?: string
+          usage_type?: string
           vendor?: string | null
           ws_connected?: boolean
           ws_connected_since?: string | null
@@ -1865,11 +2061,14 @@ export type Database = {
           certificate_type?: string | null
           charger_model_id?: string | null
           charger_variant?: string | null
+          charging_type?: string | null
           cheap_charging_schedule?: Json | null
           connection_protocol?: string
           connector_count?: number
           connector_type?: string
+          controlled_by_charge_point_id?: string | null
           created_at?: string
+          data_source?: string
           eichrecht_enabled?: boolean
           energy_settings?: NonNullable<Json>
           firmware_version?: string | null
@@ -1881,22 +2080,31 @@ export type Database = {
           linked_meter_id?: string | null
           location_id?: string | null
           longitude?: number | null
+          loxone_bindings?: NonNullable<Json>
+          loxone_integration_id?: string | null
+          loxone_online?: boolean | null
+          loxone_online_checked_at?: string | null
           max_power_kw?: number
           meter_format?: string
           meter_public_key?: string | null
           model?: string | null
           name?: string
           ocpp_id?: string | null
+          ocpp_link?: string | null
           ocpp_password?: string | null
+          ocpp_password_set?: boolean
+          ocpp_static_limit?: Json | null
           photo_url?: string | null
           power_limit_schedule?: Json | null
           rfid_read_mode?: string
+          station_template?: string | null
           status?: string
           supports_change_configuration?: boolean | null
           supports_charging_profile?: boolean | null
           supports_connector_lock?: boolean | null
           tenant_id?: string
           updated_at?: string
+          usage_type?: string
           vendor?: string | null
           ws_connected?: boolean
           ws_connected_since?: string | null
@@ -1907,6 +2115,13 @@ export type Database = {
             columns: ["charger_model_id"]
             isOneToOne: false
             referencedRelation: "charger_models"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charge_points_controlled_by_charge_point_id_fkey"
+            columns: ["controlled_by_charge_point_id"]
+            isOneToOne: false
+            referencedRelation: "charge_points"
             referencedColumns: ["id"]
           },
           {
@@ -1929,6 +2144,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "locations"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charge_points_loxone_integration_id_fkey"
+            columns: ["loxone_integration_id"]
+            isOneToOne: false
+            referencedRelation: "location_integrations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "charge_points_station_template_fkey"
+            columns: ["station_template"]
+            isOneToOne: false
+            referencedRelation: "station_templates"
+            referencedColumns: ["key"]
           },
           {
             foreignKeyName: "charge_points_tenant_id_fkey"
@@ -2523,14 +2752,22 @@ export type Database = {
           connector_id: number
           created_at: string
           energy_kwh: number
+          energy_source: string | null
+          ev_soc_end_pct: number | null
+          ev_soc_start_pct: number | null
           id: string
           id_tag: string | null
+          invalid_reason: string | null
+          invalidated_at: string | null
           meter_start: number | null
           meter_stop: number | null
+          modbus_state: Json | null
           ocmf_finalized_at: string | null
           ocmf_payload: string | null
           ocmf_public_key_fingerprint: string | null
           ocmf_status: string | null
+          peak_power_kw: number | null
+          source: string
           start_time: string
           status: string
           stop_reason: string | null
@@ -2544,14 +2781,22 @@ export type Database = {
           connector_id?: number
           created_at?: string
           energy_kwh?: number
+          energy_source?: string | null
+          ev_soc_end_pct?: number | null
+          ev_soc_start_pct?: number | null
           id?: string
           id_tag?: string | null
+          invalid_reason?: string | null
+          invalidated_at?: string | null
           meter_start?: number | null
           meter_stop?: number | null
+          modbus_state?: Json | null
           ocmf_finalized_at?: string | null
           ocmf_payload?: string | null
           ocmf_public_key_fingerprint?: string | null
           ocmf_status?: string | null
+          peak_power_kw?: number | null
+          source?: string
           start_time?: string
           status?: string
           stop_reason?: string | null
@@ -2564,14 +2809,22 @@ export type Database = {
           connector_id?: number
           created_at?: string
           energy_kwh?: number
+          energy_source?: string | null
+          ev_soc_end_pct?: number | null
+          ev_soc_start_pct?: number | null
           id?: string
           id_tag?: string | null
+          invalid_reason?: string | null
+          invalidated_at?: string | null
           meter_start?: number | null
           meter_stop?: number | null
+          modbus_state?: Json | null
           ocmf_finalized_at?: string | null
           ocmf_payload?: string | null
           ocmf_public_key_fingerprint?: string | null
           ocmf_status?: string | null
+          peak_power_kw?: number | null
+          source?: string
           start_time?: string
           status?: string
           stop_reason?: string | null
@@ -5322,28 +5575,68 @@ export type Database = {
           capacity_kwh: number
           charge_point_id: string | null
           control_mode: string
+          cp_power_unit: string | null
           created_at: string
           current_soc_pct: number | null
           device_template: string | null
           efficiency_pct: number
+          ems_charge_plan: NonNullable<Json>
+          ems_last_mode: string | null
+          ems_lock_until: string | null
+          ems_margin_kw: number
+          ems_priority: string
+          ems_pv_buffer_kw: number
+          ems_pv_low_since: string | null
+          ems_pv_min_kw: number
+          ems_pv_surplus: boolean
+          ems_schedule: Json | null
+          ems_vehicle_charging: boolean | null
           gateway_device_id: string | null
+          has_battery: boolean
+          heartbeat_ack_seen_at: string | null
+          heartbeat_control_uuid: string | null
+          heartbeat_enabled: boolean
+          heartbeat_last_error: string | null
+          heartbeat_last_sent_at: string | null
+          heartbeat_mode: string
+          house_measure_mode: string
+          house_phase_bindings: NonNullable<Json>
           id: string
           last_setpoint_at: string | null
           last_setpoint_error: string | null
           last_setpoint_kw: number | null
+          load_management_mode: string
           location_id: string | null
           max_charge_kw: number
           max_discharge_kw: number
+          min_setpoint_confirmed_at: string | null
+          min_setpoint_confirmed_by: string | null
+          min_setpoint_guard_since: string | null
           min_setpoint_kw: number
+          min_soc_pct: number
           name: string
           power_meter_id: string | null
+          pv_credit_deduct_vehicle: boolean
+          pv_credit_enabled: boolean
+          pv_credit_last_booked_at: string | null
+          pv_credit_validity_hours: number | null
+          register_bindings: NonNullable<Json>
           setpoint_control_uuid: string | null
           setpoint_integration_id: string | null
+          setpoint_send_factor: number
           soc_sensor_uuid: string | null
           soc_updated_at: string | null
+          station_limit_a: number | null
           status: string
           tenant_id: string
           updated_at: string
+          zero_buffer_kw: number
+          zero_grid_enabled: boolean
+          zero_last_state: string | null
+          zero_ref_meter_id: string | null
+          zero_schedule_mode: string
+          zero_window_end: string
+          zero_window_start: string
         }
         ComputedFields: never
         Insert: {
@@ -5352,28 +5645,68 @@ export type Database = {
           capacity_kwh?: number
           charge_point_id?: string | null
           control_mode?: string
+          cp_power_unit?: string | null
           created_at?: string
           current_soc_pct?: number | null
           device_template?: string | null
           efficiency_pct?: number
+          ems_charge_plan?: NonNullable<Json>
+          ems_last_mode?: string | null
+          ems_lock_until?: string | null
+          ems_margin_kw?: number
+          ems_priority?: string
+          ems_pv_buffer_kw?: number
+          ems_pv_low_since?: string | null
+          ems_pv_min_kw?: number
+          ems_pv_surplus?: boolean
+          ems_schedule?: Json | null
+          ems_vehicle_charging?: boolean | null
           gateway_device_id?: string | null
+          has_battery?: boolean
+          heartbeat_ack_seen_at?: string | null
+          heartbeat_control_uuid?: string | null
+          heartbeat_enabled?: boolean
+          heartbeat_last_error?: string | null
+          heartbeat_last_sent_at?: string | null
+          heartbeat_mode?: string
+          house_measure_mode?: string
+          house_phase_bindings?: NonNullable<Json>
           id?: string
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
           last_setpoint_kw?: number | null
+          load_management_mode?: string
           location_id?: string | null
           max_charge_kw?: number
           max_discharge_kw?: number
+          min_setpoint_confirmed_at?: string | null
+          min_setpoint_confirmed_by?: string | null
+          min_setpoint_guard_since?: string | null
           min_setpoint_kw?: number
+          min_soc_pct?: number
           name: string
           power_meter_id?: string | null
+          pv_credit_deduct_vehicle?: boolean
+          pv_credit_enabled?: boolean
+          pv_credit_last_booked_at?: string | null
+          pv_credit_validity_hours?: number | null
+          register_bindings?: NonNullable<Json>
           setpoint_control_uuid?: string | null
           setpoint_integration_id?: string | null
+          setpoint_send_factor?: number
           soc_sensor_uuid?: string | null
           soc_updated_at?: string | null
+          station_limit_a?: number | null
           status?: string
           tenant_id: string
           updated_at?: string
+          zero_buffer_kw?: number
+          zero_grid_enabled?: boolean
+          zero_last_state?: string | null
+          zero_ref_meter_id?: string | null
+          zero_schedule_mode?: string
+          zero_window_end?: string
+          zero_window_start?: string
         }
         Update: {
           allow_grid_discharge?: boolean
@@ -5381,28 +5714,68 @@ export type Database = {
           capacity_kwh?: number
           charge_point_id?: string | null
           control_mode?: string
+          cp_power_unit?: string | null
           created_at?: string
           current_soc_pct?: number | null
           device_template?: string | null
           efficiency_pct?: number
+          ems_charge_plan?: NonNullable<Json>
+          ems_last_mode?: string | null
+          ems_lock_until?: string | null
+          ems_margin_kw?: number
+          ems_priority?: string
+          ems_pv_buffer_kw?: number
+          ems_pv_low_since?: string | null
+          ems_pv_min_kw?: number
+          ems_pv_surplus?: boolean
+          ems_schedule?: Json | null
+          ems_vehicle_charging?: boolean | null
           gateway_device_id?: string | null
+          has_battery?: boolean
+          heartbeat_ack_seen_at?: string | null
+          heartbeat_control_uuid?: string | null
+          heartbeat_enabled?: boolean
+          heartbeat_last_error?: string | null
+          heartbeat_last_sent_at?: string | null
+          heartbeat_mode?: string
+          house_measure_mode?: string
+          house_phase_bindings?: NonNullable<Json>
           id?: string
           last_setpoint_at?: string | null
           last_setpoint_error?: string | null
           last_setpoint_kw?: number | null
+          load_management_mode?: string
           location_id?: string | null
           max_charge_kw?: number
           max_discharge_kw?: number
+          min_setpoint_confirmed_at?: string | null
+          min_setpoint_confirmed_by?: string | null
+          min_setpoint_guard_since?: string | null
           min_setpoint_kw?: number
+          min_soc_pct?: number
           name?: string
           power_meter_id?: string | null
+          pv_credit_deduct_vehicle?: boolean
+          pv_credit_enabled?: boolean
+          pv_credit_last_booked_at?: string | null
+          pv_credit_validity_hours?: number | null
+          register_bindings?: NonNullable<Json>
           setpoint_control_uuid?: string | null
           setpoint_integration_id?: string | null
+          setpoint_send_factor?: number
           soc_sensor_uuid?: string | null
           soc_updated_at?: string | null
+          station_limit_a?: number | null
           status?: string
           tenant_id?: string
           updated_at?: string
+          zero_buffer_kw?: number
+          zero_grid_enabled?: boolean
+          zero_last_state?: string | null
+          zero_ref_meter_id?: string | null
+          zero_schedule_mode?: string
+          zero_window_end?: string
+          zero_window_start?: string
         }
         Relationships: [
           {
@@ -5445,6 +5818,13 @@ export type Database = {
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "energy_storages_zero_ref_meter_id_fkey"
+            columns: ["zero_ref_meter_id"]
+            isOneToOne: false
+            referencedRelation: "meters"
             referencedColumns: ["id"]
           },
         ]
@@ -7586,6 +7966,7 @@ export type Database = {
           description: string | null
           energy_sources: string[] | null
           federal_state: string | null
+          grid_fuse_a: number | null
           grid_limit_kw: number | null
           gross_floor_area: number | null
           heating_type: string | null
@@ -7627,6 +8008,7 @@ export type Database = {
           description?: string | null
           energy_sources?: string[] | null
           federal_state?: string | null
+          grid_fuse_a?: number | null
           grid_limit_kw?: number | null
           gross_floor_area?: number | null
           heating_type?: string | null
@@ -7667,6 +8049,7 @@ export type Database = {
           description?: string | null
           energy_sources?: string[] | null
           federal_state?: string | null
+          grid_fuse_a?: number | null
           grid_limit_kw?: number | null
           gross_floor_area?: number | null
           heating_type?: string | null
@@ -9392,6 +9775,25 @@ export type Database = {
           },
         ]
       }
+      meter_visibility_guard_exemptions: {
+        Row: {
+          kind: string
+          name: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          kind: string
+          name: string
+          reason: string
+        }
+        Update: {
+          kind?: string
+          name?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       meter_weekly_totals: {
         Row: {
           bucket_start: string
@@ -9518,6 +9920,7 @@ export type Database = {
           tenant_id: string
           unit: string
           updated_at: string
+          visibility_mode: string
           volume_per_pulse: number | null
           zustandszahl: number | null
         }
@@ -9583,6 +9986,7 @@ export type Database = {
           tenant_id: string
           unit?: string
           updated_at?: string
+          visibility_mode?: string
           volume_per_pulse?: number | null
           zustandszahl?: number | null
         }
@@ -9647,6 +10051,7 @@ export type Database = {
           tenant_id?: string
           unit?: string
           updated_at?: string
+          visibility_mode?: string
           volume_per_pulse?: number | null
           zustandszahl?: number | null
         }
@@ -14406,6 +14811,46 @@ export type Database = {
         }
         Relationships: []
       }
+      station_templates: {
+        Row: {
+          allowed_connections: string[]
+          created_at: string
+          is_active: boolean
+          key: string
+          modbus_control: boolean
+          name: string
+          ocpp_profile_stack_level: number | null
+          ocpp_profile_unit: string | null
+          single_ocpp_profile: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_connections: string[]
+          created_at?: string
+          is_active?: boolean
+          key: string
+          modbus_control?: boolean
+          name: string
+          ocpp_profile_stack_level?: number | null
+          ocpp_profile_unit?: string | null
+          single_ocpp_profile?: boolean
+          updated_at?: string
+        }
+        Update: {
+          allowed_connections?: string[]
+          created_at?: string
+          is_active?: boolean
+          key?: string
+          modbus_control?: boolean
+          name?: string
+          ocpp_profile_stack_level?: number | null
+          ocpp_profile_unit?: string | null
+          single_ocpp_profile?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       steuve_devices: {
         Row: {
           active: boolean
@@ -14454,6 +14899,279 @@ export type Database = {
           },
           {
             foreignKeyName: "steuve_devices_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      storage_control_log: {
+        Row: {
+          ack_at: string | null
+          ack_raw: number | null
+          ack_state: string | null
+          cap_kw: number | null
+          created_at: string
+          diagnostics_at: string | null
+          event: string
+          heartbeat_ack: number | null
+          heartbeat_enabled: boolean | null
+          id: string
+          inverter_at: string | null
+          inverter_kw: number | null
+          inverter_source: string | null
+          limiting: string | null
+          load_mode: string | null
+          max_charge_kw: number | null
+          max_discharge_kw: number | null
+          min_guard: boolean | null
+          mode: string | null
+          phase_status: string | null
+          phase_values: Json | null
+          prev_setpoint_kw: number | null
+          pv_credit_delta_kwh: number | null
+          pv_credit_kwh: number | null
+          pv_credit_note: string | null
+          pv_min_kw: number | null
+          pv_surplus_kw: number | null
+          ref_age_s: number | null
+          ref_kw: number | null
+          ref_measured_at: string | null
+          ref_source: string | null
+          response_at: string | null
+          response_kw: number | null
+          response_state: string | null
+          send_error: string | null
+          sent_raw: number | null
+          setpoint_kw: number | null
+          soc_pct: number | null
+          soc_stored_pct: number | null
+          soc_updated_at: string | null
+          state: string
+          static_status: string | null
+          station_current_dev_a: number | null
+          station_grid_kw: number | null
+          station_source: string | null
+          storage_id: string
+          tenant_id: string
+          vehicle_charging: boolean | null
+        }
+        ComputedFields: never
+        Insert: {
+          ack_at?: string | null
+          ack_raw?: number | null
+          ack_state?: string | null
+          cap_kw?: number | null
+          created_at?: string
+          diagnostics_at?: string | null
+          event?: string
+          heartbeat_ack?: number | null
+          heartbeat_enabled?: boolean | null
+          id?: string
+          inverter_at?: string | null
+          inverter_kw?: number | null
+          inverter_source?: string | null
+          limiting?: string | null
+          load_mode?: string | null
+          max_charge_kw?: number | null
+          max_discharge_kw?: number | null
+          min_guard?: boolean | null
+          mode?: string | null
+          phase_status?: string | null
+          phase_values?: Json | null
+          prev_setpoint_kw?: number | null
+          pv_credit_delta_kwh?: number | null
+          pv_credit_kwh?: number | null
+          pv_credit_note?: string | null
+          pv_min_kw?: number | null
+          pv_surplus_kw?: number | null
+          ref_age_s?: number | null
+          ref_kw?: number | null
+          ref_measured_at?: string | null
+          ref_source?: string | null
+          response_at?: string | null
+          response_kw?: number | null
+          response_state?: string | null
+          send_error?: string | null
+          sent_raw?: number | null
+          setpoint_kw?: number | null
+          soc_pct?: number | null
+          soc_stored_pct?: number | null
+          soc_updated_at?: string | null
+          state: string
+          static_status?: string | null
+          station_current_dev_a?: number | null
+          station_grid_kw?: number | null
+          station_source?: string | null
+          storage_id: string
+          tenant_id: string
+          vehicle_charging?: boolean | null
+        }
+        Update: {
+          ack_at?: string | null
+          ack_raw?: number | null
+          ack_state?: string | null
+          cap_kw?: number | null
+          created_at?: string
+          diagnostics_at?: string | null
+          event?: string
+          heartbeat_ack?: number | null
+          heartbeat_enabled?: boolean | null
+          id?: string
+          inverter_at?: string | null
+          inverter_kw?: number | null
+          inverter_source?: string | null
+          limiting?: string | null
+          load_mode?: string | null
+          max_charge_kw?: number | null
+          max_discharge_kw?: number | null
+          min_guard?: boolean | null
+          mode?: string | null
+          phase_status?: string | null
+          phase_values?: Json | null
+          prev_setpoint_kw?: number | null
+          pv_credit_delta_kwh?: number | null
+          pv_credit_kwh?: number | null
+          pv_credit_note?: string | null
+          pv_min_kw?: number | null
+          pv_surplus_kw?: number | null
+          ref_age_s?: number | null
+          ref_kw?: number | null
+          ref_measured_at?: string | null
+          ref_source?: string | null
+          response_at?: string | null
+          response_kw?: number | null
+          response_state?: string | null
+          send_error?: string | null
+          sent_raw?: number | null
+          setpoint_kw?: number | null
+          soc_pct?: number | null
+          soc_stored_pct?: number | null
+          soc_updated_at?: string | null
+          state?: string
+          static_status?: string | null
+          station_current_dev_a?: number | null
+          station_grid_kw?: number | null
+          station_source?: string | null
+          storage_id?: string
+          tenant_id?: string
+          vehicle_charging?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "storage_control_log_storage_id_fkey"
+            columns: ["storage_id"]
+            isOneToOne: false
+            referencedRelation: "energy_storages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storage_control_log_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      storage_pv_credit_hourly: {
+        Row: {
+          balance_kwh: number
+          capped_kwh: number
+          credited_kwh: number
+          expired_kwh: number
+          hour_start: string
+          id: string
+          reset_kwh: number
+          storage_id: string
+          tenant_id: string
+          updated_at: string
+          withdrawn_kwh: number
+        }
+        ComputedFields: never
+        Insert: {
+          balance_kwh?: number
+          capped_kwh?: number
+          credited_kwh?: number
+          expired_kwh?: number
+          hour_start: string
+          id?: string
+          reset_kwh?: number
+          storage_id: string
+          tenant_id: string
+          updated_at?: string
+          withdrawn_kwh?: number
+        }
+        Update: {
+          balance_kwh?: number
+          capped_kwh?: number
+          credited_kwh?: number
+          expired_kwh?: number
+          hour_start?: string
+          id?: string
+          reset_kwh?: number
+          storage_id?: string
+          tenant_id?: string
+          updated_at?: string
+          withdrawn_kwh?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "storage_pv_credit_hourly_storage_id_fkey"
+            columns: ["storage_id"]
+            isOneToOne: false
+            referencedRelation: "energy_storages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storage_pv_credit_hourly_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      storage_pv_credit_lots: {
+        Row: {
+          created_at: string
+          credited_kwh: number
+          hour_start: string
+          id: string
+          storage_id: string
+          tenant_id: string
+          used_kwh: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          credited_kwh?: number
+          hour_start: string
+          id?: string
+          storage_id: string
+          tenant_id: string
+          used_kwh?: number
+        }
+        Update: {
+          created_at?: string
+          credited_kwh?: number
+          hour_start?: string
+          id?: string
+          storage_id?: string
+          tenant_id?: string
+          used_kwh?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "storage_pv_credit_lots_storage_id_fkey"
+            columns: ["storage_id"]
+            isOneToOne: false
+            referencedRelation: "energy_storages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storage_pv_credit_lots_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -16240,6 +16958,65 @@ export type Database = {
           },
         ]
       }
+      user_meter_access: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          meter_id: string
+          tenant_id: string
+          updated_at: string
+          user_id: string
+          valid_from: string | null
+          valid_to: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          meter_id: string
+          tenant_id: string
+          updated_at?: string
+          user_id: string
+          valid_from?: string | null
+          valid_to?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          meter_id?: string
+          tenant_id?: string
+          updated_at?: string
+          user_id?: string
+          valid_from?: string | null
+          valid_to?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_meter_access_meter_id_fkey"
+            columns: ["meter_id"]
+            isOneToOne: false
+            referencedRelation: "meters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_meter_access_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_meter_access_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       user_preferences: {
         Row: {
           color_scheme: string
@@ -16501,6 +17278,7 @@ export type Database = {
           notes: string | null
           poll_intervals: NonNullable<Json>
           read_map: NonNullable<Json>
+          station_template: string | null
           status_map: NonNullable<Json>
           updated_at: string
           vendor: string
@@ -16522,6 +17300,7 @@ export type Database = {
           notes?: string | null
           poll_intervals?: NonNullable<Json>
           read_map?: NonNullable<Json>
+          station_template?: string | null
           status_map?: NonNullable<Json>
           updated_at?: string
           vendor: string
@@ -16542,13 +17321,22 @@ export type Database = {
           notes?: string | null
           poll_intervals?: NonNullable<Json>
           read_map?: NonNullable<Json>
+          station_template?: string | null
           status_map?: NonNullable<Json>
           updated_at?: string
           vendor?: string
           version?: number
           write_map?: NonNullable<Json>
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "wallbox_modbus_templates_station_template_fkey"
+            columns: ["station_template"]
+            isOneToOne: false
+            referencedRelation: "station_templates"
+            referencedColumns: ["key"]
+          },
+        ]
       }
       weather_degree_days: {
         Row: {
@@ -16716,6 +17504,14 @@ export type Database = {
         Args: { _by: string; _reason: string; _tenant_id: string }
         Returns: boolean
       }
+      _meter_windows: {
+        Args: { _ids: string[] }
+        Returns: {
+          from_date: string
+          meter_id: string
+          to_date: string
+        }[]
+      }
       _move_floor_to: {
         Args: { p_floor: string; p_target: string }
         Returns: undefined
@@ -16774,6 +17570,17 @@ export type Database = {
         Args: { p_sale: string; p_start: string; p_supplement?: boolean }
         Returns: undefined
       }
+      book_storage_pv_credit: {
+        Args: {
+          p_cap_kwh: number
+          p_credit_kwh: number
+          p_debit_kwh: number
+          p_expected_last: string
+          p_now: string
+          p_storage_id: string
+        }
+        Returns: Json
+      }
       booked_tenant_capacity: {
         Args: { p_code: string; p_tenant: string }
         Returns: number
@@ -16798,6 +17605,14 @@ export type Database = {
         Args: { _project_id: string }
         Returns: boolean
       }
+      can_admin_charge_point: {
+        Args: { p_tenant_id: string }
+        Returns: boolean
+      }
+      can_manage_meter_access: {
+        Args: { _tenant_id: string }
+        Returns: boolean
+      }
       can_manage_partner_billing: {
         Args: { p_partner: string }
         Returns: boolean
@@ -16808,6 +17623,10 @@ export type Database = {
       }
       can_portal_write: {
         Args: { _area: string; _uid: string }
+        Returns: boolean
+      }
+      can_read_meter: {
+        Args: { _at?: string; _meter_id: string }
         Returns: boolean
       }
       can_read_price_catalog: { Args: { _uid: string }; Returns: boolean }
@@ -16887,6 +17706,66 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      charge_point_merge_check: {
+        Args: { p_actual: Json; p_expected: Json; p_key: string }
+        Returns: Json
+      }
+      charge_point_merge_invoice_fingerprint: {
+        Args: { p_session_ids: string[] }
+        Returns: Json
+      }
+      charge_point_merge_meter_stats: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
+      charge_point_merge_preview: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
+      charge_point_merge_reports: {
+        Args: { p_charge_point_id: string }
+        Returns: Json
+      }
+      charge_point_merge_sample_count: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: number
+      }
+      charge_point_modbus_controlled: {
+        Args: { p_controlled_by: string; p_data_source: string }
+        Returns: boolean
+      }
+      charge_point_sample_move_aborts: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      charge_point_sample_move_control: {
+        Args: { p_action: string; p_move_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_cron: {
+        Args: { p_enable: boolean }
+        Returns: undefined
+      }
+      charge_point_sample_move_start: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_status: {
+        Args: { p_charge_point_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_step: {
+        Args: { p_move_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_stop: {
+        Args: { p_move_id: string }
+        Returns: Json
+      }
+      charge_point_sample_move_tick: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       cleanup_bridge_raw_samples: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -16956,6 +17835,10 @@ export type Database = {
         Returns: undefined
       }
       cleanup_stale_integration_errors: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      cleanup_storage_control_log: {
         Args: Record<PropertyKey, never>
         Returns: number
       }
@@ -17069,6 +17952,14 @@ export type Database = {
         }
         Returns: string
       }
+      correct_station_template: {
+        Args: {
+          p_charge_point_id: string
+          p_reason: string
+          p_template: string
+        }
+        Returns: Json
+      }
       create_custom_invoice_sale: {
         Args: {
           p_cadence: string
@@ -17133,6 +18024,18 @@ export type Database = {
           status: string
         }[]
       }
+      diagnose_meter_daily_values__unscoped: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          archived_kwh: number
+          archived_source: string
+          day: string
+          five_min_kwh: number
+          live_kwh: number
+          meter_id: string
+          status: string
+        }[]
+      }
       effective_tenant_modules: {
         Args: { p_tenant: string }
         Returns: {
@@ -17147,6 +18050,22 @@ export type Database = {
           context: string
           exists_flag: boolean
         }[]
+      }
+      ems_schedule_fill_default: {
+        Args: { p_max_windows?: number; p_schedule: Json }
+        Returns: Json
+      }
+      ems_schedule_from_legacy: {
+        Args: {
+          p_has_battery: boolean
+          p_plan: Json
+          p_pv: boolean
+          p_zero_enabled: boolean
+          p_zero_end: string
+          p_zero_mode: string
+          p_zero_start: string
+        }
+        Returns: Json
       }
       end_license_sale: { Args: { p_sale: string }; Returns: undefined }
       ensure_at_least_one_admin: {
@@ -17283,6 +18202,10 @@ export type Database = {
         Args: { p_location_id: string }
         Returns: string
       }
+      get_location_main_meter__unscoped: {
+        Args: { p_location_id: string }
+        Returns: string
+      }
       get_meter_daily_status: {
         Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
         Returns: {
@@ -17298,7 +18221,30 @@ export type Database = {
           status: string
         }[]
       }
+      get_meter_daily_status__unscoped: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          day: string
+          delta_kwh: number
+          delta_pct: number
+          five_min_coverage_ratio: number
+          five_min_kwh: number
+          five_min_last_bucket: string
+          loxone_kwh: number
+          loxone_source: string
+          meter_id: string
+          status: string
+        }[]
+      }
       get_meter_daily_totals: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          day: string
+          meter_id: string
+          total_value: number
+        }[]
+      }
+      get_meter_daily_totals__unscoped: {
         Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
         Returns: {
           day: string
@@ -17325,7 +18271,25 @@ export type Database = {
           source: string
         }[]
       }
+      get_meter_daily_totals_split_with_fallback__unscoped: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          bezug: number
+          day: string
+          einspeisung: number
+          meter_id: string
+          source: string
+        }[]
+      }
       get_meter_daily_totals_with_fallback: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          day: string
+          meter_id: string
+          total_value: number
+        }[]
+      }
+      get_meter_daily_totals_with_fallback__unscoped: {
         Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
         Returns: {
           day: string
@@ -17340,7 +18304,21 @@ export type Database = {
           total_value: number
         }[]
       }
+      get_meter_period_sums__unscoped: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          meter_id: string
+          total_value: number
+        }[]
+      }
       get_meter_period_sums_with_fallback: {
+        Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
+        Returns: {
+          meter_id: string
+          total_value: number
+        }[]
+      }
+      get_meter_period_sums_with_fallback__unscoped: {
         Args: { p_from_date: string; p_meter_ids: string[]; p_to_date: string }
         Returns: {
           meter_id: string
@@ -17372,6 +18350,17 @@ export type Database = {
           meter_id: string
         }[]
       }
+      get_meter_totals_auto__unscoped: {
+        Args: { p_from: string; p_meter_ids: string[]; p_to: string }
+        Returns: {
+          bucket_start: string
+          consumption_kwh: number
+          coverage_ratio: number
+          export_kwh: number
+          granularity: string
+          meter_id: string
+        }[]
+      }
       get_my_permission_codes: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -17381,6 +18370,14 @@ export type Database = {
         Returns: Json
       }
       get_power_readings_5min: {
+        Args: { p_end: string; p_meter_ids: string[]; p_start: string }
+        Returns: {
+          bucket: string
+          meter_id: string
+          power_avg: number
+        }[]
+      }
+      get_power_readings_5min__unscoped: {
         Args: { p_end: string; p_meter_ids: string[]; p_start: string }
         Returns: {
           bucket: string
@@ -17403,7 +18400,37 @@ export type Database = {
           resolution_minutes: number
         }[]
       }
+      get_power_series_auto__unscoped: {
+        Args: {
+          p_end: string
+          p_max_points?: number
+          p_meter_ids: string[]
+          p_start: string
+        }
+        Returns: {
+          bucket: string
+          meter_id: string
+          power_avg: number
+          power_max: number
+          resolution_minutes: number
+        }[]
+      }
       get_power_series_step: {
+        Args: {
+          p_end: string
+          p_meter_ids: string[]
+          p_start: string
+          p_step_minutes: number
+        }
+        Returns: {
+          bucket: string
+          meter_id: string
+          power_avg: number
+          power_max: number
+          resolution_minutes: number
+        }[]
+      }
+      get_power_series_step__unscoped: {
         Args: {
           p_end: string
           p_meter_ids: string[]
@@ -17644,6 +18671,14 @@ export type Database = {
           reading_at: string
         }[]
       }
+      latest_meter_cumulative__unscoped: {
+        Args: { _meter_ids: string[] }
+        Returns: {
+          kwh_total: number
+          meter_id: string
+          reading_at: string
+        }[]
+      }
       license_discount_period_amount: {
         Args: {
           p_cadence: string
@@ -17679,12 +18714,56 @@ export type Database = {
         Args: { p_months: number; p_start: string }
         Returns: string
       }
+      merge_charge_point_into_station: {
+        Args: { p_preview: Json; p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
       merge_duplicate_meter: {
         Args: {
           _actor_user_id?: string
           _duplicate_id: string
           _master_id: string
         }
+        Returns: Json
+      }
+      meter_access_bulk_selftest: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      meter_access_level: { Args: Record<PropertyKey, never>; Returns: string }
+      meter_is_virtual: { Args: { _meter_id: string }; Returns: boolean }
+      meter_read_scope_dates: {
+        Args: { _from: string; _ids: string[]; _to: string }
+        Returns: {
+          scope_bounded: boolean
+          scope_from: string
+          scope_ids: string[]
+          scope_to: string
+        }[]
+      }
+      meter_read_scope_ts: {
+        Args: { _from: string; _ids: string[]; _to: string }
+        Returns: {
+          scope_bounded: boolean
+          scope_from: string
+          scope_ids: string[]
+          scope_to: string
+        }[]
+      }
+      meter_scope_internal: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      meter_visibility_guard: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          kind: string
+          name: string
+          problem: string
+        }[]
+      }
+      meter_visibility_selftest: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       move_floor_to_building: {
@@ -17703,6 +18782,7 @@ export type Database = {
         Args: { _mode: string; _raw: string }
         Returns: string
       }
+      ocpp_static_limit_valid: { Args: { p: Json }; Returns: boolean }
       partner_has_tenant_access: {
         Args: { _tenant_id: string; _user_id: string }
         Returns: boolean
@@ -17798,6 +18878,49 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      readable_meter_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      readable_meter_windows: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          bounded: boolean
+          from_date: string
+          meter_id: string
+          to_date: string
+          valid_from: string
+          valid_to: string
+        }[]
+      }
+      readable_meter_windows_bounded: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      readable_meter_windows_limited: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          from_date: string
+          meter_id: string
+          to_date: string
+          valid_from: string
+          valid_to: string
+        }[]
+      }
+      readable_meter_windows_unlimited: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          meter_id: string
+        }[]
+      }
+      readable_sensor_snapshots: {
+        Args: { _ids: string[]; _since?: string }
+        Returns: {
+          fetched_at: string
+          location_integration_id: string
+          sensors: Json
+        }[]
+      }
       refresh_meter_daily_totals: {
         Args: {
           p_from: string
@@ -17833,8 +18956,16 @@ export type Database = {
         Args: { p_integration_id: string; p_owner: string }
         Returns: undefined
       }
+      reset_storage_pv_credit: {
+        Args: { p_actor: Json; p_storage_id: string; p_tenant_id: string }
+        Returns: Json
+      }
       resolve_partner_branding_by_host: {
         Args: { _host: string }
+        Returns: Json
+      }
+      revoke_user_meter_access: {
+        Args: { p_meter_id: string; p_user_id: string }
         Returns: Json
       }
       rollup_meter_power_hourly: {
@@ -17858,9 +18989,32 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      save_station_energy_setup: {
+        Args: {
+          p_actor: Json
+          p_charge_point: Json
+          p_charge_point_id: string
+          p_house_fuse_a: number
+          p_storage: Json
+          p_tenant_id: string
+        }
+        Returns: Json
+      }
+      set_charge_point_usage_type: {
+        Args: { p_charge_point_id: string; p_usage_type: string }
+        Returns: Json
+      }
+      set_connector_charging_mode: {
+        Args: { p_connector_id: string; p_mode: string }
+        Returns: Json
+      }
       set_license_sale_term: {
         Args: { p_auto_renew: boolean; p_sale: string; p_term_months: number }
         Returns: undefined
+      }
+      set_meter_visibility: {
+        Args: { p_meter_id: string; p_mode: string }
+        Returns: Json
       }
       set_partner_invoice_status: {
         Args: { p_invoice: string; p_status: string }
@@ -17874,11 +19028,28 @@ export type Database = {
         Args: { p_enabled: boolean; p_individual: string[]; p_tenant: string }
         Returns: string
       }
+      set_user_meter_access: {
+        Args: {
+          p_meter_id: string
+          p_user_id: string
+          p_valid_from?: string
+          p_valid_to?: string
+        }
+        Returns: Json
+      }
+      set_user_meter_access_bulk: {
+        Args: { p_changes: Json; p_user_id: string }
+        Returns: Json
+      }
       snapshot_charge_point_uptime: {
         Args: Record<PropertyKey, never>
         Returns: number
       }
       snapshot_tenant_usage: { Args: { p_day?: string }; Returns: number }
+      station_connection: {
+        Args: { p_data_source: string; p_ocpp_link: string }
+        Returns: string
+      }
       tenant_package_summary: {
         Args: Record<PropertyKey, never>
         Returns: Json

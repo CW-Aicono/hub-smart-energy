@@ -12,6 +12,8 @@ export interface ChargePointConnector {
   last_status_at: string | null;
   name: string | null;
   display_order: number;
+  /** immediate | pv_surplus_only | pv_priority */
+  charging_mode?: string | null;
 }
 
 /** Returns the connector's custom name or a fallback like "Anschluss 1" */

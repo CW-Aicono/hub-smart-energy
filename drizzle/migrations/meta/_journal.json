@@ -666,6 +666,300 @@
       "when": 1795785654336,
       "tag": "0094_restrict_catalog_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796724462410,
+      "tag": "0095_elmi_zero_grid_control",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796725659332,
+      "tag": "0096_modbus_wallbox_charging_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796726694655,
+      "tag": "0097_charge_point_loxone_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796734951163,
+      "tag": "0098_storage_setpoint_factor_heartbeat_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796744834233,
+      "tag": "0099_storage_heartbeat_ack_seen_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796794111399,
+      "tag": "0100_storage_zero_grid_mode_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796797094070,
+      "tag": "0101_loxone_charge_point_uptime_and_register_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796799500236,
+      "tag": "0102_elmi_confirmed_connector_power_unit",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796799695400,
+      "tag": "0103_storage_connector_power_output_unit",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796809035552,
+      "tag": "0104_storage_soc_source_and_control_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796809578622,
+      "tag": "0105_clear_auto_soc_next_to_elmi",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796809613514,
+      "tag": "0106_storage_control_log_inverter_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796814899648,
+      "tag": "0107_storage_ems_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796821097189,
+      "tag": "0108_station_energy_setup_save",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796823574436,
+      "tag": "0109_zero_grid_enabled_switch",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796826968213,
+      "tag": "0110_ems_week_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796880403909,
+      "tag": "0111_latest_meter_cumulative_lateral",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796882535637,
+      "tag": "0112_elmi_idle_default_min_power",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796902028079,
+      "tag": "0113_elmi_house_phase_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1796909110004,
+      "tag": "0114_elmi_pv_credit",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1796968801324,
+      "tag": "0115_charging_modes_usage_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796970526181,
+      "tag": "0116_solar_min_charge_power_floor",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1796971057408,
+      "tag": "0117_station_ocpp_link_modbus_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796973425055,
+      "tag": "0118_ocpp_password_hash",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796981600069,
+      "tag": "0119_charge_point_merge_preview",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796982083533,
+      "tag": "0120_charge_point_merge_sample_count",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796982234294,
+      "tag": "0121_charge_point_merge_meter_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1796982350156,
+      "tag": "0122_charge_point_merge_timeouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796982596911,
+      "tag": "0123_charge_point_merge_execution_timeout",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796983260106,
+      "tag": "0124_charge_point_merge_report",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796986309286,
+      "tag": "0125_charge_point_sample_move",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796988509864,
+      "tag": "0126_static_load_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796989132326,
+      "tag": "0127_station_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1796990394055,
+      "tag": "0128_single_ocpp_profile_connection_change",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796992436403,
+      "tag": "0129_modbus_session_invalid_move_aborts",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1796995591579,
+      "tag": "0130_merge_without_samples",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1797224993983,
+      "tag": "0131_meter_visibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797225319339,
+      "tag": "0132_meter_visibility_selftest",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1797225398910,
+      "tag": "0133_meter_visibility_fast_windows",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1797225836535,
+      "tag": "0134_meter_visibility_sensor_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797232910753,
+      "tag": "0135_meter_access_bulk",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797232931169,
+      "tag": "0136_meter_access_bulk_selftest",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
 // und Tests dieselbe Entscheidung nachvollziehen.
 
 export interface DecisionStep {
-  key: "grid" | "raw_surplus" | "buffer" | "storage" | "available" | "allocated";
+  key: "grid" | "pv_charging" | "raw_surplus" | "buffer" | "storage" | "available" | "allocated";
   label: string;
   w: number;
 }
@@ -18,6 +18,11 @@ export interface SurplusInput {
   storagePriority?: string | null;
   /** Speicher gehört zur Ladestation (ELMI): Entladen ist kein PV-Überschuss */
   storageCoupled?: boolean;
+  /**
+   * Gemessene Ladeleistung der Anschlüsse im PV-Modus in W. Sie gehört zum Überschuss: ein Auto, das den
+   * Überschuss lädt, senkt die Einspeisung am Zähler auf etwa 0. Nie der gesendete Grenzwert, nie Sofortladen.
+   */
+  pvChargingW?: number | null;
 }
 
 export interface SurplusResult {
@@ -36,7 +41,9 @@ export function isStorageCoupled(flag: boolean | null | undefined, template: str
 
 export function computeSurplus(i: SurplusInput): SurplusResult {
   const gridW = Math.round(i.gridKw * 1000);
-  const rawSurplusW = gridW < 0 ? Math.abs(gridW) : 0;
+  const pvChargingW = Math.max(0, Math.round(i.pvChargingW ?? 0));
+  // Einspeisung plus das, was die PV-Anschlüsse gerade selbst laden; Netzbezug des Gebäudes zieht davon ab.
+  const rawSurplusW = Math.max(0, pvChargingW - gridW);
   const afterBufferW = Math.max(0, rawSurplusW - Math.max(0, i.bufferW));
   let storageW = 0;
   if (i.storagePriority === "storage_first" && (i.storageDeltaKw ?? 0) > 0) {
@@ -55,6 +62,7 @@ export function computeSurplus(i: SurplusInput): SurplusResult {
     availableW,
     steps: [
       { key: "grid", label: gridW < 0 ? "Einspeisung am Bezugszähler" : "Netzbezug am Bezugszähler", w: gridW },
+      ...(pvChargingW > 0 ? [{ key: "pv_charging" as const, label: "Ladeleistung der PV-Anschlüsse", w: pvChargingW }] : []),
       { key: "raw_surplus", label: "PV-Überschuss", w: rawSurplusW },
       { key: "buffer", label: "Sicherheitspuffer", w: -Math.min(rawSurplusW, Math.max(0, i.bufferW)) },
       { key: "storage", label: "Anteil Speicher", w: -Math.min(afterBufferW, storageW) },

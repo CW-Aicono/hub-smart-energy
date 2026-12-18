@@ -1,3 +1,4 @@
+import { meterAccessLevel, mayReturnTenantTotals } from "../_shared/meterAccess.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
@@ -208,7 +209,14 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ period_start: periodStart, count: results.length, results }),
+      // Summen nur an Aufrufer, die alle Zähler des Tenants sehen (Zähler-Sichtbarkeit).
+      JSON.stringify({
+        period_start: periodStart,
+        count: results.length,
+        results: isServiceRole || mayReturnTenantTotals(await meterAccessLevel(req))
+          ? results
+          : results.map((r: any) => ({ contract_id: r.contract_id, ...(r.error ? { error: r.error } : {}) })),
+      }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e: any) {

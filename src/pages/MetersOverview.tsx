@@ -96,19 +96,6 @@ const MetersOverview = () => {
   const [expandedSim, setExpandedSim] = useState<Set<string>>(new Set());
   const [expandedVirtual, setExpandedVirtual] = useState<Set<string>>(new Set());
 
-  if (authLoading || locationsLoading) {
-    return (
-      <div className="flex flex-col md:flex-row min-h-screen bg-background">
-        <DashboardSidebar />
-        <main className="flex-1 overflow-auto p-3 md:p-6">
-          <Skeleton className="h-8 w-64 mb-6" />
-          <Skeleton className="h-96" />
-        </main>
-      </div>
-    );
-  }
-
-  if (!user) return <Navigate to="/auth" replace />;
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const locationFiltered = meters.filter((m) => {
@@ -151,6 +138,21 @@ const MetersOverview = () => {
       .sort((a, b) => b.reading_date.localeCompare(a.reading_date));
     return meterReadings[0] ?? null;
   };
+
+  // Frühe Rückgaben erst nach allen Hooks (sonst ändert sich die Hook-Reihenfolge beim Laden).
+  if (authLoading || locationsLoading) {
+    return (
+      <div className="flex flex-col md:flex-row min-h-screen bg-background">
+        <DashboardSidebar />
+        <main className="flex-1 overflow-auto p-3 md:p-6">
+          <Skeleton className="h-8 w-64 mb-6" />
+          <Skeleton className="h-96" />
+        </main>
+      </div>
+    );
+  }
+
+  if (!user) return <Navigate to="/auth" replace />;
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-background">

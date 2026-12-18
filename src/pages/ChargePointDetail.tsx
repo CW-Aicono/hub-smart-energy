@@ -1,7 +1,9 @@
+import { useChargePointLivePower } from "@/hooks/useChargePointLivePower";
+import { totalConnectorPower } from "@/lib/chargePointLivePower";
 import { CHARGE_POINT_STATUS_META } from "@/lib/chargePointStatusPresentation";
 import { canUnlockConnector } from "@/lib/chargerTemplates";
 import { useState, useMemo, useRef, useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useNavigate, Navigate } from "react-router-dom";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,6 +25,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import ElmiStorageControlCard from "@/components/charging/ElmiStorageControlCard";
+import LoxoneLiveSourceCard, { LoxoneLiveValues } from "@/components/charging/LoxoneLiveSourceCard";
+import { useLoxoneChargePointLive } from "@/hooks/useLoxoneChargePointLive";
 import { AutoRebootSettings } from "@/components/charging/AutoRebootSettings";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -46,9 +51,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOcppMeterValue } from "@/hooks/useOcppMeterValue";
 import { useChargePointConnectors } from "@/hooks/useChargePointConnectors";
 import { ConnectorStatusGrid } from "@/components/charging/ConnectorStatusGrid";
+import { visibleChargePointTabs, usesStationEnergyManagement, isElmiChargePoint, chargePointConnection, sessionsFromModbus, connectorStateSource, stationConnection } from "@/lib/chargePointConnection";
+import StationConnectionSetting from "@/components/charging/StationConnectionSetting";
+import OcppStaticLimitCard from "@/components/charging/OcppStaticLimitCard";
+import StationTemplateSetting from "@/components/charging/StationTemplateSetting";
+import { energyViewOf, stationTemplateOf } from "../../supabase/functions/_shared/stationTemplates";
+import StationEnergySetup from "@/components/charging/StationEnergySetup";
 import { useChargePointStability } from "@/hooks/useChargePointStability";
 import { useChargePointDailyUptime } from "@/hooks/useChargePointDailyUptime";
-import OcppLogViewer from "@/components/charging/OcppLogViewer";
+import OcppTab from "@/components/charging/OcppTab";
 import ChargePointQrCode from "@/components/charging/ChargePointQrCode";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
@@ -59,6 +70,9 @@ import { PowerLimitScheduler, PowerLimitSchedule, defaultPowerLimitSchedule } fr
 import SingleChargePointMap from "@/components/charging/SingleChargePointMap";
 import { AccessControlSettings, AccessSettings } from "@/components/charging/AccessControlSettings";
 import ChargePointSolarChargingConfig from "@/components/charging/ChargePointSolarChargingConfig";
+import ChargingModePanel from "@/components/charging/ChargingModePanel";
+import UsageTypeSetting, { UsageTypeBadge, usageTypeOf } from "@/components/charging/UsageTypeSetting";
+import { availableChargingModes, sampleIntervalTooSlow } from "@/lib/chargingMode";
 import ModbusInstancePanel from "@/components/charging/ModbusInstancePanel";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EichrechtTab } from "@/components/charging/EichrechtTab";
@@ -92,15 +106,7 @@ const ChargePointDetail = () => {
   const { vendors: knownVendors, getModelsForVendor } = useChargerModels();
 
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ name: "", ocpp_id: "", ocpp_password: "", address: "", connector_count: "1", max_power_kw: "22", vendor: "", model: "", connector_type: "Type2", rfid_read_mode: "raw", location_id: "__none__" });
-  const [showPassword, setShowPassword] = useState(false);
-  const generatePassword = () => {
-    const bytes = new Uint8Array(18);
-    crypto.getRandomValues(bytes);
-    const pw = btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, "").slice(0, 24);
-    setForm((f) => ({ ...f, ocpp_password: pw }));
-    setShowPassword(true);
-  };
+  const [form, setForm] = useState({ name: "", address: "", connector_count: "1", max_power_kw: "22", vendor: "", model: "", connector_type: "Type2", rfid_read_mode: "raw", location_id: "__none__" });
   const CONNECTOR_OPTIONS = [
     { value: "Type2", label: "Typ 2" },
     { value: "CCS", label: "CCS" },
@@ -135,6 +141,8 @@ const ChargePointDetail = () => {
   const cp = chargePoints.find((c) => c.id === id);
   const currentPhotoUrl = photoPreviewUrl || cp?.photo_url || null;
   const liveData = useOcppLiveData(cp?.id);
+  const ocppConnectorPower = useChargePointLivePower(cp ? [cp] : []);
+  const loxoneLive = useLoxoneChargePointLive(cp ? [cp as any] : []).get(cp?.id ?? "");
   const { capabilities: ocppCapabilities, loading: capsLoading } = useOcppCapabilities(cp?.id);
   const probeTriggeredRef = useRef(false);
 
@@ -160,9 +168,20 @@ const ChargePointDetail = () => {
   }, [cp?.id, cp?.photo_storage_path, cp?.photo_url]);
 
   const cpGroup = cp?.group_id ? groups.find((g) => g.id === cp.group_id) ?? null : null;
+  // Was der Reiter „Energie“ zeigt, bestimmt die Vorlage der Station zusammen mit der Anbindung.
+  const energyView = energyViewOf(cp as any);
   const ocppMeter = useOcppMeterValue(cp?.ocpp_id);
   const { connectors, reorderConnectors } = useChargePointConnectors(cp?.id);
   const queryClient = useQueryClient();
+  // Sendet die Wallbox ihre Messwerte seltener als alle 60 s, erhöht der PV-Regler die Leistung nie.
+  const { data: slowSamples = false } = useQuery({
+    queryKey: ["charge-point-sample-interval", id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data } = await supabase.from("charge_point_capabilities").select("raw_config").eq("charge_point_id", id!).maybeSingle();
+      return sampleIntervalTooSlow(data?.raw_config);
+    },
+  });
   type CpEnergyShape = {
     dynamic_load_management?: boolean;
     pv_surplus_charging?: boolean;
@@ -218,7 +237,10 @@ const ChargePointDetail = () => {
     if (!cp || !tenant?.id) return;
 
     const prevStatus = prevStatusRef.current;
-    const currStatus = cp.status;
+    // Modbus/Loxone: maßgeblich ist der Heartbeat bzw. Miniserver-Stand, nicht der OCPP-Status.
+    const viaLoxone = (cp as any).data_source === "loxone";
+    if (viaLoxone && (!loxoneLive || loxoneLive.status === "unknown")) return;
+    const currStatus = viaLoxone ? (loxoneLive!.status === "offline" ? "offline" : "ok") : cp.status;
 
     // Only trigger when status *changes into* faulted/offline (not on initial mount)
     const isFaultState = currStatus === "faulted" || currStatus === "offline";
@@ -240,12 +262,14 @@ const ChargePointDetail = () => {
       .then(({ data }) => {
         if (data && data.length > 0) return;
         const statusLabel = currStatus === "faulted" ? "Störung (Faulted)" : "Verbindung getrennt (Offline)";
-        const detail = cp.last_heartbeat
+        const detail = viaLoxone
+          ? (loxoneLive?.offlineReason === "heartbeat" ? "Keine Heartbeat-Rückmeldung von der Ladestation" : "Miniserver-Stand veraltet oder nicht vorhanden")
+          : cp.last_heartbeat
           ? `Letzte OCPP-Nachricht: ${format(new Date(cp.last_heartbeat), "dd.MM.yyyy HH:mm", { locale: de })}`
           : "Keine OCPP-Nachricht empfangen";
         createTask.mutate({
           title: `Störung an Ladesäule: ${cp.name}`,
-          description: `Status: ${statusLabel}\n${detail}\nOCPP-ID: ${cp.ocpp_id}${cp.address ? `\nStandort: ${cp.address}` : ""}`,
+          description: `Status: ${statusLabel}\n${detail}${viaLoxone ? "" : `\nOCPP-ID: ${cp.ocpp_id}`}${cp.address ? `\nStandort: ${cp.address}` : ""}`,
           priority: currStatus === "faulted" ? "high" : "medium",
           source_type: "charging",
           source_id: cp.id,
@@ -253,7 +277,7 @@ const ChargePointDetail = () => {
         });
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cp?.status, cp?.id, tenant?.id]);
+  }, [cp?.status, cp?.id, tenant?.id, loxoneLive?.status]);
 
   // Auto-Probe: wenn noch keine Capabilities ermittelt wurden, einmalig
   // GetConfiguration anstoßen, sobald die Wallbox online ist.
@@ -261,6 +285,7 @@ const ChargePointDetail = () => {
   // GetConfiguration die WebSocket-Verbindung — Auto-Probe deshalb sperren.
   useEffect(() => {
     if (!cp?.ocpp_id || capsLoading || probeTriggeredRef.current) return;
+    if ((cp as any).data_source === "loxone") return;
     if (ocppCapabilities) return;
     const online = isChargePointOnline((cp as any).ws_connected, cp.last_heartbeat, undefined, (cp as any).last_ws_pong_at);
     if (!online) return;
@@ -355,22 +380,43 @@ const ChargePointDetail = () => {
   if (!cp) return null;
 
   // Status-Lookup case-insensitiv (DB liefert "Available" mit Großbuchstabe direkt von OCPP)
-  const cpOnline = isChargePointOnline(cp.ws_connected, cp.last_heartbeat, undefined, (cp as any).last_ws_pong_at);
+  // Über Loxone angebundene Station: Erreichbarkeit und Zustand aus den Miniserver-Sensoren.
+  // Modbus + OCPP an AICONO: der Zustand kommt aus OCPP, solange die Station per OCPP verbunden ist; sonst ersatzweise aus Modbus.
+  const ocppOnline = isChargePointOnline(cp.ws_connected, cp.last_heartbeat, undefined, (cp as any).last_ws_pong_at);
+  const stateSource = connectorStateSource(cp as any, ocppOnline);
+  const stateLive = stateSource === "modbus" ? loxoneLive : undefined;
+  const bothConnections = stationConnection(cp as any) === "modbus_ocpp_aicono";
+  const cpOnline = stateLive ? stateLive.online : ocppOnline;
   const selectedConnector = connectors.find((connector) => connector.connector_id === selectedConnectorId);
-  const normalizedStatus = normalizeConnectorStatus(selectedConnector?.status ?? cp.status, cpOnline);
+  const normalizedStatus = stateLive ? stateLive.status : normalizeConnectorStatus(selectedConnector?.status ?? cp.status, cpOnline);
   const cfg = STATUS_KEYS[normalizedStatus as keyof typeof STATUS_KEYS] || STATUS_KEYS.offline;
   const StatusIcon = cfg.icon;
 
+  // Verbindungsart: Modbus-/Loxone-Ladepunkte arbeiten ohne OCPP.
+  const isLoxone = (cp as any).data_source === "loxone";
+  const isPublicUsage = usageTypeOf(cp as any) === "public";
+  const tabs = visibleChargePointTabs((cp as any).data_source, (cp as any).ocpp_link);
+  const showTab = (tab: string) => tabs.includes(tab as any);
+
   // Warnings
   const warnings: { message: string; detail: string; time: string }[] = [];
-  if (cp.status === "offline") {
+  if (isLoxone) {
+    if (loxoneLive?.status === "offline") {
+      const at = loxoneLive.updatedAt ? new Date(loxoneLive.updatedAt) : null;
+      warnings.push({
+        message: t((loxoneLive.offlineReason === "heartbeat" ? "cpd.warnHeartbeat" : "cpd.warnStale") as any),
+        detail: at ? `${t("cpd.lastMiniserver" as any)}: ${format(at, "dd.MM.yyyy HH:mm")}` : t("cpd.noMiniserver" as any),
+        time: at ? format(at, "dd.MM.yyyy") : "—",
+      });
+    }
+  } else if (cp.status === "offline") {
     warnings.push({
       message: "Verbindung zur Ladestation getrennt",
       detail: cp.last_heartbeat ? `Letzte OCPP-Nachricht: ${format(new Date(cp.last_heartbeat), "dd.MM.yyyy HH:mm")}` : "Keine OCPP-Nachricht empfangen",
       time: cp.last_heartbeat ? format(new Date(cp.last_heartbeat), "dd.MM.yyyy") : "—",
     });
   }
-  if (cp.status === "faulted") {
+  if (!isLoxone && cp.status === "faulted") {
     warnings.push({
       message: "Störung an der Ladestation",
       detail: "Bitte Ladestation vor Ort prüfen",
@@ -381,8 +427,6 @@ const ChargePointDetail = () => {
   const startEdit = () => {
     setForm({
       name: cp.name,
-      ocpp_id: cp.ocpp_id,
-      ocpp_password: cp.ocpp_password || "",
       address: cp.address || "",
       connector_count: String(cp.connector_count),
       max_power_kw: String(cp.max_power_kw),
@@ -401,8 +445,6 @@ const ChargePointDetail = () => {
     updateChargePoint.mutate({
       id: cp.id,
       name: form.name,
-      ocpp_id: form.ocpp_id,
-      ocpp_password: form.ocpp_password ? form.ocpp_password : null,
       address: form.address || null,
       latitude: coords.lat,
       longitude: coords.lng,
@@ -655,6 +697,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   <StatusIcon className="h-3 w-3" />
                   {t(cfg.labelKey as any)}
                 </Badge>
+                <UsageTypeBadge usageType={usageTypeOf(cp as any)} />
                 {cpGroup && (
                   <Badge variant="outline" className="gap-1 text-xs cursor-pointer hover:bg-muted/50"
                     onClick={() => navigate("/charging/points")}>
@@ -663,6 +706,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   </Badge>
                 )}
               </div>
+              {!isLoxone && (
               <div className="flex items-center gap-1 flex-wrap">
                 <ChargePointQrCode ocppId={cp.ocpp_id} name={cp.name} address={cp.address} variant="button" />
                 {connectors.length > 1 && connectors.map((c) => (
@@ -677,6 +721,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   />
                 ))}
               </div>
+              )}
             </div>
           </div>
 
@@ -685,13 +730,13 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
             <TabsList>
              <TabsTrigger value="overview">{t("cpd.tabOverview" as any)}</TabsTrigger>
               <TabsTrigger value="sessions">{t("cpd.tabSessions" as any)}</TabsTrigger>
-              <TabsTrigger value="ocpp-log">{t("cpd.tabOcppLog" as any)}</TabsTrigger>
+              {showTab("ocpp-log") && <TabsTrigger value="ocpp-log">{t("cpd.tabOcppLog" as any)}</TabsTrigger>}
               <TabsTrigger value="details">{t("cpd.tabDetails" as any)}</TabsTrigger>
               <TabsTrigger value="energy">{t("cpd.tabEnergy" as any)}</TabsTrigger>
-              <TabsTrigger value="access">{t("cpd.tabAccess" as any)}</TabsTrigger>
+              {showTab("access") && <TabsTrigger value="access">{t("cpd.tabAccess" as any)}</TabsTrigger>}
               <TabsTrigger value="utilization" className="gap-1.5"><BarChart3 className="h-3.5 w-3.5" />Auslastung &amp; ROI</TabsTrigger>
-              <TabsTrigger value="maintenance" className="gap-1.5"><Wrench className="h-3.5 w-3.5" />Wartung</TabsTrigger>
-              <TabsTrigger value="eichrecht" className="gap-1.5"><ShieldCheck className="h-3.5 w-3.5" />Eichrecht</TabsTrigger>
+              {showTab("maintenance") && <TabsTrigger value="maintenance" className="gap-1.5"><Wrench className="h-3.5 w-3.5" />Wartung</TabsTrigger>}
+              {showTab("eichrecht") && <TabsTrigger value="eichrecht" className="gap-1.5"><ShieldCheck className="h-3.5 w-3.5" />Eichrecht</TabsTrigger>}
             </TabsList>
 
 
@@ -699,6 +744,21 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Left column: stats + chart + warnings */}
                 <div className="lg:col-span-2 space-y-6">
+                  {loxoneLive && (
+                    <Card>
+                      <CardContent className="p-6"><LoxoneLiveValues live={loxoneLive} /></CardContent>
+                    </Card>
+                  )}
+                  {!loxoneLive && (
+                    <div className="border-b border-border pb-4">
+                      <p className="text-sm text-muted-foreground">{t("cpLive.total" as any)}</p>
+                      <p className="text-2xl font-semibold">{(() => {
+                        const kw = cpOnline ? totalConnectorPower(ocppConnectorPower[cp.id] ?? {}, connectors.map((c) => c.connector_id)) : null;
+                        const estimated = Object.values(ocppConnectorPower[cp.id] ?? {}).some((v) => v.estimated);
+                        return `${estimated ? "≈ " : ""}${kw === null ? "— kW" : fmtKw(kw)}`;
+                      })()}</p>
+                    </div>
+                  )}
                   {/* Stability score */}
                   <Card>
                     <CardContent className="p-6 flex items-center gap-4">
@@ -710,7 +770,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                         <p className="text-2xl font-bold">{uptimePercent == null ? "—" : `${fmtNum(uptimePercent, 2)} %`}</p>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
                           {uptimePercent == null
-                            ? "Noch keine Verbindungsdaten – Statistik startet, sobald die Wallbox erstmals verbunden war."
+                            ? (isLoxone ? t("cpd.statsStartLoxone" as any) : "Noch keine Verbindungsdaten – Statistik startet, sobald die Wallbox erstmals verbunden war.")
                             : "Online-Anteil der letzten 30 Tage (5-Minuten-Snapshots)"}
                         </p>
                       </div>
@@ -852,11 +912,16 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                         <CardTitle className="text-base flex items-center gap-2">
                           <PlugZap className="h-4 w-4" />
                           Anschlüsse
+                          {bothConnections && (
+                            <span className="text-xs font-normal text-muted-foreground" data-testid="connector-state-source">· {t((stateSource === "ocpp" ? "stConn.stateFromOcpp" : "stConn.stateFromModbus") as any)}</span>
+                          )}
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
                         <ConnectorStatusGrid
-                          connectors={connectors}
+                          connectors={stateLive ? connectors.map((c) => ({ ...c, status: !stateLive.online ? stateLive.status : stateLive.connectors?.[c.connector_id]?.status ?? (connectors.length === 1 ? stateLive.status : "unknown") })) : connectors}
+                          viaLoxone={isLoxone && stateSource === "modbus"}
+                          livePower={loxoneLive ? (loxoneLive.connectors ?? (connectors.length === 1 ? { [connectors[0].connector_id]: { powerKw: loxoneLive.powerKw } } : {})) : ocppConnectorPower[cp.id]}
                           selectedConnectorId={selectedConnectorId}
                           onSelectConnector={setSelectedConnectorId}
                           selectable={isAdmin}
@@ -866,7 +931,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                           editable={isAdmin}
                           onReorder={isAdmin ? reorderConnectors : undefined}
                         />
-                        {isAdmin && connectors.length > 1 && (
+                        {isAdmin && !isLoxone && connectors.length > 1 && (
                           <p className="text-[10px] text-muted-foreground mt-2">
                             {(() => { const sc = connectors.find(c => c.connector_id === selectedConnectorId); return sc?.name || `Anschluss ${selectedConnectorId}`; })()} ausgewählt für Fernbefehle
                           </p>
@@ -875,8 +940,8 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                     </Card>
                   )}
 
-                  {/* Remote actions */}
-                  {isAdmin && (
+                  {/* Remote actions (nur OCPP) */}
+                  {isAdmin && !isLoxone && (
                     <Card>
                       <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
@@ -994,11 +1059,15 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                           <span className="font-medium">{fmtKw(cp.max_power_kw)}</span>
                         </div>
                         <Separator />
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">OCPP-ID:</span>
-                          <span className="font-mono font-medium">{cp.ocpp_id}</span>
-                        </div>
-                        <Separator />
+                        {!isLoxone && (
+                          <>
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">OCPP-ID:</span>
+                              <span className="font-mono font-medium">{cp.ocpp_id}</span>
+                            </div>
+                            <Separator />
+                          </>
+                        )}
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Firmware:</span>
                           <span className="font-medium">{cp.firmware_version || "—"}</span>
@@ -1022,10 +1091,12 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                         )}
                         <Separator />
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">Letzte OCPP-Nachricht:</span>
-                          <span className="font-medium">{cp.last_heartbeat ? format(new Date(cp.last_heartbeat), "dd.MM.yy HH:mm") : "—"}</span>
+                          <span className="text-muted-foreground">{isLoxone ? `${t("cpd.lastMiniserver" as any)}:` : "Letzte OCPP-Nachricht:"}</span>
+                          <span className="font-medium">{isLoxone
+                            ? (loxoneLive?.updatedAt ? format(new Date(loxoneLive.updatedAt), "dd.MM.yy HH:mm") : "—")
+                            : cp.last_heartbeat ? format(new Date(cp.last_heartbeat), "dd.MM.yy HH:mm") : "—"}</span>
                         </div>
-                        {(cp as any).last_ws_pong_at && (
+                        {!isLoxone && (cp as any).last_ws_pong_at && (
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Letzter Verbindungs-Ping:</span>
                             <span className="font-medium">{format(new Date((cp as any).last_ws_pong_at), "dd.MM.yy HH:mm:ss")}</span>
@@ -1045,12 +1116,16 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   <CardTitle>Ladevorgänge</CardTitle>
                 </CardHeader>
                 <CardContent>
+                  {(sessionsFromModbus(cp as any) || sessions.some((x) => x.source === "modbus")) && (
+                    <p className="text-xs text-muted-foreground mb-3" data-testid="modbus-sessions-note">{t("modbusSessions.note" as any)}</p>
+                  )}
                   {sessions.length === 0 ? (
                     <p className="text-muted-foreground text-sm">Keine Ladevorgänge vorhanden.</p>
                   ) : (
                     <Table>
                       <TableHeader>
                         <TableRow>
+                          <TableHead>{t("cpd.sessionConnector" as any)}</TableHead>
                           <TableHead>Start</TableHead>
                           <TableHead>Ende</TableHead>
                           <TableHead>Dauer</TableHead>
@@ -1078,6 +1153,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                             Local: "Lokal",
                             Remote: "Fernsteuerung",
                             EVDisconnected: "Kabel getrennt",
+                            ConnectionLost: "Verbindung ausgefallen",
                             PowerLoss: "Stromausfall",
                             Reboot: "Neustart",
                             HardReset: "Hard-Reset",
@@ -1087,10 +1163,30 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
 
                           return (
                             <TableRow key={s.id}>
+                              <TableCell className="text-sm whitespace-nowrap">{connectors.find((c) => c.connector_id === s.connector_id)?.name || `${t("ocppTab.connector" as any)} ${s.connector_id}`}</TableCell>
                               <TableCell className="text-sm">{format(start, "dd.MM.yyyy HH:mm")}</TableCell>
                               <TableCell className="text-sm">{end ? format(end, "dd.MM.yyyy HH:mm") : "—"}</TableCell>
                               <TableCell className="text-sm">{durationStr}</TableCell>
-                              <TableCell>{fmtKwh(s.energy_kwh)}</TableCell>
+                              <TableCell>
+                                {s.invalid_reason ? (
+                                  <span data-testid="modbus-session-invalid">
+                                    <Badge variant="destructive">{t("modbusSessions.invalid" as any)}</Badge>
+                                    <span className="block text-[10px] text-muted-foreground">{t("modbusSessions.invalidHint" as any)}</span>
+                                  </span>
+                                ) : (
+                                  <>
+                                    {fmtKwh(s.energy_kwh)}
+                                    {s.source === "modbus" && (
+                                      <span className="block text-[10px] text-muted-foreground">
+                                        {t((s.energy_source === "power_integral" ? "modbusSessions.fromPower" : "modbusSessions.fromModbus") as any)}
+                                        {s.peak_power_kw != null && ` · ${t("modbusSessions.peak" as any)} ${fmtKw(s.peak_power_kw)}`}
+                                        {s.modbus_state?.incomplete && ` · ${t("modbusSessions.incomplete" as any)}`}
+                                        {s.modbus_state?.implausible && ` · ${t("modbusSessions.implausible" as any)}`}
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </TableCell>
                               <TableCell className="text-sm">{resolveTag(s.id_tag) ? <span>{resolveTag(s.id_tag)} <span className="text-muted-foreground font-mono text-xs">({s.id_tag})</span></span> : s.id_tag || "—"}</TableCell>
                               <TableCell>
                                 <Badge variant={statusVariant}>{statusLabel}</Badge>
@@ -1099,9 +1195,11 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                                 {s.stop_reason ? (reasonMap[s.stop_reason] || s.stop_reason) : "—"}
                               </TableCell>
                               <TableCell>
+                                {s.source === "modbus" ? <span className="text-muted-foreground">—</span> : (
                                 <Button variant="ghost" size="sm" onClick={() => setOcmfSessionId(s.id)}>
                                   <ShieldCheck className="mr-1 h-3.5 w-3.5" /> OCMF
                                 </Button>
+                                )}
                               </TableCell>
                             </TableRow>
                           );
@@ -1114,9 +1212,17 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
             </TabsContent>
 
             {/* OCPP Log tab */}
+            {showTab("ocpp-log") && (
             <TabsContent value="ocpp-log" className="mt-6">
-              <OcppLogViewer chargePointId={cp.id} />
+              <OcppTab
+                chargePoint={cp as any}
+                connectors={connectors}
+                isAdmin={!!isAdmin}
+                onRequestConfiguration={() => callOcppCommand("GetConfiguration", { chargePointId: cp.ocpp_id })}
+                compare={bothConnections ? { ocppOnline, ocppPower: ocppConnectorPower[cp.id], modbus: loxoneLive?.connectors } : undefined}
+              />
             </TabsContent>
+            )}
 
             {/* Details tab */}
             <TabsContent value="details" className="mt-6">
@@ -1128,41 +1234,23 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                   )}
                 </CardHeader>
                 <CardContent>
+                  {!editing && (
+                    <div className="mb-6 max-w-xl border rounded-lg p-4">
+                      <UsageTypeSetting chargePointId={cp.id} usageType={usageTypeOf(cp as any)} isAdmin={isAdmin} />
+                      {stationTemplateOf(cp as any) && stationTemplateOf(cp as any)!.connections.length > 1 && !(cp as any).controlled_by_charge_point_id && (
+                        <div className="mt-4 pt-4 border-t"><StationConnectionSetting chargePoint={cp as any} isAdmin={isAdmin} /></div>
+                      )}
+                      <div className="mt-4 pt-4 border-t"><StationTemplateSetting chargePoint={cp as any} /></div>
+                    </div>
+                  )}
                   {editing ? (
                     <div className="space-y-4 max-w-xl">
                       <div className="grid grid-cols-2 gap-4">
                         <div><Label>Name</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-                        <div><Label>OCPP-ID</Label><Input value={form.ocpp_id} onChange={(e) => setForm({ ...form, ocpp_id: e.target.value })} /></div>
                       </div>
-                      <div>
-                        <Label className="flex items-center gap-1">
-                          <Shield className="h-3.5 w-3.5" /> OCPP-Passwort (Basic Auth)
-                        </Label>
-                        <div className="flex gap-2">
-                          <Input
-                            type={showPassword ? "text" : "password"}
-                            value={form.ocpp_password}
-                            onChange={(e) => setForm({ ...form, ocpp_password: e.target.value })}
-                            placeholder="z.B. 24-stelliges Zufallspasswort"
-                            className="flex-1 font-mono"
-                            autoComplete="new-password"
-                          />
-                          <Button type="button" variant="outline" size="icon" onClick={() => setShowPassword((v) => !v)} title={showPassword ? "Verbergen" : "Anzeigen"}>
-                            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                          </Button>
-                          <Button type="button" variant="outline" size="icon" onClick={generatePassword} title="Sicheres Passwort generieren">
-                            <RefreshCw className="h-4 w-4" />
-                          </Button>
-                          {form.ocpp_password && (
-                            <Button type="button" variant="outline" size="icon" onClick={() => { navigator.clipboard.writeText(form.ocpp_password); toast({ title: "Passwort kopiert" }); }} title="Kopieren">
-                              <Copy className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Wird vom Ladepunkt im <code>Authorization: Basic</code>-Header beim WebSocket-Handshake gesendet. Leer lassen nur bei Test-Servern ohne Auth.
-                        </p>
-                      </div>
+                      {showTab("ocpp-log") && (
+                        <p className="text-xs text-muted-foreground" data-testid="ocpp-settings-moved">{t("ocppTab.movedNote" as any)}</p>
+                      )}
                       <div>
                         <Label>Liegenschaft <span className="text-xs text-muted-foreground font-normal">— optional, direkte Zuordnung</span></Label>
                         <Select value={form.location_id} onValueChange={(v) => setForm({ ...form, location_id: v })}>
@@ -1256,7 +1344,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                             <Input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={form.vendor ? "Kein hinterlegtes Modell" : "Erst Hersteller wählen"} />
                           )}
                       </div>
-                      <div>
+                      <div className={isLoxone ? "hidden" : undefined}>
                         <Label>RFID-Lesemodus</Label>
                         <Select value={form.rfid_read_mode} onValueChange={(v) => setForm({ ...form, rfid_read_mode: v })}>
                           <SelectTrigger><SelectValue /></SelectTrigger>
@@ -1288,13 +1376,13 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                       </div>
                       <div className="flex gap-2 pt-2">
                         <Button variant="outline" onClick={() => setEditing(false)}><X className="h-4 w-4 mr-1" />Abbrechen</Button>
-                        <Button onClick={saveEdit} disabled={!form.name || !form.ocpp_id}><Save className="h-4 w-4 mr-1" />Speichern</Button>
+                        <Button onClick={saveEdit} disabled={!form.name}><Save className="h-4 w-4 mr-1" />Speichern</Button>
                       </div>
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm max-w-xl">
                       <div><span className="text-muted-foreground">Name:</span></div><div className="font-medium">{cp.name}</div>
-                      <div><span className="text-muted-foreground">OCPP-ID:</span></div><div className="font-mono font-medium">{cp.ocpp_id}</div>
+                      {!isLoxone && (<><div><span className="text-muted-foreground">OCPP-ID:</span></div><div className="font-mono font-medium">{cp.ocpp_id}</div></>)}
                       <div><span className="text-muted-foreground">Standort:</span></div><div className="font-medium">{cp.address || "—"}</div>
                       <div><span className="text-muted-foreground">Hersteller:</span></div><div className="font-medium">{cp.vendor || "—"}</div>
                       <div><span className="text-muted-foreground">Modell:</span></div><div className="font-medium">{cp.model || "—"}</div>
@@ -1304,7 +1392,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                       <div><span className="text-muted-foreground">Firmware:</span></div><div className="font-medium">{cp.firmware_version || "—"}</div>
                     </div>
                   )}
-                  {!editing && (
+                  {!editing && !isLoxone && (
                     <div className="mt-6 pt-4 border-t">
                       <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
                         <Activity className="h-4 w-4 text-primary" /> Live-Daten
@@ -1327,7 +1415,23 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
 
             {/* Energy Management tab */}
             <TabsContent value="energy" className="mt-6 space-y-6">
-              {cpGroup ? (
+              {/* ELMI-Vorlage: Einrichtung als Abfolge mit einem Speichern; andere Stationen wie bisher. */}
+              {energyView === "ocpp_limit" ? null : isElmiChargePoint(cp as any) && isAdmin ? (
+                <StationEnergySetup chargePoint={cp as any} live={loxoneLive} canEdit />
+              ) : usesStationEnergyManagement(cp as any) ? (
+                <StationEnergySetup chargePoint={cp as any} live={loxoneLive} canEdit={false} />
+              ) : (
+                <LoxoneLiveSourceCard chargePoint={cp as any} live={loxoneLive} canEdit={!!isAdmin} />
+              )}
+              {energyView === "ocpp_limit" && (
+                <>
+                  <p className="rounded-md border p-3 text-sm text-muted-foreground" data-testid="elmi-ocpp-only-hint">{t("stTpl.ocppOnlyHint" as any)}</p>
+                  <OcppStaticLimitCard chargePoint={cp as any} canEdit={!!isAdmin} />
+                </>
+              )}
+              {energyView === "ocpp_cards" && <ElmiStorageControlCard chargePoint={cp as any} canEdit={!!isAdmin} />}
+              {/* ELMI über Modbus: die OCPP-Energiekarten wirken dort nicht; es gilt die gemeinsame Karte der Station. */}
+              {usesStationEnergyManagement(cp as any) ? null : cpGroup ? (
                 <Card>
                   <CardContent className="py-8">
                     <div className="flex flex-col items-center gap-3 text-center">
@@ -1406,7 +1510,8 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                     </CardContent>
                   </Card>
 
-                  <Card>
+                  {/* ELMI nur mit OCPP: über OCPP 1.6 ist dort allein die Leistungsbegrenzung regelbar. */}
+                  {energyView !== "ocpp_limit" && (<Card>
                     <CardHeader>
                       <CardTitle className="flex items-center gap-2">
                         <Calendar className="h-5 w-5" />
@@ -1506,17 +1611,29 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                         )}
                       </div>
 
+                      {/* Lademodus je Anschluss */}
+                      {availableChargingModes(cp as any).length > 0 && connectors.length > 0 && (
+                        <div className="border rounded-lg p-4 space-y-3">
+                          <div>
+                            <p className="font-medium">{t("chargingMode.title" as any)}</p>
+                            <p className="text-sm text-muted-foreground">{t("chargingMode.subtitle" as any)}</p>
+                          </div>
+                          <ChargingModePanel chargePoint={cp as any} connectors={connectors} isAdmin={isAdmin} slowSamples={slowSamples} />
+                        </div>
+                      )}
+
                       {/* Günstig-Laden */}
                       <div className="border rounded-lg p-4 space-y-3">
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="font-medium">Günstig-Laden-Modus</p>
                             <p className="text-sm text-muted-foreground">
-                              Laden automatisch in Niedrigtarifzeiten verschieben
+                              {isPublicUsage ? t("chargingMode.cheapLockedPublic" as any) : "Laden automatisch in Niedrigtarifzeiten verschieben"}
                             </p>
                           </div>
                           <Switch
-                            checked={cpEnergy?.cheap_charging?.enabled ?? cpEnergy?.cheap_charging_mode ?? false}
+                            disabled={!isAdmin || isPublicUsage}
+                            checked={!isPublicUsage && (cpEnergy?.cheap_charging?.enabled ?? cpEnergy?.cheap_charging_mode ?? false)}
                             onCheckedChange={(v) => {
                               const prev = cpEnergy?.cheap_charging ?? {
                                 max_price_eur_mwh: 60,
@@ -1531,11 +1648,10 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                                 cheap_charging: { ...prev, enabled: v },
                               });
                             }}
-                            disabled={!isAdmin}
                           />
                         </div>
 
-                        {(cpEnergy?.cheap_charging?.enabled ?? cpEnergy?.cheap_charging_mode) && (
+                        {!isPublicUsage && (cpEnergy?.cheap_charging?.enabled ?? cpEnergy?.cheap_charging_mode) && (
                           <div className="grid grid-cols-2 gap-3 pt-2 border-t">
                             <div className="space-y-1">
                               <Label className="text-xs">Max. Preis (€/MWh)</Label>
@@ -1658,7 +1774,7 @@ const FaultStatus = ({ cp }: FaultStatusProps) => {
                         Diese Einstellungen gelten nur für diesen Ladepunkt.
                       </p>
                     </CardContent>
-                  </Card>
+                  </Card>)}
                 </>
               )}
             </TabsContent>

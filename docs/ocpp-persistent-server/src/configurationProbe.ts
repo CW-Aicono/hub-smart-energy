@@ -103,6 +103,15 @@ export async function probeChargePointConfiguration(
     model: meta.model,
   }).catch((e) => log.warn("upsert-capabilities failed", { error: (e as Error).message }));
 
+  // Stationen mit Modbus-Regelung oder nur einem OCPP-Profil (ELMI): nur abfragen, nichts ändern.
+  // Die Werte stehen danach im Reiter „OCPP“; eingestellt wird an der Station selbst.
+  if (session.configReadOnly) {
+    log.info("Config probe is read-only for this station, skipping ChangeConfiguration", {
+      chargePointId: session.chargePointId,
+    });
+    return;
+  }
+
   // Setze MeterValueSampleInterval / ClockAlignedDataInterval — aber nur,
   // wenn der Wert sich tatsächlich ändert. Sonst riskieren wir bei jedem
   // Boot einen unnötigen Reboot der Wallbox.

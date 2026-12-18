@@ -2,6 +2,9 @@
 // - Templates: Super-Admin only (write), all authenticated (read)
 // - Instances: Tenant-Admin with gateway.manage permission
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { validateLoxoneBindings, validateWallboxConfiguration } from "./configuration.ts";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -207,10 +210,67 @@ Deno.serve(async (req) => {
 
       if (req.method === "POST" && sub.length === 1) {
         const body = await req.json();
+
+        // Station hinter einem Loxone Miniserver: der Miniserver spricht vor Ort Modbus,
+        // AICONO liest dessen Sensoren. Kein Gateway, keine Host-Adresse, kein Gateway-Befehl.
+        if (body.connection === "loxone") {
+          if (!UUID_RE.test(String(body.template_id ?? "")) || !UUID_RE.test(String(body.loxone_integration_id ?? ""))) {
+            return json(400, { error: "template_id and loxone_integration_id required" });
+          }
+          const bindings = body.loxone_bindings ?? {};
+          if (!validateWallboxConfiguration(body) || !validateLoxoneBindings(bindings)) {
+            return json(400, { error: "Invalid charging_type, connector_count or loxone_bindings" });
+          }
+          if (body.label !== undefined && (typeof body.label !== "string" || body.label.length > 120)) {
+            return json(400, { error: "label must be a string of at most 120 characters" });
+          }
+          if (!tenantId) return json(400, { error: "Tenant required" });
+
+          const { data: li, error: liErr } = await admin
+            .from("location_integrations")
+            .select("id, location_id, integrations(type), locations(tenant_id)")
+            .eq("id", body.loxone_integration_id)
+            .maybeSingle();
+          if (liErr) throw liErr;
+          const isLoxone = String((li as any)?.integrations?.type ?? "").toLowerCase().includes("loxone");
+          if (!li || (li as any).locations?.tenant_id !== tenantId || !isLoxone) return json(403, { error: "Forbidden" });
+
+          const { data: tpl, error: tplErr } = await admin
+            .from("wallbox_modbus_templates").select("vendor, model, station_template").eq("id", body.template_id).maybeSingle();
+          if (tplErr) throw tplErr;
+          if (!tpl) return json(404, { error: "Template not found" });
+
+          const { data: cp, error: cpErr } = await admin
+            .from("charge_points")
+            .insert({
+              tenant_id: tenantId,
+              location_id: (li as any).location_id,
+              ocpp_id: `lox-${tpl.vendor.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString(36)}`,
+              name: body.label?.trim() || `${tpl.vendor} ${tpl.model}`,
+              vendor: tpl.vendor,
+              model: tpl.model,
+              auth_required: false,
+              charging_type: body.charging_type ?? null,
+              connector_count: body.connector_count ?? 1,
+              data_source: "loxone",
+              // Vorlage der Station aus der Gerätevorlage; ohne Angabe setzt die Datenbank die Standard-Vorlage.
+              ...((tpl as { station_template?: string | null }).station_template ? { station_template: (tpl as { station_template?: string | null }).station_template } : {}),
+              loxone_integration_id: body.loxone_integration_id,
+              loxone_bindings: bindings,
+            })
+            .select("id, name")
+            .single();
+          if (cpErr) throw cpErr;
+          return json(200, { charge_point: cp, instance: null });
+        }
+
         if (!body.template_id || !body.gateway_id || !body.modbus_host) {
           return json(400, { error: "template_id, gateway_id, modbus_host required" });
         }
 
+        if (!validateWallboxConfiguration(body)) {
+          return json(400, { error: "charging_type must be AC or DC; connector_count must be a positive integer" });
+        }
         if (!tenantId) return json(400, { error: "Tenant required" });
         if (!(await ownsRow("gateway_devices", body.gateway_id)) ||
             !(await ownsRow("charge_points", body.charge_point_id)) ||
@@ -225,6 +285,16 @@ Deno.serve(async (req) => {
           .eq("id", body.template_id)
           .single();
         if (tplErr) throw tplErr;
+
+        if (body.charge_point_id && (body.charging_type !== undefined || body.connector_count !== undefined)) {
+          const { data: existing, error: existingError } = await admin.from("charge_points")
+            .select("charging_type,connector_count").eq("id", body.charge_point_id).eq("tenant_id", tenantId).single();
+          if (existingError) throw existingError;
+          if ((body.charging_type !== undefined && existing.charging_type !== body.charging_type) ||
+              (body.connector_count !== undefined && existing.connector_count !== body.connector_count)) {
+            return json(409, { error: "Selections must match the linked charge point" });
+          }
+        }
 
         // Create charge_point if not provided
         let chargePointFk = body.charge_point_id ?? null;
@@ -241,6 +311,8 @@ Deno.serve(async (req) => {
               vendor: tpl.vendor,
               model: tpl.model,
               auth_required: false,
+              charging_type: body.charging_type ?? null,
+              connector_count: body.connector_count ?? 1,
             })
             .select("id")
             .single();
@@ -267,7 +339,7 @@ Deno.serve(async (req) => {
           .single();
         if (instErr) throw instErr;
 
-        await enqueueGatewayCommand(admin, body.gateway_id, tenantId!, "provision_wallbox", {
+        await enqueueGatewayCommand(admin, body.gateway_id, tenantId, "provision_wallbox", {
           instance_id: inst.id,
         });
 

@@ -1,5 +1,206 @@
 # Versionshinweise
 
+## v1.71.0 – 14.12.2026
+- Benutzerverwaltung: Die neue Spalte „Zähler“ zeigt je Benutzer, wie viele Zähler freigegeben sind (mit den Namen beim Darüberfahren). Bei Tenant-Admins steht „Admin – sieht alle Zähler“.
+- Über „Zähler-Freigaben verwalten“ (Zeilenmenü oder Klick auf das Badge) haken Sie die Zähler eines Benutzers nach Standort an – auch alle Zähler eines Standorts auf einmal – und speichern alles in einem Schritt. Wird eine Änderung abgelehnt, wird nichts gespeichert.
+- Je Zähler ist sichtbar, worüber der Benutzer ihn sieht: „Alle Benutzer“, „Freigabe“ mit Zeitraum oder „Mieterstrom-Vertrag“ mit Ein- und Auszug. Abgelaufene Freigaben stehen ausgegraut mit Datum.
+- Das Enddatum einer Freigabe heißt jetzt überall „Gültig bis einschließlich“.
+
+## v1.70.0 – 14.12.2026
+- Zähler-Sichtbarkeit je Benutzer: Tenant-Admins legen im Zähler unter „Bearbeiten“ → „Sichtbarkeit & Zugriff“ fest, ob alle Benutzer des Tenants oder nur ausgewählte Benutzer einen Zähler sehen.
+- Freigaben haben „Gültig ab“ und „Gültig bis“. Ein Benutzer sieht nur Werte aus diesem Zeitraum – ein neuer Mieter also keine Werte des Vormieters. Leeres „Gültig bis“ heißt unbefristet.
+- Die Einschränkung gilt überall: Zählerliste, Messwerte, Summen, Live-Werte, Alarme, Exporte, Kennzahlen, Copilot und automatische Berichte. Tenant-Admins sehen weiterhin alle Zähler ihres Tenants.
+- Ein virtueller Zähler ist für einen Benutzer nur sichtbar, wenn er alle Quellen sehen darf. Mieterstrom-Nutzer sehen ihren Zähler nur innerhalb der Vertragslaufzeit.
+- Jede Änderung der Sichtbarkeit und jeder Freigabe wird protokolliert.
+- Behoben: Die Zählerübersicht konnte beim ersten Öffnen mit einer Fehlermeldung stehen bleiben.
+
+## v1.69.2 – 11.12.2026
+- Zusammenführen eines OCPP-Doppeleintrags mit einer Station: Die alten Rohmesswerte (Leistung, Strom, Spannung im Minutentakt) ziehen nicht mehr um und bleiben am archivierten alten Eintrag erhalten. Ladevorgänge, Zählerstände und Zuordnungen ziehen wie bisher um.
+- Ein begonnener Umzug der Messwerte lässt sich beenden; der Abschlussbericht weist ihn aus.
+
+## v1.69.1 – 11.12.2026
+- Ladevorgänge aus Modbus: Eine falsch skalierte Ladeleistung aus dem Miniserver wird nicht mehr übernommen. Liegt sie über der Nennleistung der Station, wird sie verworfen und der Ladevorgang entsprechend gekennzeichnet.
+- Fehlt der Energiezähler des Ladepunkts und ist die Leistung nur lückenhaft bekannt, ist die Energie als „unvollständig (Mindestwert)“ markiert.
+- Bereits falsch gespeicherte Ladevorgänge sind als „ungültig“ gekennzeichnet, nicht gelöscht.
+- Die Karte zum Messwert-Umzug zeigt, wie viele Anstöße abgebrochen wurden und wann zuletzt.
+
+## v1.69.0 – 11.12.2026
+- ELMI „Nur OCPP an AICONO“: Im Reiter „Energie“ fasst die Karte „Grenzen über OCPP“ alle Grenzen zu einem Profil für die ganze Station zusammen (Leistungsbegrenzung, statische Grenze, Lastmanagement, Abregelung nach § 14a). Es gilt immer der kleinste Wert.
+- Neu dort: statische Grenze aus Absicherung minus Reserve, ohne Messgerät.
+- Die Anbindung „Modbus + OCPP an AICONO“ ist wählbar, beim Anlegen und nachträglich im Reiter „Details“ unter „Anbindung der Station“.
+- Ein Wechsel der Anbindung läuft in fester Reihenfolge und zeigt die Schritte vorher an. Schlägt ein Schritt fehl, bleibt die Anbindung, wie sie ist.
+- Bei „Modbus + OCPP an AICONO“ zeigt der Reiter „OCPP“ Zustand und Ladeleistung beider Verbindungen nebeneinander und markiert Abweichungen.
+
+## v1.68.0 – 11.12.2026
+- Lastmanagement der Station wahlweise „Dynamisch“ oder „Statisch“: Statisch ist für Anschlüsse, an denen nur die Station hängt. Es gilt ein fester Höchstwert aus Absicherung minus Reserve, ein Zähler am Hausanschluss ist nicht nötig.
+- Statisch regelt wahlweise nach Gesamtleistung oder nach L1/L2/L3 und prüft gegen die eigenen Messwerte der Station. Fehlen diese, bleibt der feste Höchstwert wirksam.
+- Im statischen Betrieb sind Nullregelung, PV-Überschuss und PV-Konto nicht wählbar. Bestehende Stationen bleiben auf „Dynamisch“.
+
+## v1.67.0 – 11.12.2026
+- „Ladepunkt hinzufügen“ führt in drei Schritten durch Vorlage, Anbindung und Angaben. Neu wählbar ist die Vorlage „ELMI Power AiO 360“.
+- Die Vorlage bestimmt, was die Seite des Ladepunkts zeigt. Stecker, Anschlüsse und Leistung kommen aus der Vorlage.
+- Die Vorlage steht im Reiter „Details“. Korrigieren können sie nur Portal-Admins, mit Begründung und Protokolleintrag.
+
+## v1.66.4 – 11.12.2026
+- Sehr viele alte OCPP-Messwerte ziehen vor dem Zusammenführen in kleinen, geprüften Teilschritten zur Station um. Der Fortschritt steht im Reiter „OCPP“; nach einer Unterbrechung geht es an der offenen Stelle weiter.
+- Solange der Umzug läuft, ist das Zusammenführen gesperrt. Der Abschlussbericht weist die vorab verschobenen Messwerte mit aus.
+
+## v1.66.3 – 11.12.2026
+- Abschlussbericht der Zusammenführung: Nach dem Verbinden eines alten OCPP-Eintrags mit einer Station steht im Reiter „OCPP“ ein Bericht als PDF und CSV bereit. Er zeigt den Bestand vorher und nachher, die übertragenen Datensätze und alle Prüfergebnisse.
+- Besteht eine der Prüfungen nicht, wird die Zusammenführung vollständig zurückgenommen.
+
+## v1.66.2 – 11.12.2026
+- Modbus-Station mit einem alten OCPP-Eintrag verbinden: Im Reiter „OCPP“ zeigt „Mit bestehender Station verbinden“ zuerst eine Vorschau aller betroffenen Ladevorgänge, Messwerte und Zählerstände.
+- Das Zusammenführen erfolgt erst nach Bestätigung durch Eingabe des Stationsnamens. Rechnungen und vorhandene Modbus-Ladevorgänge bleiben unverändert; der alte Eintrag wird archiviert, nicht gelöscht.
+- Bei einem offenen Ladevorgang, offenen Befehl oder Zählerkonflikt wird ohne Änderung abgebrochen. Die OCPP-Anbindung bleibt zunächst unverändert; der Wechsel zu AICONO erfolgt separat.
+
+## v1.66.1 – 11.12.2026
+- Ladepunkt: Der Reiter „OCPP-Log“ heißt jetzt „OCPP“. Oben stehen die Verbindung (Adresse für die Wallbox, Ladepunkt-ID, Verschlüsselung, Anmeldung) und das Passwort, darunter alle OCPP-Daten der Wallbox mit Zeitpunkt und „veraltet“-Hinweis, zuletzt der Verlauf.
+- OCPP-Passwort: wird nicht mehr angezeigt und nicht mehr lesbar gespeichert. „Neu erzeugen“ zeigt das neue Passwort genau einmal. Bestehende Wallboxen verbinden sich weiter mit ihrem bisherigen Passwort.
+- Details → Bearbeiten: Ladepunkt-ID und Passwort stehen jetzt im Reiter „OCPP“.
+- Ladevorgänge: Die Liste zeigt den Anschluss, bei Ladevorgängen aus Modbus auch die Spitzenleistung. Ladevorgänge aus Modbus sind eine Historie ohne Ladenutzer und erscheinen in keiner Rechnung.
+
+## v1.66.0 – 11.12.2026
+- Stationen mit Modbus-Regelung: Im Reiter „Details“ wählst du die Anbindung per OCPP: kein OCPP oder OCPP an ein fremdes Backend.
+- Ladevorgänge aus Modbus: Ohne OCPP an AICONO bildet AICONO die Ladevorgänge selbst aus den Werten der Station (Beginn, Ende, Energie, Spitzenleistung, Ladestand des Autos). Sie dienen der Information, sind nicht eichrechtskonform und werden nie abgerechnet.
+- Abregelung durch den Netzbetreiber (§ 14a): wirkt jetzt auch an Stationen mit Modbus-Regelung und begrenzt den Netzbezug der Station im Energiemanagement.
+
+## v1.65.1 – 11.12.2026
+- PV-Überschussladen: Früher gespeicherte Mindestleistungen unter 4.140 W wurden auf 4.140 W angehoben. Der Regler hat bereits mit diesem Wert gerechnet, das Ladeverhalten ändert sich nicht. Die Einstellungen lassen sich wieder normal speichern.
+
+## v1.65.0 – 11.12.2026
+- Laden: Je Anschluss wählst du den Lademodus: Sofortladen, PV-Überschuss (lädt nur mit Überschuss, pausiert darunter und startet von selbst wieder) oder Min + PV (lädt immer mit der Mindestleistung, bei Überschuss mit mehr).
+- Laden: Je Ladepunkt stellst du die Nutzung auf privat oder öffentlich. Öffentliche Ladepunkte laden immer sofort; PV-Modi und Günstig-Laden sind dort gesperrt. Zugang, Tarife und Abrechnung ändert die Einstellung nicht.
+- PV-Überschussladen: Die Leistung, mit der ein Auto gerade den Überschuss lädt, zählt zum Überschuss. Das Laden wird dadurch nicht mehr abwechselnd pausiert und gestartet. Begrenzt wird je Anschluss statt für die ganze Wallbox.
+- PV-Überschussladen: Die Mindestleistung beträgt mindestens 4.140 W (6 A dreiphasig); der Wert in A steht daneben.
+- Stationen mit eigener Regelung (ELMI) sind von den Lademodi ausgenommen und werden weiter nur vom Energiemanagement der Station geregelt.
+
+## v1.64.0 – 10.12.2026
+- ELMI: Neues PV-Konto je Station. AICONO zählt den PV-Strom mit, der in den Akku geladen wurde. Die neue Betriebsart „Nullregelung nur mit PV-Strom“ entlädt nur dieses Guthaben. Die bisherigen Betriebsarten arbeiten unverändert.
+- ELMI: Du wählst, ob das Guthaben bis zum Verbrauch gilt oder nach einer einstellbaren Zeit abläuft, und ob Fahrzeugladung aus dem Akku abgezogen wird.
+- ELMI: Akkukapazität und Wirkungsgrad (Hin und Rück) trägst du in der Einrichtung der Station ein. Mit Kapazität ist das Guthaben nie größer als der Strom im Akku.
+- ELMI: Ein Diagramm zeigt eingezahlt, entnommen und verfallen für Tag, Woche, Monat und Jahr. Der Regelverlauf zeigt das PV-Guthaben je Lauf.
+- ELMI-Stationen stehen in Stromhandel und Lastspitzenkappung nicht mehr zur Auswahl; sie werden nur vom Energiemanagement der Station geregelt.
+
+## v1.63.0 – 10.12.2026
+- ELMI: Die Grenze am Hausanschluss lässt sich wahlweise je Phase (L1/L2/L3) überwachen. Die am stärksten belastete Phase bestimmt, wie viel Netzleistung die Station bekommt. Dafür ordnest du die Wirkleistung je Phase zu; Strom und Spannung sind optional.
+- ELMI: Die Phasenrechnung begrenzt nur zusätzlich. Fehlen Phasenwerte oder passen sie nicht zur Gesamtleistung, rechnet der Regler wie bisher und zeigt das im Regelverlauf.
+- ELMI: Der Regelverlauf zeigt die Werte je Phase und nennt die begrenzende Phase, auch im CSV-Export.
+
+## v1.62.1 – 10.12.2026
+- ELMI: „Heartbeat gesendet“ und „Rückmeldung ELMI 1052“ getrennt sichtbar. Offline-Warnung erst nach fünf Minuten ohne passende Rückmeldung. Die Regelung läuft bei verzögert abgefragter Rückmeldung weiter.
+
+## v1.62.0 – 10.12.2026
+- ELMI: Außerhalb der Zeitfenster ruht eine Station mit Speicher immer; das Feld „Grundeinstellung“ entfällt dort. Bestehende Einstellungen wurden in Zeitfenster umgewandelt, das Verhalten bleibt gleich.
+- ELMI: Neue Wochenübersicht mit sieben Tagen. Zeiten ohne Zeitfenster sind schraffiert; ein Klick auf einen Tag zeigt ihn in der Tagesübersicht.
+- ELMI: Die Mindestleistung der Station ist je Station einstellbar, ab 2 kW. Unter 5 kW bestätigst du beim Speichern, dass in der ELMI derselbe Wert eingestellt ist.
+- ELMI: Der Regelverlauf zeigt, ob die Station auf den Sollwert reagiert hat, und ordnet die Rückmeldung des Sollwerts dem richtigen Eintrag zu. Die Spalte heißt jetzt „Rückmeldung Sollwert (1078)“.
+- ELMI: Die Nullregelung rechnet beim Entladen mit der gemessenen Stationsleistung.
+
+## v1.61.1 – 10.12.2026
+- Live-Werte laden schneller: Der letzte Zählerstand je Zähler erscheint auch bei Zählern mit langer Historie sofort; Zeitüberschreitungen entfallen.
+
+## v1.61.0 – 09.12.2026
+- ELMI: Ein gemeinsamer Wochenplan ersetzt die getrennten Zeitfenster. Je Zeitfenster wählst du Uhrzeit, Wochentage und die Betriebsart: Batterie laden, Nullregelung, PV-Überschuss oder Ruhe. PV-Überschuss und Batterieladen lassen sich damit kombinieren.
+- ELMI: PV-Überschussladen hat einen Mindest-Überschuss für den Start (ab 5 kW) und läuft bei kurzen Einbrüchen bis zu 2,5 Minuten weiter.
+- ELMI: Der Regelverlauf zeigt, ob die Stationsleistung gemessen oder aus dem letzten Sollwert übernommen wurde.
+
+## v1.60.0 – 09.12.2026
+- ELMI: Die Nullregelung hat einen eigenen Ein/Aus-Schalter. Ausgeschaltet laufen Ladeplan, PV-Überschussladen und Fahrzeugvorrang weiter.
+
+## v1.59.0 – 09.12.2026
+- ELMI: Die Nullregelung lässt sich direkt im Bereich „Energiemanagement Speicher“ über „Automatik / Manuell“ ein- und ausschalten; je nach Betriebsart erscheinen nur die passenden Einstellungen.
+
+## v1.58.1 – 09.12.2026
+- Der Mindest-Ladestand der Batterie lässt sich nur noch von 10 % bis 100 % einstellen.
+
+## v1.58.0 – 09.12.2026
+- ELMI-Stationen über Modbus: Die Seite „Energiemanagement“ führt jetzt Schritt für Schritt von oben nach unten – Datenquelle, Miniserver, Sensoren, Leistungsbegrenzung, Speicher ja/nein, PV-Überschussladen, Vorrang, Regelung, Energiemanagement Speicher, Register und Regelverlauf.
+- Station ohne Speicher: Mit dem Schalter „Station hat einen Batteriespeicher“ verschwinden alle Bereiche, die den Akku steuern oder abfragen. Meldet die Station einen Ladestand, lässt sich „ohne Speicher“ zum Schutz des Akkus nicht speichern.
+- Ein Knopf „Alles speichern“ für die ganze Seite: Es wird entweder alles gespeichert oder nichts.
+- Änderungen an Sicherungen, Zähler am Hausanschluss und Speicher-Schalter stehen im Audit-Protokoll.
+- Die Regelung selbst ist unverändert.
+
+## v1.57.1 – 09.12.2026
+- Die lange ELMI-Registertabelle ist jetzt deutlich kompakter: Jede Obergruppe lässt sich über ihre Überschrift auf- und zuklappen. Beim Öffnen sind alle Gruppen eingeklappt; Zuordnungen und aktuelle Werte bleiben unverändert.
+
+## v1.57.0 – 09.12.2026
+- Neu für ELMI-Stationen über Modbus: Karte „Energiemanagement Speicher und Station“. Leistungsbegrenzung, Ladeplan, PV-Überschussladen und Vorrang arbeiten mit der Nullregelung in einem Regler zusammen.
+- Leistungsbegrenzung: Hausanschluss-Sicherung und Stations-Obergrenze in Ampere sowie ein Sicherheitsabstand. Kein Wert für die Station liegt über der kleinsten Grenze.
+- Ladeplan: Akku laden von Uhrzeit bis Uhrzeit, auch je Wochentag, mit fester oder maximal verfügbarer Leistung bis zum Ziel-Ladestand. PV-Überschussladen lädt nur mit Überschuss. Beides zusammen ist gesperrt.
+- Vorrang „Speicher“ oder „Fahrzeug“: Bei Fahrzeugvorrang lädt der Akku das Auto, das Netz kommt mit der maximal verfügbaren Leistung dazu.
+- Stationen ohne Batteriespeicher lassen sich einstellen; dort gelten Leistungsbegrenzung und PV-Überschussladen für das Fahrzeug.
+- Die bisherigen vier Energiefunktionen für OCPP-Ladestationen erscheinen bei diesen Stationen nicht mehr. OCPP-Ladestationen bleiben unverändert.
+- Hinweis: AICONO reagiert im Minutentakt. Ein Schutz je Phase im Miniserver bleibt empfohlen.
+
+## v1.56.0 – 09.12.2026
+- Neu: „Regelverlauf“ beim ELMI-Speicher. Jeder Regellauf, Moduswechsel und Handbefehl wird mit Referenzwert, Sollwert, gesendetem Wert, Ist-Leistung, Ladestand und Rückmeldung der Station festgehalten. Zeitraum wählbar, CSV-Export, Aufbewahrung 90 Tage.
+- Der Ladestand der ELMI kommt jetzt ausschließlich aus Register 1004. Fehlt er oder ist er älter als 15 Minuten, pausiert die Automatik („Pausiert (SOC unbekannt)“).
+- Akkuschutz in Automatik und Handbetrieb: kein Entladen am Mindest-Ladestand oder bei unbekanntem SOC, kein Laden ab 100 %. Zeigt der Referenzzähler Netzbezug, während der Speicher lädt, wird das Laden beendet.
+
+## v1.55.0 – 09.12.2026
+- ELMI übernimmt maximale Lade- und Entladeleistung automatisch aus Register 1074/1076; die manuellen Eingabefelder entfallen. Die aktuellen Grenzen bleiben in der Statusanzeige sichtbar.
+- Anschlussleistungen A/B werden direkt in kW gelesen; die Einheitenwahl entfällt. Sollwerte werden mit dem festen Faktor 10.000 gesendet, ohne zusätzliches Eingabefeld.
+- Optionale Fahrzeug- und Heartbeat-Zuordnungen sind ausgeblendet; die Registertabelle liefert ihre Werte weiterhin automatisch. Ohne aktuelle gültige Leistungsgrenze wird in der betreffenden Richtung nicht geladen beziehungsweise entladen.
+
+## v1.54.1 – 09.12.2026
+- Die Regelung nutzt für Loxone-Referenzzähler zuerst den aktuellen Miniserver-Wert statt des 5-Minuten-Verlaufs. Historische Ersatzwerte werden bis zwölf Minuten berücksichtigt, um Lücken durch verzögertes Speichern zu vermeiden.
+- Der 3-Minuten-Regelzyklus bleibt unverändert. Ohne gültigen Messwert gilt weiterhin der Schutz-Sollwert 0 kW; ein alter Sollwert wird nicht gehalten.
+
+## v1.54.0 – 09.12.2026
+- Status und Live-Ladeleistung in kW je Anschluss in Übersicht und Details; vorhandene OCPP-Phasenströme werden angezeigt. Netzleistung bleibt separat. Fehlende oder unklare Werte werden nicht erfunden.
+- Kurzzeitig abgebrochene Heartbeat-Übertragungen werden nach 500 ms erneut versucht; Warnung erst nach zwei fehlgeschlagenen Takten, verständliche Meldung statt Netzwerkdetails. Online-Prüfung und Speichersteuerung unverändert.
+- Für ELMI werden vorhandene A/B-Registerzuordnungen genutzt; keine doppelte Pflege. Die Ausgangseinheit W/kW lässt sich über der Registertabelle speichern; bei Leons ELMI ist das bestätigte kW bereits hinterlegt.
+
+## v1.53.0 – 09.12.2026
+- „Ladepunkt hinzufügen“ fragt zuerst die Verbindungsart ab: OCPP oder Modbus. Der separate Knopf „Modbus-Wallbox“ entfällt.
+- Modbus-Ladepunkte zeigen keine OCPP-Reiter (OCPP-Log, Wartung, Eichrecht, Zugangssteuerung) und keine OCPP-ID/Passwort mehr. OCPP-Ladepunkte bleiben unverändert.
+- Statistik und Warnungen von Modbus-Ladepunkten richten sich nach dem Heartbeat. Die Statistik beginnt mit dieser Version; rückwirkende Werte gibt es nicht.
+- Zählerstand: Bezug und Lieferung werden getrennt angezeigt.
+- ELMI-Registertabelle: Register 1002, 1048, 1050, 1054, 1056, 1064, 1080, 1082 und 1202 samt Zuordnungen entfernt.
+
+## v1.52.1 – 09.12.2026
+- ELMI-Speicher: Umschalten auf „Automatik“ repariert. Eine alte Schutzregel setzte die Nullregelung wieder auf „Manuell“ zurück. Die Sperre für Entladung ins öffentliche Netz bleibt unverändert.
+
+## v1.52.0 – 08.12.2026
+- ELMI AiO 360: Was in der Registertabelle zugeordnet ist, gilt automatisch auch für die Ladestation (Heartbeat-Rückmeldung, Status und Ladeleistung der Ladepunkte A/B). Die Felder unter „Live-Werte aus Loxone“ müssen nicht mehr doppelt ausgefüllt werden.
+- Online-Anzeige nach Heartbeat-Rückmeldung: Beim Zählerwert ist die Station bei Rückmeldung 0 sofort offline, beim Impuls (1/0) erst nach 60 Sekunden ohne 1.
+
+## v1.51.1 – 08.12.2026
+- ELMI AiO 360: Wird der Heartbeat ausgeschaltet, geht der Eingang im Miniserver sofort auf 0 und behält nicht mehr seinen letzten Wert.
+
+## v1.51.0 – 08.12.2026
+- ELMI AiO 360: Der Speicher hat jetzt die Betriebsarten „Automatik“ und „Manuell“. Ein von Hand gesendeter Sollwert bleibt stehen; „Automatik“ ersetzt ihn sofort durch den berechneten Wert der Nullregelung.
+- Heartbeat: Der Impuls wird nach 2 s wieder auf 0 gesetzt. Für die ELMI ist „Zählerwert alle 10 s“ die empfohlene Einstellung.
+- Die Registertabelle enthält alle Register aus der ELMI-Anleitung v1.4, auch die Werte der Ladepunkte A und B.
+
+## v1.50.0 – 08.12.2026
+- Ladestationen über Loxone: „Lädt“ erscheint nur noch, wenn wirklich ein Fahrzeug lädt (Fahrzeug-/Ladestatus oder Leistung ins Fahrzeug).
+- Stationen mit eigenem Speicher (z. B. ELMI AiO 360): Der Zählerwert wird als Netzleistung der Station angezeigt, nicht mehr als Ladeleistung. Standby und Speicherladung gelten nicht als Laden.
+- „Online“ kann an die Heartbeat-Rückmeldung der Station gebunden werden.
+
+## v1.49.0 – 08.12.2026
+- ELMI AiO 360: Sollwerte werden weiterhin in kW eingegeben. AICONO rechnet sie vor dem Senden an den Miniserver selbst um (Einstellung „Umrechnung Sollwert“, ELMI: 10 kW → 100000).
+- Heartbeat: AICONO sendet den Lebenspuls jetzt alle 10 s selbst – wahlweise als Impuls, als Zählerwert oder wie bisher nur als Freigabe.
+- Behoben: Texteingänge und der Heartbeat-Eingang im Miniserver erhalten nicht mehr den Wert „all“.
+
+## v1.48.0 – 08.12.2026
+- Ladestationen: Eine Modbus-Wallbox kann jetzt auch ohne AICONO Gateway angelegt werden, wenn sie vor Ort an einem Loxone Miniserver hängt. Dazu unter „Modbus-Wallbox“ die Anbindung „Loxone Miniserver“ wählen.
+- Ladeleistung (kW), Zählerstand (kWh) und der Zustand „Lädt“/„Verfügbar“ kommen dann aus den Sensoren des Miniservers – auch ohne OCPP-Verbindung. Sichtbar in der Ladepunkt-Liste und in der Detailansicht.
+- Bei bestehenden Stationen lässt sich die Datenquelle im Reiter „Energiemanagement“ umstellen.
+- Hinweis: Die Werte gelten für die gesamte Station. Ladevorgänge und Abrechnung werden weiterhin nur über OCPP erfasst.
+
+## v1.47.0 – 08.12.2026
+- Modbus-Wallbox: AC-/DC-System sowie 1, 2 oder mehr Ladeanschlüsse beim Anlegen auswählen. Die Anschlüsse werden mit der neuen Station verknüpft.
+- Host-IP klar beschrieben: bei direktem Modbus die IP der Ladestation; Loxone nutzt die separate Miniserver-Anbindung.
+- Getrennte Live-Messwerte je Anschluss benötigen weiterhin passende Register und Gateway-Unterstützung.
+
+## v1.46.0 – 08.12.2026
+- ELMI AiO 360: Nullregelung des integrierten Speichers direkt im Ladepunkt unter „Energiemanagement“. Der Speicher lädt bei Einspeisung und entlädt bei Netzbezug, damit der Hausanschluss bei etwa 0 kW liegt.
+- Einstellbar: Gesamt-Hauszähler als Referenz, maximale Lade-/Entladeleistung, Sicherheitspuffer, Mindest-Ladestand und Zeitraum (ganztägig oder Zeitfenster, z. B. 22–08 Uhr).
+- Heartbeat (Register 1204) ein- und ausschaltbar; Tabelle der Modbus-Register mit aktuellen Werten und Sollwert von Hand für Tenant-Admins. Entladen ins öffentliche Netz bleibt gesperrt.
+- Voraussetzung: Die Station ist per Modbus am Loxone Miniserver angebunden und der Miniserver ist für AICONO erreichbar.
+
 ## v1.45.6 – 07.12.2026
 - Ladestationen: Das Ende eines Ladevorgangs wird der Station immer bestätigt. Das behebt Dauerwiederholungen alter Meldungen und häufige Verbindungsabbrüche (u. a. MENNEKES Amedio). Wirksam nach Aktualisierung des Ladeservers.
 

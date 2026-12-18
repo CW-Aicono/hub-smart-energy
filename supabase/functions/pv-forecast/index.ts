@@ -1,4 +1,5 @@
 import { resolveCaller, canAccessTenant } from "../_shared/authz.ts";
+import { callerMayReadMeter } from "../_shared/meterAccess.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
@@ -688,7 +689,8 @@ serve(async (req) => {
         peak_hour: peakEntry?.timestamp || null,
         peak_kwh: peakEntry ? round2(getDisplayValue(peakEntry)) : 0,
         ai_confidence: aiConfidence,
-        ai_notes: aiNotes,
+        // Der Hinweistext nennt Ist-Erträge des PV-Zählers: nur für Aufrufer, die diesen Zähler lesen dürfen.
+        ai_notes: (await callerMayReadMeter(req, supabase, firstMeterArray?.settings.pv_meter_id)) ? aiNotes : "",
         performance_ratio: arrayResults[0]?.settings?.performance_ratio ?? 0.8,
         pr_auto_updated: prAutoUpdated,
         ai_correction_factor: aiCorrectionFactor,

@@ -7,6 +7,33 @@ BEGIN
      OR to_regprocedure('public.effective_tenant_modules(uuid)') IS NULL THEN
     RAISE EXCEPTION 'Live-Release unvollstaendig: Paketkorrekturen oder effektive Freischaltungen fehlen';
   END IF;
+  IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='energy_storages'
+        AND column_name IN ('zero_ref_meter_id','zero_schedule_mode','zero_window_start','zero_window_end','zero_buffer_kw','min_soc_pct','heartbeat_enabled','heartbeat_control_uuid','register_bindings','zero_last_state')) <> 10 THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Spalten der Speicher-Nullregelung fehlen (Migration 0095)';
+  END IF;
+  IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='energy_storages'
+        AND column_name IN ('setpoint_send_factor','heartbeat_mode')) <> 2 THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Sollwert-Umrechnung oder Heartbeat-Art des Speichers fehlen (Migration 0098)';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='energy_storages' AND column_name='heartbeat_ack_seen_at') THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Zeitpunkt der Heartbeat-Rueckmeldung des Speichers fehlt (Migration 0099)';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid=to_regprocedure('public.energy_storages_lock_grid_discharge()')
+       AND prosrc LIKE '%''zero_grid''%' AND prosrc LIKE '%NEW.allow_grid_discharge := false%')
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.energy_storages'::regclass
+       AND tgfoid=to_regprocedure('public.energy_storages_lock_grid_discharge()') AND tgenabled IN ('O','A')) THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Speicher-Schutzregel erlaubt keine Nullregelung oder Netzexport-Schutz fehlt (Migration 0100)';
+  END IF;
+  IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='charge_points'
+        AND column_name IN ('charging_type','data_source','loxone_integration_id','loxone_bindings')) <> 4 THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Ladepunkt-Spalten fuer Modbus/Loxone fehlen (Migrationen 0096/0097)';
+  END IF;
+  IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='charge_points'
+        AND column_name IN ('loxone_online','loxone_online_checked_at')) <> 2
+     OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid=to_regprocedure('public.snapshot_charge_point_uptime()')
+       AND prosrc LIKE '%loxone_online_checked_at%') THEN
+    RAISE EXCEPTION 'Live-Release unvollstaendig: Heartbeat-Statistik fuer Modbus-/Loxone-Ladepunkte fehlt (Migration 0101)';
+  END IF;
   IF public.license_period_end('2026-11-03'::date,'yearly') IS DISTINCT FROM '2026-12-31'::date
      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.license_sales'::regclass AND conname='license_sales_cadence_check' AND convalidated AND pg_get_constraintdef(oid) LIKE '%yearly%')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='license_sales' AND column_name='discount_after') THEN

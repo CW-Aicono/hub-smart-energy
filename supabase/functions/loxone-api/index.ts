@@ -1,4 +1,9 @@
+import { triggerFastEmsRuns } from "../_shared/storageEmsTrigger.ts";
 import { isInternalCaller } from "../_shared/internalAuth.ts";
+import { withSensorEgressFilter } from "../_shared/meterAccess.ts";
+import { socSyncPlans } from "../_shared/storageSoc.ts";
+import { saveLoxoneChargePointOnline } from "../_shared/loxoneChargePointOnline.ts";
+import { isWriteOnlyControlType, shouldSkipStateRead } from "../_shared/loxoneReadGuard.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { isWorkerPrimary } from "../_shared/workerStatus.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -37,6 +42,9 @@ interface StateValueResult {
   totalYear?: number | null;
   totalMonthLast?: number | null;
   totalDayLast?: number | null;
+  /** Zählerstände je Richtung (Loxone MrC / MrD) in kWh. */
+  totalConsumption?: number | null;
+  totalDelivery?: number | null;
 }
 
 // ── Control-type-specific state mapping table ──
@@ -336,6 +344,13 @@ async function updateSyncStatus(
   console.log(`Updated sync_status to: ${status}`);
 }
 
+/** Zählerstand als Zahl; fehlt der Ausgang am Baustein, null. */
+function meterTotal(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : parseFloat(String(value));
+  return Number.isFinite(n) ? n : null;
+}
+
 // ── Snapshot Cache Helpers (Cache-First Architecture) ──
 async function writeSensorSnapshot(
   supabase: any,
@@ -366,6 +381,18 @@ async function writeSensorSnapshot(
       .from("gateway_sensor_snapshots")
       .upsert(row, { onConflict: "location_integration_id" });
     if (error) console.warn("[snapshot] upsert failed:", error.message);
+    // Online-Bewertung der über diesen Miniserver angebundenen Ladestationen (für die Statistik).
+    try {
+      await saveLoxoneChargePointOnline(supabase, locationIntegrationId, payload.sensors ?? [], row.fetched_at as string);
+    } catch (e) {
+      console.warn("[snapshot] charge point online state failed:", e instanceof Error ? e.message : e);
+    }
+    // Schnelle Reaktion des Energiemanagements (Fahrzeug steckt an, Hausanschluss über der Grenze) – im Hintergrund.
+    if ((payload.status ?? "fresh") === "fresh") {
+      const fast = triggerFastEmsRuns(supabase, locationIntegrationId, payload.sensors ?? []);
+      // deno-lint-ignore no-explicit-any
+      (globalThis as any).EdgeRuntime?.waitUntil?.(fast);
+    }
     // Sensor-Verlauf: Rohwerte in sensor_readings_raw persistieren
     const { persistSensorHistory } = await import("../_shared/sensorHistory.ts");
     await persistSensorHistory(supabase, {
@@ -554,6 +581,7 @@ async function discoverSocCandidates(
   }> = [];
 
   for (const [ctrlUuid, control] of Object.entries(controls)) {
+    if (isWriteOnlyControlType(control.type)) continue; // nie /all an Texteingänge senden
     const { score, roomName, catName } = scoreSocCandidate(ctrlUuid, control, rooms, cats);
     // (1a) Control selbst als Kandidat, wenn Name/Typ passen
     if (score >= 5) {
@@ -698,7 +726,7 @@ async function syncBatterySoc(
   try {
     const { data: storages, error } = await supabase
       .from("energy_storages")
-      .select("id, name, soc_sensor_uuid, current_soc_pct, soc_updated_at, power_meter_id")
+      .select("id, name, device_template, register_bindings, setpoint_integration_id, soc_sensor_uuid, current_soc_pct, soc_updated_at, power_meter_id")
       .eq("tenant_id", tenantId)
       .eq("location_id", locationId);
     if (error) {
@@ -706,7 +734,7 @@ async function syncBatterySoc(
       return;
     }
 
-    const rows = (storages ?? []) as Array<{ id: string; name: string; soc_sensor_uuid: string | null; current_soc_pct: number | null; soc_updated_at: string | null; power_meter_id: string | null }>;
+    const rows = socSyncPlans((storages ?? []) as Array<{ id: string; name: string; device_template: string | null; register_bindings: Record<string, string | null> | null; setpoint_integration_id: string | null; soc_sensor_uuid: string | null; current_soc_pct: number | null; soc_updated_at: string | null; power_meter_id: string | null }>, locationIntegrationId);
 
     const { data: locationMeters } = await supabase
       .from("meters")
@@ -722,7 +750,8 @@ async function syncBatterySoc(
 
     // Discovery, falls (a) mindestens ein Storage ohne UUID existiert
     // oder (b) noch gar keiner existiert (dann evtl. auto-anlegen).
-    const needsDiscovery = rows.length === 0 || rows.some((r) => !r.soc_sensor_uuid || r.current_soc_pct == null || !r.soc_updated_at);
+    // Nur Speicher ohne eingetragene Zuordnung suchen selbst; ELMI nutzt ausschließlich Register 1004.
+    const needsDiscovery = rows.length === 0 || rows.some((r) => r.plan.mode === "discover");
     let candidates: SocCandidate[] = [];
     if (needsDiscovery) {
       const controlsCount = Object.keys(structure.controls || {}).length;
@@ -767,12 +796,14 @@ async function syncBatterySoc(
 
     // B) Für jede Zeile: UUID zuweisen (falls fehlt) und aktuellen Wert schreiben
     for (const row of rows) {
-      let uuid = row.soc_sensor_uuid;
+      if (row.plan.mode === "skip") continue;
+      let uuid: string | null = row.plan.mode === "fixed" ? row.plan.uuid : null;
       let value: number | null = null;
 
       if (!uuid && candidates.length > 0) {
         // Nimm besten (noch nicht anderweitig verwendeten) Kandidaten
-        const used = new Set(rows.map((r) => r.soc_sensor_uuid).filter(Boolean) as string[]);
+        // Werte, die in der Registertabelle eines Speichers stehen (z. B. SOH, Fahrzeug-SOC), sind keine freien Kandidaten.
+        const used = new Set(rows.flatMap((r) => [r.soc_sensor_uuid, ...Object.values(r.register_bindings ?? {})]).filter(Boolean).map((u) => String(u).toLowerCase()));
         const pick = candidates.find((c) => !used.has(c.uuid));
         if (pick) {
           uuid = pick.uuid;
@@ -807,7 +838,9 @@ async function syncBatterySoc(
         }
         try {
           const targetUuid = parentUuid ?? uuid;
-          const states = await fetchAllStates(baseUrl, loxoneAuth, targetUuid);
+          const states = isWriteOnlyControlType((structure.controls as any)?.[targetUuid]?.type)
+            ? {}
+            : await fetchAllStates(baseUrl, loxoneAuth, targetUuid);
           if (stateKey) {
             value = extractSocValueFromAllStates(states);
             const targetLc = stateKey.toLowerCase();
@@ -835,7 +868,8 @@ async function syncBatterySoc(
         }
       }
 
-      if (value == null && candidates.length > 0) {
+      // Eine eingetragene Zuordnung wird nie durch einen Kandidaten ersetzt.
+      if (value == null && row.plan.mode === "discover" && candidates.length > 0) {
         const replacement = candidates.find((c) => c.currentValue != null && c.uuid !== uuid) ?? candidates.find((c) => c.currentValue != null);
         if (replacement) {
           console.log(`[SOC-Sync] Ersetze ungültige SOC-Quelle ${uuid} durch ${replacement.uuid} (${replacement.name}, value=${replacement.currentValue})`);
@@ -889,7 +923,8 @@ async function syncBatterySoc(
   }
 }
 
-serve(async (req) => {
+// Jede Antwort mit Sensorliste wird für den Aufrufer gefiltert (Zähler-Sichtbarkeit).
+serve(withSensorEgressFilter(async (req) => {
   const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -1240,6 +1275,15 @@ serve(async (req) => {
         }
       }
 
+      // Eingänge, in die AICONO schreibt (Heartbeat), und Texteingänge nie mit /all abfragen:
+      // der Miniserver würde „all“ als Wert in den Eingang schreiben.
+      const { data: writeTargets } = await supabase
+        .from("energy_storages")
+        .select("heartbeat_control_uuid")
+        .eq("setpoint_integration_id", locationIntegrationId)
+        .not("heartbeat_control_uuid", "is", null);
+      const protectedUuids = (writeTargets ?? []).map((r: any) => String(r.heartbeat_control_uuid));
+
       console.log(`Querying states for ${controlUuids.length} controls via /all endpoint...`);
 
       // Batch fetch all states using control UUIDs
@@ -1252,7 +1296,9 @@ serve(async (req) => {
         const batch = controlUuids.slice(i, i + batchSize);
         const results = await Promise.all(
           batch.map(async (controlUuid) => {
-            const allStates = await fetchAllStates(baseUrl, loxoneAuth, controlUuid);
+            const allStates = shouldSkipStateRead(controlUuid, controls[controlUuid]?.type, protectedUuids)
+              ? {}
+              : await fetchAllStates(baseUrl, loxoneAuth, controlUuid);
             return { controlUuid, allStates };
           })
         );
@@ -1376,6 +1422,8 @@ serve(async (req) => {
             totalYear: totalYear !== null && !isNaN(totalYear) ? totalYear : null,
             totalMonthLast: totalMonthLast !== null && !isNaN(totalMonthLast) ? totalMonthLast : null,
             totalDayLast: totalDayLast !== null && !isNaN(totalDayLast) ? totalDayLast : null,
+            totalConsumption: meterTotal(mappedStates["totalConsumption"]),
+            totalDelivery: meterTotal(mappedStates["totalDelivery"]),
           };
         }
       }
@@ -1470,6 +1518,9 @@ serve(async (req) => {
           totalWeek: stateData?.totalWeek ?? null,
           totalMonth: stateData?.totalMonth ?? null,
           totalYear: stateData?.totalYear ?? null,
+          // Beide Zählerstände eines Zweirichtungszählers (MrC Bezug, MrD Lieferung), unformatiert in kWh.
+          totalConsumption: stateData?.totalConsumption ?? null,
+          totalDelivery: stateData?.totalDelivery ?? null,
         });
       }
 
@@ -2175,6 +2226,18 @@ serve(async (req) => {
     }
 
     // ── ACTION: executeCommand ──
+    // ── ACTION: readState ── (nur interne Aufrufe: ein einzelner Wert, z. B. Heartbeat-Rückmeldung)
+    if (action === "readState") {
+      if (!isServiceRole) throw new Error("readState ist nur für interne Aufrufe erlaubt");
+      const readUuid = String(requestBody?.controlUuid ?? "");
+      if (!/^[0-9a-fA-F-]{8,64}$/.test(readUuid)) throw new Error("controlUuid ist ungültig");
+      const value = await fetchStateValue(baseUrl, loxoneAuth, readUuid);
+      return new Response(
+        JSON.stringify({ success: value !== null, value }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     if (action === "executeCommand") {
       const { controlUuid, commandValue } = requestBody;
       if (!controlUuid) throw new Error("controlUuid ist erforderlich");
@@ -2837,4 +2900,4 @@ serve(async (req) => {
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
-});
+}));

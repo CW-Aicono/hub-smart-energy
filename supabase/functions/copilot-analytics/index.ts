@@ -1,3 +1,4 @@
+import { meterDataClient } from "../_shared/meterAccess.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -36,7 +37,9 @@ async function resolveAuth(req: Request) {
   const db = createClient(supabaseUrl, serviceKey);
   const { data: profile } = await db.from("profiles").select("tenant_id").eq("user_id", userId).single();
   if (!profile?.tenant_id) throw { status: 403, message: "Kein Mandant zugeordnet" };
-  return { userId, tenantId: profile.tenant_id, db };
+  // Zählerdaten mit den Rechten des Aufrufers lesen (Zähler-Sichtbarkeit).
+  const mdb = await meterDataClient(req, db);
+  return { userId, tenantId: profile.tenant_id, db, mdb };
 }
 
 // ─── Helper: Convert UTC timestamp to Europe/Berlin {date, hour, weekday} ──
@@ -58,7 +61,7 @@ function toBerlin(iso: string) {
 }
 
 // ─── Datenkontext für die KI sammeln ──────────────────────────────────────
-async function gatherContext(db: any, tenantId: string, locationId: string | null, periodStart: string, periodEnd: string) {
+async function gatherContext(db: any, mdb: any, tenantId: string, locationId: string | null, periodStart: string, periodEnd: string) {
   let locQuery = db.from("locations").select("id, name, usage_type, net_floor_area, gross_floor_area, city").eq("tenant_id", tenantId);
   if (locationId) locQuery = locQuery.eq("id", locationId);
   const { data: locationsData, error: locationsError } = await locQuery;
@@ -69,7 +72,7 @@ async function gatherContext(db: any, tenantId: string, locationId: string | nul
   const locationById = new Map(locations.map((l: any) => [l.id, l]));
   const safeLocIds = locationIds.length ? locationIds : ["00000000-0000-0000-0000-000000000000"];
 
-  const { data: metersData, error: metersError } = await db
+  const { data: metersData, error: metersError } = await mdb
     .from("meters")
     .select("id, name, location_id, meter_function, is_main_meter, energy_type")
     .eq("tenant_id", tenantId)
@@ -82,7 +85,7 @@ async function gatherContext(db: any, tenantId: string, locationId: string | nul
   const meterById = new Map(meters.map((m: any) => [m.id, m]));
 
   // Pre-aggregated daily totals
-  const { data: dailyTotalsData, error: dailyTotalsError } = await db
+  const { data: dailyTotalsData, error: dailyTotalsError } = await mdb
     .from("meter_daily_totals_mv")
     .select("meter_id, bucket_start, consumption_kwh, export_kwh, energy_type, coverage_ratio, source")
     .eq("tenant_id", tenantId)
@@ -126,7 +129,7 @@ async function gatherContext(db: any, tenantId: string, locationId: string | nul
   const safeMainMeterIds = mainStromMeterIdsArr.length ? mainStromMeterIdsArr : ["00000000-0000-0000-0000-000000000000"];
 
   // 5-min power readings — ONLY for main meters (peaks + base load), avoids 50k cutoff
-  const { data: peakRowsData, error: peakRowsError } = await db
+  const { data: peakRowsData, error: peakRowsError } = await mdb
     .from("meter_power_readings_5min")
     .select("meter_id, bucket, power_avg, power_max, resolution_minutes, energy_type, source")
     .eq("tenant_id", tenantId)
@@ -230,7 +233,7 @@ async function gatherContext(db: any, tenantId: string, locationId: string | nul
   const safeChargePointIds = chargePointIds.length ? chargePointIds : ["00000000-0000-0000-0000-000000000000"];
   const chargePointById = new Map(chargePoints.map((cp: any) => [cp.id, cp]));
 
-  const { data: pvActualData } = await db
+  const { data: pvActualData } = await mdb
     .from("pv_actual_hourly")
     .select("location_id, ts_hour, energy_kwh")
     .in("location_id", safeLocIds)
@@ -503,7 +506,7 @@ DATEN-QUALITÄT:
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
-    const { userId, tenantId, db } = await resolveAuth(req);
+    const { userId, tenantId, db, mdb } = await resolveAuth(req);
     const body = await req.json().catch(() => ({}));
     const prompt: string = (body.prompt ?? "").toString().trim();
     if (!prompt || prompt.length < 3) return jsonError("Bitte eine Frage eingeben", 400);
@@ -515,7 +518,7 @@ serve(async (req) => {
     const defaultStart = new Date(today.getTime() - 30 * 86400000).toISOString().slice(0, 10);
     const periodStart = (body.period_start || defaultStart) as string;
 
-    const { context, coverage } = await gatherContext(db, tenantId, locationId, periodStart, periodEnd);
+    const { context, coverage } = await gatherContext(db, mdb, tenantId, locationId, periodStart, periodEnd);
 
     let result: any;
 

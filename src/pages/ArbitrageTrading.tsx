@@ -64,7 +64,7 @@ const ArbitrageTrading = () => {
 function ArbitrageDashboard() {
   const { t, language } = useTranslation();
   const { prices, currentPrice } = useSpotPrices();
-  const { storages } = useEnergyStorages();
+  const { externalStorages: storages } = useEnergyStorages();
   const { totalRevenue, totalEnergy } = useArbitrageTrades();
   const { locations } = useLocations();
   const [selectedLocationId, setSelectedLocationId] = useState<string>("");
@@ -270,7 +270,7 @@ function ArbitrageDashboard() {
 // ── Storages Tab ──
 function StoragesTab() {
   const { t } = useTranslation();
-  const { storages, isLoading, createStorage, updateStorage, deleteStorage } = useEnergyStorages();
+  const { externalStorages: storages, isLoading, createStorage, updateStorage, deleteStorage } = useEnergyStorages();
   const { locations } = useLocations();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -361,7 +361,7 @@ function StoragesTab() {
 function StrategiesTab() {
   const { t } = useTranslation();
   const { activeStrategies, archivedStrategies, createStrategy, updateStrategy, deleteStrategy, archiveStrategy } = useArbitrageStrategies();
-  const { storages } = useEnergyStorages();
+  const { externalStorages: storages } = useEnergyStorages();
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [showArchive, setShowArchive] = useState(false);

@@ -9,13 +9,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { UserCheck, UserX, Shield, User, Mail, Clock, Send, Trash2, CalendarClock, CheckCircle, MapPin, KeyRound } from "lucide-react";
+import { UserCheck, UserX, Shield, User, Mail, Clock, Send, Trash2, CalendarClock, CheckCircle, MapPin, KeyRound, Gauge } from "lucide-react";
 import { SetTempPasswordDialog } from "./SetTempPasswordDialog";
 import { RowActions } from "@/components/ui/row-actions";
 import { useToast } from "@/hooks/use-toast";
 import EditUserDialog from "./EditUserDialog";
 import EditUserLocationsDialog from "./EditUserLocationsDialog";
 import DeleteUserDialog from "./DeleteUserDialog";
+import { EditUserMetersDialog } from "./EditUserMetersDialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMeterAccessSummary } from "@/hooks/useUserMeterAccess";
 import { format } from "date-fns";
 import { de } from "date-fns/locale";
 
@@ -42,7 +45,10 @@ const UserManagement = () => {
   const [users, setUsers] = useState<UserWithRole[]>([]);
   const [loading, setLoading] = useState(true);
   const [tempPwTarget, setTempPwTarget] = useState<{ userId?: string; email?: string | null; label?: string | null } | null>(null);
+  const [metersTarget, setMetersTarget] = useState<{ userId: string; name: string } | null>(null);
+  const { data: meterGrants } = useMeterAccessSummary();
   const { toast } = useToast();
+  const T = (key: string) => t(key as any);
 
   const adminCount = users.filter((u) => u.role === "admin").length;
 
@@ -344,6 +350,7 @@ const UserManagement = () => {
                 <TableHead>{t("users.user")}</TableHead>
                 <TableHead>{t("users.company")}</TableHead>
                 <TableHead>{t("users.role")}</TableHead>
+                <TableHead>{T("userMeters.column")}</TableHead>
                 <TableHead>{t("common.status")}</TableHead>
                 <TableHead className="text-right">{t("common.actions")}</TableHead>
               </TableRow>
@@ -447,6 +454,39 @@ const UserManagement = () => {
                     </TableCell>
                     <TableCell>
                       {isInvited ? (
+                        <span className="text-muted-foreground">–</span>
+                      ) : user.role === "admin" ? (
+                        <Badge variant="outline" className="whitespace-nowrap">{T("userMeters.badgeAdmin")}</Badge>
+                      ) : (() => {
+                        const names = meterGrants?.[user.user_id] ?? [];
+                        const openMeters = () => setMetersTarget({ userId: user.user_id, name: user.contact_person || user.email || t("users.unknown") });
+                        const label = names.length === 0
+                          ? T("userMeters.badgeNone")
+                          : names.length === 1 ? T("userMeters.badgeOne") : T("userMeters.badgeCount").replace("{count}", names.length.toLocaleString("de-DE"));
+                        const badge = (
+                          <button type="button" onClick={openMeters} aria-label={`${T("userMeters.manage")}: ${label}`} data-testid={`user-meters-badge-${user.user_id}`}>
+                            <Badge variant={names.length === 0 ? "outline" : "secondary"} className="whitespace-nowrap cursor-pointer">
+                              <Gauge className="h-3 w-3 mr-1" />
+                              {label}
+                            </Badge>
+                          </button>
+                        );
+                        if (names.length === 0) return badge;
+                        return (
+                          <Tooltip>
+                            <TooltipTrigger asChild>{badge}</TooltipTrigger>
+                            <TooltipContent>
+                              <ul className="text-xs space-y-0.5">
+                                {names.slice(0, 12).map((n, i) => <li key={`${n}-${i}`}>{n}</li>)}
+                                {names.length > 12 && <li>{T("userMeters.tooltipMore").replace("{count}", String(names.length - 12))}</li>}
+                              </ul>
+                            </TooltipContent>
+                          </Tooltip>
+                        );
+                      })()}
+                    </TableCell>
+                    <TableCell>
+                      {isInvited ? (
                         <div className="space-y-1">
                           <Badge variant="secondary" className="flex items-center gap-1 w-fit">
                             <Clock className="h-3 w-3" />
@@ -502,6 +542,12 @@ const UserManagement = () => {
                               ),
                             },
                             {
+                              label: T("userMeters.manage"),
+                              icon: Gauge,
+                              hidden: user.role === "admin",
+                              onClick: () => setMetersTarget({ userId: user.user_id, name: user.contact_person || user.email || t("users.unknown") }),
+                            },
+                            {
                               label: t("common.delete"),
                               icon: Trash2,
                               variant: "destructive",
@@ -532,6 +578,12 @@ const UserManagement = () => {
         userId={tempPwTarget?.userId}
         email={tempPwTarget?.email}
         label={tempPwTarget?.label}
+      />
+      <EditUserMetersDialog
+        open={!!metersTarget}
+        onOpenChange={(o) => { if (!o) setMetersTarget(null); }}
+        userId={metersTarget?.userId ?? null}
+        userName={metersTarget?.name ?? ""}
       />
     </Card>
   );
