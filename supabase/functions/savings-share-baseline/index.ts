@@ -1,5 +1,6 @@
 // Berechnet die Baseline eines Gain-Sharing-Vertrags mit fachlicher Diagnose.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { isTenantModuleActive } from "../_shared/tenantModuleRights.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,9 +77,7 @@ Deno.serve(async (req) => {
     .eq("id", contractId).maybeSingle();
   if (cErr || !contract) return json({ error: "Contract not found" }, 404);
 
-  const { data: mod } = await admin.from("tenant_modules")
-    .select("is_enabled").eq("tenant_id", contract.tenant_id).eq("module_code", "gain_sharing").maybeSingle();
-  if (!mod?.is_enabled) return json({ error: "Modul gain_sharing für diesen Mandanten nicht aktiv" }, 403);
+  if (!(await isTenantModuleActive(admin, contract.tenant_id, "gain_sharing"))) return json({ error: "Modul gain_sharing für diesen Mandanten nicht aktiv" }, 403);
 
   const year = Number(contract.baseline_year);
   const fromDate = `${year}-01-01`;

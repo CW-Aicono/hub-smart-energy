@@ -960,6 +960,41 @@
       "when": 1797232931169,
       "tag": "0136_meter_access_bulk_selftest",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797640790075,
+      "tag": "0137_rights_from_packages",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797640958013,
+      "tag": "0138_rights_from_packages_selftest",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797641303808,
+      "tag": "0139_rights_from_packages_selftest_fix",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797641391475,
+      "tag": "0140_rights_from_packages_selftest_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1797641671293,
+      "tag": "0141_rights_from_packages_audit_followup",
+      "breakpoints": true
     }
   ]
 }

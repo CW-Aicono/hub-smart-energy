@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { getT } from "@/i18n/getT";
-import { writeAuditLog } from "@/lib/auditLog";
+import { mergeModuleRights, type EffectiveModule } from "@/lib/tenantModuleRights";
 
 export const ALL_MODULES = [
   { code: "dashboard", label: "Dashboard", alwaysOn: true },
@@ -36,7 +36,6 @@ export const ALL_MODULES = [
   { code: "analytics_studio", label: "Analyse-Studio" },
 ] as const;
 
-const BASE_MODULES: string[] = ["dashboard", "locations", "floor_plans", "documentation"];
 
 export function useTenantModules(tenantId: string | null) {
   const queryClient = useQueryClient();
@@ -53,70 +52,31 @@ export function useTenantModules(tenantId: string | null) {
         .select("*")
         .eq("tenant_id", tenantId);
       if (error) throw error;
+      // Sichtbarkeit kommt allein aus der Rechteberechnung (Basis, Pakete, Einheiten, Einzelfreischaltung).
       const { data: effective, error: effectiveError } = await (supabase as any).rpc("effective_tenant_modules", { p_tenant: tenantId });
       if (effectiveError) {
         // Fail closed but never block the app: only base areas stay usable.
         console.error("effective_tenant_modules failed", effectiveError);
-        return data.map(mod => ({ ...mod, is_enabled: BASE_MODULES.includes(mod.module_code) && mod.is_enabled }));
+        return mergeModuleRights(tenantId, data ?? [], null);
       }
-      return data.map(mod => ({ ...mod, is_enabled: effective?.find((e: any) => e.module_code === mod.module_code)?.is_enabled === true }));
+      return mergeModuleRights(tenantId, data ?? [], (effective ?? []) as EffectiveModule[]);
     },
   });
 
-  const SUPPORT_PAIR: Record<string, string> = {
-    remote_support: "support_billing",
-    support_billing: "remote_support",
-  };
-
-  const upsertModule = async (code: string, enabled: boolean) => {
-    const existing = modules.find((m) => m.module_code === code);
-    if (existing) {
-      const { error } = await supabase
-        .from("tenant_modules")
-        .update({
-          is_enabled: enabled,
-          enabled_at: enabled ? new Date().toISOString() : existing.enabled_at,
-          disabled_at: enabled ? null : new Date().toISOString(),
-        })
-        .eq("id", existing.id);
-      if (error) throw error;
-    } else {
-      const { error } = await supabase
-        .from("tenant_modules")
-        .insert({ tenant_id: tenantId!, module_code: code, is_enabled: enabled });
-      if (error) throw error;
-    }
-  };
-
-  const toggleModule = useMutation({
-    mutationFn: async ({ moduleCode, enabled }: { moduleCode: string; enabled: boolean }) => {
+  /** Einzelfreischaltung: nur kaufmännische Portal-Admins, mit Begründung; der Server prüft und protokolliert. */
+  const setIndividualGrant = useMutation({
+    mutationFn: async ({ moduleCode, grant, reason }: { moduleCode: string; grant: boolean; reason: string }) => {
       if (!tenantId) throw new Error("No tenant");
-
-      // Support modules are mutually exclusive – enabling one disables the other
-      const counterpart = SUPPORT_PAIR[moduleCode];
-      if (counterpart && enabled) {
-        await upsertModule(counterpart, false);
-      }
-      // Prevent disabling both – if user tries to disable, enable the counterpart
-      if (counterpart && !enabled) {
-        await upsertModule(counterpart, true);
-      }
-
-      await upsertModule(moduleCode, enabled);
-      return { moduleCode, enabled };
-    },
-    onSuccess: ({ moduleCode, enabled }) => {
-      const t = getT();
-      queryClient.invalidateQueries({ queryKey: ["tenant-modules", tenantId] });
-      toast({ title: t("module.updated") });
-      writeAuditLog({
-        action: "module.toggle",
-        entity_type: "module",
-        entity_label: moduleCode,
-        tenant_id: tenantId ?? null,
-        before: { is_enabled: !enabled },
-        after: { is_enabled: enabled },
+      const { data, error } = await (supabase as any).rpc("set_tenant_module_grant", {
+        p_tenant: tenantId, p_module: moduleCode, p_grant: grant, p_reason: reason,
       });
+      if (error) throw error;
+      return data as { individual_grant: boolean; is_enabled: boolean; legacy_contract: boolean };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tenant-modules", tenantId] });
+      queryClient.invalidateQueries({ queryKey: ["tenant-module-sources", tenantId] });
+      queryClient.invalidateQueries({ queryKey: ["partner-tenant-modules", tenantId] });
     },
     onError: (e: Error) => {
       const t = getT();
@@ -129,5 +89,5 @@ export function useTenantModules(tenantId: string | null) {
     return mod ? mod.is_enabled : false;
   };
 
-  return { modules, isLoading, toggleModule, isModuleEnabled };
+  return { modules, isLoading, setIndividualGrant, isModuleEnabled };
 }

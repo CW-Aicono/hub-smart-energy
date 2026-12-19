@@ -8,7 +8,8 @@ import { TenantInvoiceOptions } from "@/components/billing/TenantInvoiceOptions"
 import { useTranslation } from "@/hooks/useTranslation";
 import { beginImpersonation, getActiveSupportSessionId, endImpersonationAndReturn } from "@/lib/supportView";
 import { useAuth } from "@/hooks/useAuth";
-import { usePortalMember as useSuperAdmin } from "@/hooks/usePortalAccess";
+import { usePortalMember as useSuperAdmin, usePortalAccess } from "@/hooks/usePortalAccess";
+import { TenantRightsCard } from "@/components/billing/TenantRightsCard";
 import { useTenantModules, ALL_MODULES } from "@/hooks/useTenantModules";
 import { ChargePointSubLine, ModuleDiscountCell, TenantDiscountsCard, useTenantModuleCost } from "@/components/billing/TenantBillingExtras";
 import { useTenantLicense } from "@/hooks/useTenantLicense";
@@ -152,7 +153,8 @@ const SuperAdminTenantDetail = () => {
   const { id } = useParams<{ id: string }>();
   const { user, loading: authLoading } = useAuth();
   const { isSuperAdmin, loading: roleLoading } = useSuperAdmin();
-  const { modules, toggleModule } = useTenantModules(id ?? null);
+  const { modules } = useTenantModules(id ?? null);
+  const portalAccess = usePortalAccess();
   const { data: pkgState } = usePackageBilling(id ?? "");
   const isPackageCustomer = !!pkgState?.package_billing;
   const { license, upsertLicense } = useTenantLicense(id ?? null);
@@ -360,7 +362,7 @@ const SuperAdminTenantDetail = () => {
   const updatePriceOverride = async (moduleCode: string, value: number | null) => {
     if (!id) return;
     const existing = modules.find((m) => m.module_code === moduleCode);
-    if (existing) {
+    if (existing?.id) {
       await supabase.from("tenant_modules").update({ price_override: value }).eq("id", existing.id);
     } else {
       await supabase.from("tenant_modules").insert({ tenant_id: id, module_code: moduleCode, is_enabled: false, price_override: value });
@@ -378,7 +380,8 @@ const SuperAdminTenantDetail = () => {
   // Monatssumme inkl. Ladepunktpreis × aktive Ladepunkte und aktuell gültigem Rabatt
   const getMonthlyNet = (code: string) => costBreakdown(code).net;
   const enabledBillable = ALL_MODULES
-    .filter((m) => !("alwaysOn" in m) && m.code !== "support_billing" && getModuleEnabled(m.code));
+    // Altabrechnung: berechnet wird nach dem gespeicherten Schalter, nicht nach der Sichtbarkeit.
+    .filter((m) => !("alwaysOn" in m) && m.code !== "support_billing" && (modules.find((x) => x.module_code === m.code) as any)?.billed_legacy === true);
   const activeBundleDiscounts = bundleDiscounts(enabledBillable.map((m) => m.code));
   const totalMonthly = Math.max(0, enabledBillable.reduce((sum, m) => sum + getMonthlyNet(m.code), 0)
     - activeBundleDiscounts.reduce((s, b) => s + b.amount, 0));
@@ -890,10 +893,10 @@ const SuperAdminTenantDetail = () => {
                 <Card>
                   <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Package className="h-4 w-4" />Ladeinfrastruktur</CardTitle></CardHeader>
                   <CardContent className="space-y-2">
-                    <p className="text-sm text-muted-foreground">Wird automatisch je angelegtem Ladepunkt abgerechnet. Hier freischalten, danach Ladepunkte beim Tenant anlegen.</p>
+                    <p className="text-sm text-muted-foreground">Wird über die Buchung „Ladepunkt“ freigeschaltet und je angelegtem Ladepunkt abgerechnet.</p>
                     <div className="flex items-center justify-between gap-4">
-                      <p className="text-sm font-medium">Ladeinfrastruktur freigeschaltet</p>
-                      <Switch checked={getModuleEnabled("ev_charging")} onCheckedChange={(checked) => toggleModule.mutate({ moduleCode: "ev_charging", enabled: checked })} />
+                      <p className="text-sm font-medium">Ladeinfrastruktur</p>
+                      <Badge variant={getModuleEnabled("ev_charging") ? "default" : "secondary"}>{getModuleEnabled("ev_charging") ? "freigeschaltet" : "nicht freigeschaltet"}</Badge>
                     </div>
                     {getModuleEnabled("ev_charging") && (
                       <ChargePointSubLine tenantId={id} modules={modules as any} isKommune={(tenant as any)?.is_kommune !== false} isMember={!!(tenant as any)?.is_aicono_member} canEdit />
@@ -901,18 +904,7 @@ const SuperAdminTenantDetail = () => {
                   </CardContent>
                 </Card>
               )}
-              <details className="rounded-md border p-3">
-                <summary className="cursor-pointer text-sm font-medium">Freigeschaltete Funktionen (Sonderfälle)</summary>
-                <p className="mt-2 text-xs text-muted-foreground">Funktionen werden normalerweise über die Pakete freigeschaltet. Hier nur in Ausnahmefällen einzeln ändern.</p>
-                <div className="mt-3 divide-y">
-                  {ALL_MODULES.filter((m) => !("alwaysOn" in m)).map((m) => (
-                    <div key={m.code} className="flex items-center justify-between gap-4 py-2">
-                      <span className="text-sm">{m.label}</span>
-                      <Switch checked={getModuleEnabled(m.code)} onCheckedChange={(checked) => toggleModule.mutate({ moduleCode: m.code, enabled: checked })} />
-                    </div>
-                  ))}
-                </div>
-              </details>
+              {id && <TenantRightsCard tenantId={id} canGrant={portalAccess.canWrite("commercial")} />}
               {!isPackageCustomer && (
               <details className="rounded-md border p-3">
                 <summary className="cursor-pointer text-sm font-medium">Altvertrag: Modulpreise</summary>
@@ -964,7 +956,7 @@ const SuperAdminTenantDetail = () => {
                             <TableCell className="font-medium">{mod.label}</TableCell>
                             <TableCell className="text-center">
                               {isAlwaysOn ? <Badge variant="secondary">{t("common.always")}</Badge> : (
-                                <Switch checked={getModuleEnabled(mod.code)} onCheckedChange={(checked) => toggleModule.mutate({ moduleCode: mod.code, enabled: checked })} />
+                                <Badge variant={(modules.find((m) => m.module_code === mod.code) as any)?.billed_legacy ? "default" : "outline"}>{(modules.find((m) => m.module_code === mod.code) as any)?.billed_legacy ? "wird berechnet" : "nicht berechnet"}</Badge>
                               )}
                             </TableCell>
                             <TableCell className="text-right text-muted-foreground">{isAlwaysOn ? "–" : `${globalPrice.toFixed(2)} €`}</TableCell>

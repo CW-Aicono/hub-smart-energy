@@ -11,6 +11,7 @@
 // Adapter selection: based on payment_providers.provider_type.
 
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import { isTenantModuleActive } from "../_shared/tenantModuleRights.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getAdapterFor } from "../_shared/paymentAdapter.ts";
 
@@ -237,9 +238,7 @@ Deno.serve(async (req) => {
       // ---------------- mock_full_cycle (dev convenience) ----------------
       case "mock_full_cycle": {
         if (!isSuper) {
-          const { data: mod } = await svc.from("tenant_modules").select("is_enabled")
-            .eq("tenant_id", tenant_id).eq("module_code", "adhoc_payment").maybeSingle();
-          if (!mod?.is_enabled) return jsonResp({ error: "Modul nicht freigeschaltet" }, 403);
+          if (!(await isTenantModuleActive(svc, tenant_id, "adhoc_payment"))) return jsonResp({ error: "Modul nicht freigeschaltet" }, 403);
         }
         // 1) ensure a mock provider exists for tenant
         let { data: provider } = await svc.from("payment_providers")

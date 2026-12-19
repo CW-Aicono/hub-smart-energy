@@ -20,8 +20,8 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ArrowLeft, Pencil, Building2, MapPin, Package, Activity } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { Switch } from "@/components/ui/switch";
-import { ALL_MODULES } from "@/hooks/useTenantModules";
+import { ALL_MODULES, useTenantModules } from "@/hooks/useTenantModules";
+import { TenantRightsCard } from "@/components/billing/TenantRightsCard";
 import { ChargePointSubLine, ModuleDiscountCell, TenantDiscountsCard } from "@/components/billing/TenantBillingExtras";
 import SavingsShareReadOnly from "@/components/savings-share/SavingsShareReadOnly";
 import { SortableHead, useSortableData } from "@/components/ui/sortable-head";
@@ -106,27 +106,8 @@ export default function PartnerTenantDetail() {
     },
   });
 
-  const [togglingModule, setTogglingModule] = useState<string | null>(null);
-  const toggleModule = async (code: string, enabled: boolean) => {
-    setTogglingModule(code);
-    try {
-      const { data, error } = await supabase.functions.invoke("partner-set-tenant-module", {
-        body: { tenantId, moduleCode: code, enabled },
-      });
-      const res: any = typeof data === "string" ? JSON.parse(data) : data;
-      if (error || !res?.success) {
-        let msg = res?.error;
-        try { if (!msg && (error as any)?.context?.json) msg = (await (error as any).context.json())?.error; } catch { /* ignore */ }
-        throw new Error(msg || error?.message || "Änderung fehlgeschlagen");
-      }
-      toast({ title: enabled ? "Modul aktiviert" : "Modul deaktiviert" });
-      qc.invalidateQueries({ queryKey: ["partner-tenant-modules", tenantId] });
-    } catch (e: any) {
-      toast({ title: "Fehler", description: e.message, variant: "destructive" });
-    } finally {
-      setTogglingModule(null);
-    }
-  };
+  // Sichtbarkeit kommt aus der Rechteberechnung; Partner schalten keine Module mehr.
+  const { isModuleEnabled } = useTenantModules(tenantId ?? null);
 
   const { sorted: sortedLocations, sort: locSort, toggle: toggleLocSort } = useSortableData<any, "name" | "city" | "created">(
     locations,
@@ -240,8 +221,9 @@ export default function PartnerTenantDetail() {
         <TabsContent value="modules" className="space-y-4">
           {tenantId && <PackageBookingCard tenantId={tenantId} />}
           {tenantId && partnerId && <LicenseSales tenantId={tenantId} partnerId={partnerId} canEdit={isPartnerAdmin} />}
+          {tenantId && <TenantRightsCard tenantId={tenantId} canGrant={false} />}
           {tenantId && (() => {
-            const evOn = modules.some((x) => x.module_code === "ev_charging");
+            const evOn = isModuleEnabled("ev_charging");
             const evAllowed = partnerModules.includes("ev_charging");
             return (
               <Card>
@@ -252,10 +234,10 @@ export default function PartnerTenantDetail() {
                 <CardContent className="space-y-2">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="text-sm font-medium">Ladeinfrastruktur freigeschaltet</p>
+                      <p className="text-sm font-medium">Ladeinfrastruktur</p>
                       {!evAllowed && <p className="text-xs text-muted-foreground">Nicht in Ihrem Partner-Portfolio</p>}
                     </div>
-                    <Switch checked={evOn} disabled={togglingModule === "ev_charging" || (!evAllowed && !evOn)} onCheckedChange={(v) => toggleModule("ev_charging", v)} />
+                    <Badge variant={evOn ? "default" : "secondary"}>{evOn ? "freigeschaltet" : "nicht freigeschaltet"}</Badge>
                   </div>
                   {evOn && (
                     <ChargePointSubLine tenantId={tenantId} modules={modules.map((x: any) => ({ ...x, is_enabled: true }))}
@@ -273,7 +255,7 @@ export default function PartnerTenantDetail() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Package className="h-4 w-4" /> Module ({modules.length} aktiv)</CardTitle>
-              <CardDescription>Sie können nur Module freigeben, die für Ihr Partner-Konto lizenziert sind.</CardDescription>
+              <CardDescription>Welche Module der Tenant sieht, ergibt sich aus den gebuchten Paketen (siehe „Rechte aus Paketen“). Hier stehen nur die Preise des Altvertrags.</CardDescription>
               {(modulesError || partnerModulesError) && (
                 <p className="text-sm text-destructive">
                   Module konnten nicht geladen werden: {((modulesError || partnerModulesError) as Error).message}
@@ -285,7 +267,6 @@ export default function PartnerTenantDetail() {
                 {ALL_MODULES.filter((m) => !(m as any).alwaysOn).map((m) => {
                   const isOn = modules.some((x) => x.module_code === m.code);
                   const allowed = partnerModules.includes(m.code);
-                  const disabled = togglingModule === m.code || (!allowed && !isOn);
                   return (
                     <div key={m.code} className="py-2 space-y-2">
                     <div className="flex items-center justify-between gap-4">
@@ -298,7 +279,7 @@ export default function PartnerTenantDetail() {
                           <ModuleDiscountCell tenantId={tenantId} code={m.code} modules={modules} canEdit={isPartnerAdmin && allowed}
                             isKommune={tenant?.is_kommune !== false} isMember={!!tenant?.is_aicono_member} />
                         )}
-                        <Switch checked={isOn} disabled={disabled} onCheckedChange={(v) => toggleModule(m.code, v)} />
+                        <Badge variant={isOn ? "default" : "outline"}>{isOn ? "wird berechnet" : "nicht berechnet"}</Badge>
                       </div>
                     </div>
                     {m.code === "ev_charging" && isOn && tenantId && (

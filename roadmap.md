@@ -1,5 +1,14 @@
 # Roadmap
 
+## Rechte nur noch aus Paketen (Auftrag v2, 19.12., Hendrik)
+- [x] v1.72.0 in Staging: Migrationen 0137–0141, Sichtbarkeit nur aus Basis, Paketen, Einheiten und Einzelfreischaltung; Bestandsschutz (31 Zeilen, 2 Tenants); Buchen/Kündigen ohne Modulschalter; Schalt-Funktionen stillgelegt; vier Server-Stellen und Umwandlung aus Angebot umgestellt; Karte „Rechte aus Paketen“.
+- [x] Geprüft: Selbsttest 13/13, 1.397 Tests grün (inkl. `src/test/` und Freigabetest), Oberfläche als Portal- und Partner-Admin ohne Speichern, Code-Prüfung mit fünf behobenen Befunden.
+- [ ] Wartet auf Hendrik: Live vor dem Deploy auf die geänderte Auswahl für Lade-Rechnungen prüfen (Tenants mit Schalter „Ladeinfrastruktur“ ein, aber ohne laufende Buchung und ohne Einzelfreischaltung – nach dem Bestandsschutz sollte es keine geben).
+- [ ] Wartet auf Hendrik: Entscheidung, ob Partner und Vertriebspartner bei der Umwandlung eines Angebots weiter Einzelfreischaltungen auslösen dürfen.
+- [ ] Offen (eigener Auftrag): Pakete direkt aus dem Angebot buchen, statt Einzelfreischaltungen zu setzen.
+- [ ] Offen: echte Buchung, Kündigung und gespeicherte Einzelfreischaltung in Staging durchspielen; Ansicht als Tenant-Benutzer.
+- [ ] Extern: Live-Deploy v1.72.0 (0137–0141, dann neun Funktionen, dann Oberfläche; danach `rights_from_packages_selftest()`). Nicht ohne Freigabe.
+
 ## Zähler-Sichtbarkeit je Benutzer (Konzept v3, Leon)
 - [x] v1.70.0 in Staging (14.12.): Migrationen 0131–0134, zentrale Prüfung `can_read_meter`/`readable_meter_windows`, RESTRICTIVE-Regeln auf 30 Tabellen und `meters`, Wrapper für 13 Funktionen, Freigaben nur über RPC mit Audit, Zeitraum „gültig ab/bis“, Mieterstrom nur in der Vertragslaufzeit, virtuelle Zähler, Live-Werte, zwölf Server-Funktionen, Bereich „Sichtbarkeit & Zugriff“ im Zähler-Dialog, Handbuch in 4 Sprachen.
 - [x] Geprüft: Selbsttest 26/26, 1.345 Tests grün, Messung vorher/nachher als Admin und Nutzer (siehe CHANGELOG), angemeldete Prüfung in Staging, ELMI-Regellauf nach dem Einspielen ohne Sendefehler.

@@ -30,12 +30,12 @@ export function PackageBillingSwitch({ tenantId }: { tenantId: string }) {
     const [defs, mods, tms, cps] = await Promise.all([
       db.from("pricing_packages").select("code,name,uvp,requires_package,requires_any_other,always_active").eq("active", true).order("sort"),
       db.from("pricing_package_modules").select("package_code,module_code"),
-      db.from("tenant_modules").select("module_code").eq("tenant_id", tenantId).eq("is_enabled", true),
+      db.rpc("effective_tenant_modules", { p_tenant: tenantId }),
       db.from("charge_points").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId),
     ]);
     for (const r of [defs, mods, tms]) if (r.error) throw r.error;
     const list = (defs.data ?? []).map((d: any) => ({ ...d, uvp: Number(d.uvp), modules: (mods.data ?? []).filter((m: any) => m.package_code === d.code).map((m: any) => m.module_code) }));
-    const active = (tms.data ?? []).map((m: any) => m.module_code as string);
+    const active = (tms.data ?? []).filter((m: any) => m.is_enabled === true).map((m: any) => m.module_code as string);
     const s = suggestPackages(active, list, (cps.count ?? 0) > 0);
     return { active, ...s, names: Object.fromEntries(list.map((d: any) => [d.code, d.name])) as Record<string, string> };
   } });

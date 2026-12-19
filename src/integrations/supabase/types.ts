@@ -17516,6 +17516,16 @@ export type Database = {
         Args: { p_floor: string; p_target: string }
         Returns: undefined
       }
+      _tenant_module_sources: {
+        Args: { p_tenant: string }
+        Returns: {
+          ended_on: string
+          kind: string
+          module_code: string
+          ref: string
+          valid: boolean
+        }[]
+      }
       accept_own_invitations: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -18860,6 +18870,12 @@ export type Database = {
           user_id: string
         }[]
       }
+      portal_tenants_with_module: {
+        Args: { p_module: string }
+        Returns: {
+          tenant_id: string
+        }[]
+      }
       preflight_license_sale: {
         Args: {
           p_cadence: string
@@ -18968,6 +18984,10 @@ export type Database = {
         Args: { p_meter_id: string; p_user_id: string }
         Returns: Json
       }
+      rights_from_packages_selftest: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       rollup_meter_power_hourly: {
         Args: { p_lookback_hours?: number }
         Returns: number
@@ -19024,6 +19044,15 @@ export type Database = {
         Args: { p_leitweg: string; p_self: boolean; p_tenant: string }
         Returns: undefined
       }
+      set_tenant_module_grant: {
+        Args: {
+          p_grant: boolean
+          p_module: string
+          p_reason: string
+          p_tenant: string
+        }
+        Returns: Json
+      }
       set_tenant_package_billing: {
         Args: { p_enabled: boolean; p_individual: string[]; p_tenant: string }
         Returns: string
@@ -19050,9 +19079,25 @@ export type Database = {
         Args: { p_data_source: string; p_ocpp_link: string }
         Returns: string
       }
+      tenant_module_sources: {
+        Args: { p_tenant: string }
+        Returns: {
+          ended_on: string
+          kind: string
+          module_code: string
+          ref: string
+          valid: boolean
+        }[]
+      }
       tenant_package_summary: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      tenants_with_module: {
+        Args: { p_module: string }
+        Returns: {
+          tenant_id: string
+        }[]
       }
       touch_location_integration_sync: {
         Args: { _id: string; _min_interval_seconds?: number; _status: string }

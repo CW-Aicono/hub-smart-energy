@@ -1,8 +1,8 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import SuperAdminSidebar from "@/components/super-admin/SuperAdminSidebar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,12 +34,10 @@ export default function SuperAdminBoard() {
     setLoading(true);
     const [{ data: t }, { data: mods }] = await Promise.all([
       supabase.from("tenants").select("id, name").order("name"),
-      supabase
-        .from("tenant_modules")
-        .select("tenant_id, is_enabled")
-        .eq("module_code", MODULE_CODE),
+      // Sichtbarkeit laut Rechteberechnung (Paket oder Einzelfreischaltung), nicht der Modulschalter
+      (supabase as any).rpc("portal_tenants_with_module", { p_module: MODULE_CODE }),
     ]);
-    const map = new Map((mods ?? []).map((m: any) => [m.tenant_id, m.is_enabled]));
+    const map = new Map((mods ?? []).map((m: any) => [m.tenant_id, true]));
     setTenants(
       (t ?? []).map((x: any) => ({ id: x.id, name: x.name, enabled: !!map.get(x.id) })),
     );
@@ -61,33 +59,6 @@ export default function SuperAdminBoard() {
     loadTenants();
     loadThemes();
   }, []);
-
-  const toggle = async (tenant: TenantRow, enabled: boolean) => {
-    setTenants((rows) => rows.map((r) => (r.id === tenant.id ? { ...r, enabled } : r)));
-    const { data: existing } = await supabase
-      .from("tenant_modules")
-      .select("id")
-      .eq("tenant_id", tenant.id)
-      .eq("module_code", MODULE_CODE)
-      .maybeSingle();
-    let error;
-    if (existing) {
-      ({ error } = await supabase
-        .from("tenant_modules")
-        .update({ is_enabled: enabled })
-        .eq("id", existing.id));
-    } else {
-      ({ error } = await supabase
-        .from("tenant_modules")
-        .insert({ tenant_id: tenant.id, module_code: MODULE_CODE, is_enabled: enabled }));
-    }
-    if (error) {
-      toast.error(error.message);
-      loadTenants();
-    } else {
-      toast.success(`${tenant.name}: C-Level Dashboard ${enabled ? "aktiviert" : "deaktiviert"}`);
-    }
-  };
 
   const saveTheme = async (t: Theme): Promise<void> => {
     const { error } = await supabase
@@ -169,11 +140,10 @@ export default function SuperAdminBoard() {
                       <span className="font-medium truncate">{t.name}</span>
                       {t.enabled && <Badge variant="secondary">aktiv</Badge>}
                     </div>
-                    <Switch
-                      checked={t.enabled}
-                      onCheckedChange={(v) => toggle(t, v)}
-                      aria-label={`C-Level Dashboard für ${t.name}`}
-                    />
+                    <div className="flex items-center gap-3">
+                      <Badge variant={t.enabled ? "default" : "secondary"}>{t.enabled ? "freigeschaltet" : "nicht freigeschaltet"}</Badge>
+                      <Link to={`/super-admin/tenants/${t.id}`} className="text-sm underline">Rechte ansehen</Link>
+                    </div>
                   </div>
                 ))}
               </div>

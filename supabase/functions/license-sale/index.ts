@@ -15,38 +15,15 @@ Deno.serve(async req => {
     const { data:{user} } = await client.auth.getUser(); if (!user) return json({error:"Nicht angemeldet"},401);
     const raw = await req.json().catch(() => ({}));
     const admin=createClient(url,service);
-    const setModule = async (portal: boolean, tenant: string, code: string, enabled: boolean) => {
-      const fn=portal?"portal-set-tenant-module":"partner-set-tenant-module";
-      const body=portal?{tenant_id:tenant,module_code:code,enabled}:{tenantId:tenant,moduleCode:code,enabled};
-      const response=await fetch(`${url}/functions/v1/${fn}`,{method:"POST",headers:{Authorization:authorization,apikey:key,"Content-Type":"application/json"},body:JSON.stringify(body)});
-      const result=await response.json().catch(()=>({}));
-      return response.ok&&!result.error&&result.success!==false ? null : (result.error||`Modul ${code} konnte nicht geschaltet werden`);
-    };
 
-    // Kündigen: Vertrag beenden, dann nur Module abschalten, die kein anderes Paket abdeckt und die nicht als Einzelfreischaltung markiert sind.
+    // Kündigen: Vertrag beenden. Rechte enden mit ended_on (effective_tenant_modules); es wird kein Modul geschaltet.
     const end = endSchema.safeParse(raw);
     if (end.success) {
       const {data:sale}=await admin.from("license_sales").select("id,tenant_id,product_kind,product_code,partner_id").eq("id",end.data.sale_id).maybeSingle();
       if(!sale) return json({error:"Vertrag fehlt"},404);
       const {error:endError}=await client.rpc("end_license_sale",{p_sale:sale.id}); // prüft Berechtigung
       if(endError) return json({error:endError.message},400);
-      if(sale.product_kind!=="package") return json({success:true,disabled:[]});
-      const {data:portal}=await client.rpc("can_portal_write",{_uid:user.id,_area:"commercial"});
-      const [{data:mods},{data:defs},{data:sales},{data:bookings},{data:tms}]=await Promise.all([
-        admin.from("pricing_package_modules").select("package_code,module_code"),
-        admin.from("pricing_packages").select("code,always_active"),
-        admin.from("license_sales").select("product_kind,product_code").eq("tenant_id",sale.tenant_id).or(`ended_on.is.null,ended_on.gte.${new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Berlin"})}`),
-        admin.from("tenant_package_bookings").select("package_code").eq("tenant_id",sale.tenant_id).is("cancelled_at",null),
-        admin.from("tenant_modules").select("module_code,is_enabled,individual_grant").eq("tenant_id",sale.tenant_id),
-      ]);
-      const still=new Set<string>([...(defs||[]).filter(d=>d.always_active).map(d=>d.code),...(sales||[]).filter(s=>s.product_kind==="package").map(s=>s.product_code),...(bookings||[]).map(b=>b.package_code)]);
-      const covered=new Set((mods||[]).filter(m=>still.has(m.package_code)).map(m=>m.module_code));
-      const individual=new Set((tms||[]).filter(t=>t.individual_grant).map(t=>t.module_code));
-      const enabled=new Set((tms||[]).filter(t=>t.is_enabled).map(t=>t.module_code));
-      const targets=(mods||[]).filter(m=>m.package_code===sale.product_code).map(m=>m.module_code).filter(c=>enabled.has(c)&&!covered.has(c)&&!individual.has(c));
-      const failed:string[]=[];
-      for(const c of targets){ const err=await setModule(!!portal,sale.tenant_id,c,false); if(err) failed.push(c); }
-      return json({success:true,disabled:targets.filter(c=>!failed.includes(c)),failed});
+      return json({success:true,disabled:[]});
     }
 
     const parsed = schema.safeParse(raw); if (!parsed.success) return json({error:"Ungültige Verkaufsdaten"},400); const p=parsed.data;
@@ -79,24 +56,27 @@ Deno.serve(async req => {
     }
     if(p.product_kind === "unit" && p.product_code === "charge_point") modules=["ev_charging","adhoc_payment"];
     if(p.product_kind === "unit" && p.product_code === "extra_location") modules=["locations"];
-    const {data:oldModules,error:oldError}=await admin.from("tenant_modules").select("module_code,is_enabled").eq("tenant_id",p.tenant_id).in("module_code",modules.length?modules:["__none__"]);
-    if(oldError)throw oldError;
-    const granted:string[]=[];
-    const rollback=async()=>{for(const code of granted) await setModule(!!portal,p.tenant_id,code,false);};
-    for(const code of modules) {
-      if((oldModules||[]).some(m=>m.module_code===code&&m.is_enabled))continue;
-      const err=await setModule(!!portal,p.tenant_id,code,true);
-      if(err){await rollback();return json({error:err},400);}
-      granted.push(code);
+    // Rechte entstehen allein aus der Buchung; kein Modulschalter wird gesetzt.
+    // Wie bisher ergänzt eine Buchung durch das AICONO Portal das Partner-Portfolio, protokolliert.
+    if(portal && t.partner_id && modules.length){
+      const {data:have,error:haveError}=await admin.from("partner_modules").select("module_code").eq("partner_id",t.partner_id).in("module_code",modules);
+      if(haveError) return json({error:"Partner-Portfolio: "+haveError.message},400);
+      const missing=modules.filter(code=>!(have||[]).some(h=>h.module_code===code));
+      if(missing.length){
+        const {error:auditError}=await admin.from("audit_logs").insert({action:"partner_module.extend",entity_type:"partner_module",entity_label:missing.join(","),tenant_id:p.tenant_id,partner_id:t.partner_id,actor_user_id:user.id,actor_email:user.email,after:{modules:missing},metadata:{reason:"Paketbuchung durch AICONO Portal",product_code:p.product_code}});
+        if(auditError) return json({error:"Protokoll: "+auditError.message},400);
+        const {error:pErr}=await admin.from("partner_modules").upsert(missing.map(code=>({partner_id:t.partner_id,module_code:code,created_by:user.id})),{onConflict:"partner_id,module_code",ignoreDuplicates:true});
+        if(pErr) return json({error:"Partner-Portfolio: "+pErr.message},400);
+      }
     }
     if(p.negotiated_once_total !== undefined){
       if(!onceTerm || p.discount_starts_on || p.discount_ends_on || p.discount_after==="end") return json({error:"Gesamtpreis nur für Einmalzahlung ohne Rabattzeitraum"},400);
       const {data,error}=await client.rpc("finalize_license_sale_total",{p_tenant:p.tenant_id,p_kind:p.product_kind,p_code:p.product_code,p_quantity:p.quantity,p_price:p.sale_price,p_start:p.starts_on,p_payment:p.payment_method,p_request:p.request_id,p_total:p.negotiated_once_total,p_months:p.term_months,p_discount:pct,p_reason:p.price_reason});
-      if(error){await rollback();return json({error:error.message},400);}
+      if(error) return json({error:error.message},400);
       return json({id:data});
     }
     const {data,error}=await client.rpc("finalize_license_sale_options",{...args,p_after:p.discount_after??"continue",p_discount:pct,p_discount_from:p.discount_starts_on??null,p_discount_to:p.discount_ends_on??null,p_reason:p.price_reason??null});
-    if(error){await rollback();return json({error:error.message},400);}
+    if(error) return json({error:error.message},400);
     if(onceTerm){const {error:termError}=await client.rpc("set_license_sale_term",{p_sale:data,p_term_months:p.term_months,p_auto_renew:false}); if(termError) return json({error:"Einmalzahlung: "+termError.message},400); return json({id:data});}
     if(p.discount_after!=="end"&&(p.term_months!=null||p.auto_renew===false)){const {error:termError}=await client.rpc("set_license_sale_term",{p_sale:data,p_term_months:p.term_months??null,p_auto_renew:p.auto_renew??true}); if(termError) return json({id:data,warning:"Laufzeit nicht gespeichert: "+termError.message});}
     return json({id:data});

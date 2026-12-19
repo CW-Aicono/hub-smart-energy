@@ -1,5 +1,11 @@
 # Versionshinweise
 
+## v1.72.0 – 19.12.2026
+- Rechte aus Paketen: Welche Module ein Tenant sieht, ergibt sich nur noch aus der Basis, den gebuchten Paketen, gebuchten Einheiten (Ladepunkt, weitere Liegenschaft, Remote-Support) und Einzelfreischaltungen. Die Ein/Aus-Schalter je Modul gibt es nicht mehr.
+- Im Kundendetail zeigt „Rechte aus Paketen“ je Modul, woher das Recht kommt, und bei befristeten Verträgen „Gültig bis“. Endet ein Vertrag, enden die Rechte von selbst.
+- Bestandsschutz: Module, die bisher eingeschaltet waren und zu keinem Paket gehören, bleiben als Einzelfreischaltung sichtbar.
+- Einzelfreischaltungen setzt nur das AICONO Portal, mit Begründung; jede Änderung wird protokolliert. Bei Altverträgen ändert sie auch die Monatsrechnung – der Dialog weist darauf hin.
+
 ## v1.71.0 – 14.12.2026
 - Benutzerverwaltung: Die neue Spalte „Zähler“ zeigt je Benutzer, wie viele Zähler freigegeben sind (mit den Namen beim Darüberfahren). Bei Tenant-Admins steht „Admin – sieht alle Zähler“.
 - Über „Zähler-Freigaben verwalten“ (Zeilenmenü oder Klick auf das Badge) haken Sie die Zähler eines Benutzers nach Standort an – auch alle Zähler eines Standorts auf einmal – und speichern alles in einem Schritt. Wird eine Änderung abgelehnt, wird nichts gespeichert.

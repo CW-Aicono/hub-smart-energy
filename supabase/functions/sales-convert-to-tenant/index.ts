@@ -124,16 +124,54 @@ Deno.serve(async (req) => {
       }).select("id, slug").single();
     if (tErr) throw tErr;
 
-    // Enable modules
+    // Module aus dem Angebot. Die Umwandlung bucht keine Pakete; sichtbar sind Module nur über
+    // Basis, Paket oder Einzelfreischaltung. Angebots-Module außerhalb der Basis erhalten deshalb
+    // eine protokollierte Einzelfreischaltung. Ohne Protokolleintrag wird sie nicht gesetzt.
     if ((quoteModules?.length ?? 0) > 0) {
-      await admin.from("tenant_modules").insert(
+      const { data: basePkgs } = await admin.from("pricing_packages").select("code").eq("always_active", true);
+      const baseCodes = (basePkgs ?? []).map((p: any) => p.code as string);
+      const { data: baseMods } = baseCodes.length
+        ? await admin.from("pricing_package_modules").select("module_code").in("package_code", baseCodes)
+        : { data: [] as any[] };
+      const base = new Set((baseMods ?? []).map((m: any) => m.module_code as string));
+      const grantCodes = [...new Set(quoteModules!.map((m) => m.module_code as string).filter((c) => !base.has(c)))];
+      let granted = false;
+      if (grantCodes.length > 0) {
+        const { error: auditErr } = await admin.from("audit_logs").insert(grantCodes.map((code) => ({
+          action: "tenant_module.grant_from_offer",
+          entity_type: "tenant_module",
+          entity_label: code,
+          tenant_id: tenant.id,
+          partner_id: partnerId,
+          actor_user_id: userData.user.id,
+          actor_email: userData.user.email ?? null,
+          before: { individual_grant: false },
+          after: { individual_grant: true },
+          metadata: { reason: "Modul aus Angebot ohne Paketbuchung", project_id },
+        })));
+        if (auditErr) console.error("[modules] Protokoll fehlgeschlagen, keine Einzelfreischaltung", auditErr.message);
+        else granted = true;
+      }
+      const { error: modErr } = await admin.from("tenant_modules").insert(
         quoteModules!.map((m) => ({
           tenant_id: tenant.id,
           module_code: m.module_code,
           is_enabled: true,
+          individual_grant: granted && grantCodes.includes(m.module_code),
           price_override: Number(m.preis_monatlich),
         })),
       );
+      if (modErr) {
+        console.error("[modules] Speichern fehlgeschlagen", modErr.message);
+        if (granted) {
+          // Der Protokolleintrag steht schon: ausdrücklich festhalten, dass keine Freischaltung entstanden ist.
+          await admin.from("audit_logs").insert({
+            action: "tenant_module.grant_from_offer_failed", entity_type: "tenant_module", entity_label: grantCodes.join(","),
+            tenant_id: tenant.id, partner_id: partnerId, actor_user_id: userData.user.id, actor_email: userData.user.email ?? null,
+            metadata: { reason: "Module aus Angebot konnten nicht gespeichert werden", error: modErr.message, project_id },
+          });
+        }
+      }
     }
 
     // Load sales structure (may be empty → fallback to single default location)

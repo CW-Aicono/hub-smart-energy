@@ -32,12 +32,9 @@ export default function SuperAdminSavingsShare() {
   const query = useQuery({
     queryKey: ["super-admin-savings-share-overview"],
     queryFn: async () => {
-      // Only tenants with gain_sharing enabled
-      const { data: mods } = await supabase
-        .from("tenant_modules")
-        .select("tenant_id, is_enabled")
-        .eq("module_code", "gain_sharing")
-        .eq("is_enabled", true);
+      // Nur Tenants, für die Gain-Sharing nach der Rechteberechnung sichtbar ist (Paket oder Einzelfreischaltung)
+      const { data: mods, error: modsError } = await (supabase as any).rpc("portal_tenants_with_module", { p_module: "gain_sharing" });
+      if (modsError) throw modsError;
       const enabledTenantIds = new Set((mods ?? []).map((m: any) => m.tenant_id));
 
       const { data: contracts, error } = await supabase

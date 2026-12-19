@@ -1,6 +1,5 @@
-// Paket buchen/kündigen = Modul-Codes über die bestehenden, serverseitig
-// geprüften Freigabe-Funktionen schalten (portal-set-tenant-module bzw.
-// partner-set-tenant-module). Ändert keine EMS-Funktion.
+// Dauerhafte Paketbuchung führen. Rechte ergeben sich aus der Buchung (effective_tenant_modules);
+// es wird kein Modul mehr geschaltet. Ändert keine EMS-Funktion.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { createOneTimeDraft, isoDate, monthEnd, proRataAmount } from "../_shared/invoiceDrafts.ts";
@@ -68,16 +67,14 @@ Deno.serve(async (req) => {
       targets = modsOf(pkg).filter((m) => !stillCovered.has(m));
     }
 
-    const fn = viaPortal ? "portal-set-tenant-module" : "partner-set-tenant-module";
-    for (const m of targets) {
-      const payload = viaPortal ? { tenant_id: tenantId, module_code: m, enabled: book } : { tenantId, moduleCode: m, enabled: book };
-      const r = await fetch(`${url}/functions/v1/${fn}`, {
-        method: "POST",
-        headers: { Authorization: authHeader, apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "", "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j?.success === false || j?.error) return json({ error: j?.error ?? `Modul ${m} konnte nicht geschaltet werden.` }, r.status >= 400 ? r.status : 400);
+    // Bisher prüfte die Schalt-Funktion des Partners die Zugehörigkeit. Diese Prüfung steht jetzt hier.
+    if (!viaPortal) {
+      const { data: membership } = await admin.from("partner_members").select("partner_id")
+        .eq("user_id", user.id).eq("partner_role", "partner_admin").maybeSingle();
+      const { data: own } = membership?.partner_id
+        ? await admin.from("tenants").select("id").eq("id", tenantId).eq("partner_id", membership.partner_id).maybeSingle()
+        : { data: null };
+      if (!own) return json({ error: "Keine Berechtigung." }, 403);
     }
 
     let invoice: { created: boolean; amount: number } | null = null;

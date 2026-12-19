@@ -439,14 +439,11 @@ serve(async (req) => {
 
     const period = periodOverride || getLastMonth();
 
-    // Get tenants with ev_charging module
-    let tenantQuery = supabase
-      .from("tenant_modules")
-      .select("tenant_id")
-      .eq("module_code", "ev_charging")
-      .eq("is_enabled", true);
-    if (tenantFilter) tenantQuery = tenantQuery.eq("tenant_id", tenantFilter);
-    const { data: tenantModules, error: tmErr } = await tenantQuery;
+    // Tenants, für die Ladeinfrastruktur nach der Rechteberechnung sichtbar ist
+    // (Paket, Ladepunkt-Einheit oder Einzelfreischaltung) – nicht mehr der Modulschalter.
+    const { data: moduleTenants, error: tmErr } = await supabase.rpc("tenants_with_module", { p_module: "ev_charging" });
+    const tenantModules = ((moduleTenants ?? []) as { tenant_id: string }[])
+      .filter((r) => !tenantFilter || r.tenant_id === tenantFilter);
     if (tmErr) throw tmErr;
 
     const tenantIds = (tenantModules ?? []).map((tm: any) => tm.tenant_id);

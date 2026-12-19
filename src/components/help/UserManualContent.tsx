@@ -315,6 +315,7 @@ const UserManualContent = ({ open, onOpenChange, chapter }: UserManualContentPro
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.corrections138")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.packageReversal1454")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.packageUsage")}</p>
+            <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.rights172")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.invoiceFlows")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.partnerPortfolio")}</p>
             <p className="text-sm text-muted-foreground mt-2">{T("manual.billing.partnerAvailability1351")}</p>
