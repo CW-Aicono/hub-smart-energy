@@ -49,23 +49,32 @@ Die acht Fälle aus dem Auftrag als automatischer Datenbanktest gegen die Migrat
 - Oberfläche: kein Modulschalter mehr, Fehlerfall zeigt nur Basis.
 - In Staging: Selbsttest mit „Pakete, alle Schalter aus“ und „kein Paket, Beta-Modul ein“, danach Sichtprüfung der Anzeige im Portal- und Partner-Kundendetail.
 
-## Punkte, die über den Auftrag hinausgehen – bitte mitprüfen
+## Entschiedene Zusatzpunkte
 
-1. **Altverträge.** Die Monatsrechnung für Altverträge liest weiter den Modulschalter. Ohne Schalter könnte man dort kein Modul mehr dazunehmen oder herausnehmen. Vorschlag: Bei Tenants ohne Paket-Abrechnung setzt die Einzelfreischaltung den alten Schalter mit (ein → berechnet, aus → nicht mehr berechnet), so wie der Schalter es heute tut. Bei Paket-Tenants bleibt er unberührt. Alternative: Altvertrags-Schalter nur für die Abrechnung behalten, klar als „wird berechnet“ beschriftet.
-2. **Server-Stellen, die den Schalter direkt lesen.** Ad-hoc-Zahlung (Testlauf), Gain-Sharing-Berechnung (zwei Funktionen) und die Auswahl der Tenants für Lade-Rechnungen fragen den Schalter ab. Bei „Paket gebucht, Schalter aus“ wären sie gesperrt, obwohl das Menü sichtbar ist. Vorschlag: diese vier auf die neue Rechteberechnung umstellen. Die AICONO-Monatsrechnung bleibt unverändert.
-3. **Umstellung auf Paket-Abrechnung.** Die bestehende Umstellfunktion setzt die Einzelfreischaltungen eines Tenants neu und würde den Bestandsschutz dabei überschreiben. Vorschlag: Sie erhält Bestandsschutz-Module, solange sie nicht ausdrücklich abgewählt werden; der Paketvorschlag liest künftig die sichtbaren Module.
-4. **Tenant aus Angebot.** Beim Umwandeln eines Angebots werden heute nur Schalter angelegt. Danach sieht ein solcher Tenant ohne Paketbuchung nur die Basis. Vorschlag: in diesem Auftrag nicht ändern, als offenen Punkt im Roadmap-Board führen.
-5. **Support-Module.** Die Regel „Flatrate und Support mit Berechnung schließen sich aus“ hing am alten Schalter. Die Abrechnungsart des Supports bleibt wie sie ist; sie wird nicht Teil der Sichtbarkeit.
+1. **Altverträge.** Bei Tenants ohne Paket-Abrechnung setzt die Einzelfreischaltung den alten Schalter mit. Der Dialog zeigt deutlich „Altvertrag: Modul wird ab sofort monatlich berechnet“ bzw. „… nicht mehr berechnet“. Protokolleintrag mit vorher/nachher. Bei Paket-Tenants bleibt der Schalter unberührt.
+2. **Vier Server-Stellen.** Ad-hoc-Zahlung (Testlauf), Gain-Sharing-Berechnung (zwei Funktionen) und die Auswahl der Tenants für Lade-Rechnungen lesen künftig die neue Rechteberechnung. Die Abschlussmeldung beschreibt genau, wie sich die Auswahl für Lade-Rechnungen ändert (heute: Schalter „Ladeinfrastruktur“ ein; künftig: Ladeinfrastruktur sichtbar laut Rechteberechnung), damit Live vor dem Deploy darauf geprüft werden kann. Die AICONO-Monatsrechnung bleibt unverändert.
+3. **Umstellung auf Paket-Abrechnung.** Die Umstellfunktion erhält Bestandsschutz-Module, solange sie nicht ausdrücklich abgewählt werden; der Paketvorschlag liest die sichtbaren Module.
+4. **Tenant aus Angebot.** Geprüft: Die Umwandlung bucht heute keine Pakete, sie legt nur Schalter-Zeilen an. Sie setzt künftig für jedes Angebots-Modul, das nicht durch Basis oder ein Paket gedeckt ist, eine Einzelfreischaltung mit Protokolleintrag (`action='tenant_module.grant_from_offer'`). Schlägt das Protokollieren fehl, wird die Freischaltung nicht gesetzt. Test: Tenant aus Angebot sieht seine Angebots-Module. „Pakete direkt aus dem Angebot buchen“ kommt als offener Punkt ins Roadmap-Board.
+5. **Support-Module.** Die Abrechnungsart des Supports bleibt wie sie ist und wird nicht Teil der Sichtbarkeit.
+
+## Weitere Festlegungen
+
+- Der Selbsttest darf nur vom Server ausgeführt werden (kein Zugriff für Unangemeldete und Angemeldete).
+- Die alten Schalt-Funktionen werden außer beim Buchen und Kündigen noch an drei Stellen aufgerufen: Partner-Kundendetail, der Modul-Dialog im Portal und die dauerhafte Paketbuchung. Alle drei werden umgestellt (Anzeige statt Schalter; Paketbuchung schaltet nichts mehr). Ein Test schlägt fehl, sobald irgendeine Stelle im Code diese Funktionen noch aufruft.
+- Der Freigabetest des Deploys zur Paketkorrektur wird an die neue Regel angepasst. Vor Abschluss läuft die gesamte Testsuite einschließlich `src/test/`; das Ergebnis steht in der Abschlussmeldung.
+- Nichts wird nach Live ausgerollt. Umsetzung und Prüfung nur in Staging.
 
 ## Technische Details
 
-- Migration `drizzle/migrations/0137_rights_from_packages.sql` plus byte-identische Kopie unter `supabase/migrations/`. Selbsttest als `0138`.
+- Migration `drizzle/migrations/0137_rights_from_packages.sql` plus byte-identische Kopie unter `supabase/migrations/`. Selbsttest als `0138` mit `REVOKE ALL … FROM PUBLIC, anon, authenticated` und `GRANT EXECUTE … TO service_role`.
 - `effective_tenant_modules(p_tenant)`: Basis `0084`; Zeilenquelle `tenant_modules` UNION Quelle 1–3; `SECURITY DEFINER`, `SET search_path`, `REVOKE ALL … FROM PUBLIC, anon`, `GRANT EXECUTE … TO authenticated, service_role`; Textstellen für `package-entitlements-ready.sql` bleiben erhalten.
 - Bestandsschutz: `UPDATE … SET individual_grant = true … RETURNING` in einer CTE, daraus `audit_logs` (`action='tenant_module.grant_bestandsschutz'`, `actor_email='migration-0137'`); Wiederholung findet keine Zeilen mehr. `RAISE NOTICE` am Ende.
 - Neue RPC `set_tenant_module_grant(p_tenant, p_module, p_grant, p_reason)` mit `can_portal_write(auth.uid(),'commercial')`, Audit `tenant_module.individual_grant`; bestehender Trigger `guard_tenant_module_individual` bleibt.
 - `supabase/functions/license-sale/index.ts`: `setModule`, `rollback` und der Abschalt-Block im Kündigen entfernt. `partner-set-tenant-module`, `portal-set-tenant-module`: Antwort 410.
 - `src/hooks/useTenantModules.tsx`: Liste aus RPC-Ergebnis; `upsertModule`/`toggleModule` entfernt, neu `setIndividualGrant`. Neue Komponente `TenantRightsCard` in `SuperAdminTenantDetail.tsx` und `PartnerTenantDetail.tsx`.
-- Bei Zustimmung zu Punkt 2: `adhoc-charge-orchestrator`, `savings-share-calculate`, `savings-share-baseline`, `send-charging-invoices`.
+- Auf `effective_tenant_modules` umgestellt: `adhoc-charge-orchestrator`, `savings-share-calculate`, `savings-share-baseline`, `send-charging-invoices`.
+- `sales-convert-to-tenant`: `individual_grant` für ungedeckte Angebots-Module plus Audit. `package-book` und `src/components/super-admin/TenantModulesDialog.tsx`: keine Aufrufe der Schalt-Funktionen mehr. `set_tenant_package_billing` und `PackageBillingSwitch.tsx` gemäß Punkt 3.
+- `set_tenant_module_grant` setzt bei `tenants.package_billing = false` zusätzlich `is_enabled`; Audit enthält `is_enabled` und `individual_grant` vorher/nachher.
 - Anzupassen: `packageCorrectionSql.test.ts` (erwartet noch die alte Schalter-Logik), Regel zu Partner-Modulfreigaben in `AGENTS.md`.
 - Unverändert: `generate-monthly-invoices`, `bill_license_sale`, Preise, ausgestellte Rechnungen, Spalte `is_enabled`, `scripts/apply-migrations.sh`, `scripts/deploy.sh`, `.github/workflows/*`.
 - `CHANGELOG.md` und `docs/RELEASE_NOTES.md` ohne Kundennamen, `package.json` 1.72.0. Abschlussmeldung mit geänderten Dateien, Migrationsname und Testergebnis.
